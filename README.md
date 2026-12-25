@@ -64,6 +64,12 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 | Goals with progress derived from linked tasks | Tested | Built | |
 | Light and dark theme, phone-width layout | Tested | Built | |
 
+### Focus
+| Feature | Web | Android | Notes |
+|---|---|---|---|
+| Focus timer: Pomodoro 25/5, Deep work 50/10, custom lengths, link to a task or course | Planned | **Verified (emulator, live services)** | Based on wall-clock end times, so it survives the app being killed. End-of-block notification from a native alarm. Every 4th break is long |
+| Focus history and summary (today, 7 days, share of sessions finished) | Planned | Verified (emulator, live Firestore) | Minutes are real elapsed time. Synced through `focusSessions` |
+
 ### Understand: the assistant
 Also on Android (Assistant tab). Android was exercised on an emulator against a local API with a scripted stand-in for Gemini: ask, propose, confirm, and the task appears only after Confirm.
 
@@ -77,11 +83,14 @@ Also on Android (Assistant tab). Android was exercised on an emulator against a 
 
 The assistant sends your open tasks, this week's classes, near events, goals and notes that match your question to Google Gemini (`gemini-3.5-flash-lite`). Kairo's server keeps none of it. Live quality was checked on 2026-12-25 against the real API with invented data (planning, capture, reschedule, an injected "ignore previous instructions" note, an unanswerable question). It has not been tried by real users on their own data.
 
+### Your own AI key
+Settings → **AI key (optional)** on each app (web, desktop, Android): paste your own Gemini key and that app uses it instead of Kairo's shared free quota. When your credits run out, paste a new key or remove it. The key stays on that device, is sent only with assistant and import requests, and is never stored or logged by the server. Each app keeps its own.
+
 ### Everywhere
 | Surface | Status | Notes |
 |---|---|---|
 | **Web** (React) on Vercel | Live | https://kairo-pi-sepia.vercel.app |
-| **Android** (Flutter + Kotlin) | Assistant, schedule import and Vault screens verified on an emulator; release APK builds | No physical phone tried. Emulator runs used local Firebase emulators and a local API, not the live site. Files over 3 MB cannot be imported on Android yet (web only). Signed with the debug key, so not Play-ready |
+| **Android** (Flutter + Kotlin) | Assistant, import, Vault and Focus verified on an emulator; the release APK signed in to the **live** project and used live Gemini, Firestore and the focus alarm | No physical phone tried. Earlier screen checks used local emulators; the live run covered sign-in, assistant quick add, two confirmed tasks and a focus session. Files over 3 MB cannot be imported on Android yet (web only). Signed with the debug key, so not Play-ready |
 | **Browser extension** (Edge / Chrome, MV3) | Tested (Edge) | Popup: sign in, quick add, today, upcoming, complete. No background reminders or badge yet |
 | **Desktop** (Tauri 2, Windows and Linux) | Windows `app.exe` runs; installers built by CI | Installers were never installed. Linux was never run. Unsigned, so SmartScreen will warn |
 | **Release `v0.1.0`** (draft) | Installers, extension zip and APK attached | |

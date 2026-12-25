@@ -95,6 +95,13 @@ service cloud.firestore {
                 && inList(d.file.mimeType, ['image/png','image/jpeg','image/webp','application/pdf','text/plain','text/markdown'])
                 && d.file.sizeBytes is int && d.file.sizeBytes >= 0 && d.file.sizeBytes <= 12000000));
     }
+    function focusOk(d, docId) {
+      return baseOk(d, docId)
+        && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','startedAt','endedAt','plannedMin','completed','taskId','courseId','source','label'])
+        && ms(d.startedAt) && ms(d.endedAt) && d.endedAt > d.startedAt && d.endedAt - d.startedAt <= 86400000
+        && d.plannedMin is int && d.plannedMin >= 1 && d.plannedMin <= 480 && d.completed is bool
+        && idOrNull(d.taskId) && idOrNull(d.courseId) && inList(d.source, ['android','desktop','web']) && str(d.label, 0, 120);
+    }
     function reminderOk(d, docId) {
       return baseOk(d, docId)
         && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','source','title','body','fireAtUtc','tz','state','weekly'])
@@ -172,6 +179,12 @@ service cloud.firestore {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid) && vaultOk(request.resource.data, docId, uid);
         allow update: if isOwner(uid) && vaultOk(request.resource.data, docId, uid) && immutableOk();
+        allow delete: if isOwner(uid) && canPurge();
+      }
+      match /focusSessions/{docId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && focusOk(request.resource.data, docId);
+        allow update: if isOwner(uid) && focusOk(request.resource.data, docId) && immutableOk();
         allow delete: if isOwner(uid) && canPurge();
       }
       match /reminders/{docId} {

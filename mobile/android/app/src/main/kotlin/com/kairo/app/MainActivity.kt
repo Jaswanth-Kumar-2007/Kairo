@@ -83,6 +83,11 @@ class MainActivity : FlutterActivity() {
                         val sec = call.argument<Int>("delaySeconds") ?: 10
                         result.success(ReminderEngine.scheduleTest(ctx, sec * 1000L))
                     }
+                    "scheduleFocusEnd" -> {
+                        ReminderEngine.scheduleFocusEnd(ctx, (call.argument<Int>("delaySeconds") ?: 1500) * 1000L, call.argument<String>("title") ?: "Focus session done", call.argument<String>("body") ?: "Time for a break.")
+                        result.success(null)
+                    }
+                    "cancelFocusEnd" -> { ReminderEngine.cancelFocusEnd(ctx); result.success(null) }
                     "debugState" -> Thread {
                         val s = ReminderEngine.snapshot(ctx).toString()
                         runOnUiThread { result.success(s) }

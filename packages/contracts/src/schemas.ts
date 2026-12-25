@@ -209,3 +209,21 @@ export const VaultItemSchema = z.object({
   file: VaultFileSchema.nullable(),
 }).refine((v) => (v.kind === 'file') === (v.file !== null), { message: 'A file entry needs a file, a note must not have one', path: ['file'] });
 export type VaultItem = z.infer<typeof VaultItemSchema>;
+
+export const FOCUS_SOURCES = ['android', 'desktop', 'web'] as const;
+export const FOCUS_MAX_MIN = 480;
+
+/** One finished focus block (a Pomodoro round or a free-length session), written when it ends or is stopped. Breaks are not stored. */
+export const FocusSessionSchema = z.object({
+  id, ...baseFields,
+  startedAt: ms,
+  endedAt: ms,
+  plannedMin: z.number().int().min(1).max(FOCUS_MAX_MIN),
+  /** true when it ran to the planned end, false when the user stopped early */
+  completed: z.boolean(),
+  taskId: id.nullable(),
+  courseId: id.nullable(),
+  source: z.enum(FOCUS_SOURCES),
+  label: shortText(120),
+}).refine((f) => f.endedAt > f.startedAt && f.endedAt - f.startedAt <= 24 * 3600 * 1000, { message: 'A session must end after it starts and last under 24 hours', path: ['endedAt'] });
+export type FocusSession = z.infer<typeof FocusSessionSchema>;

@@ -8,10 +8,13 @@ import 'package:kairo/core/models.dart';
 import 'package:kairo/core/time.dart';
 import 'package:kairo/data/api.dart';
 import 'package:kairo/data/assistant_context.dart';
+import 'package:kairo/data/ai_key.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
+  setUp(() { SharedPreferences.setMockInitialValues({}); AiKey.clearCacheForTest(); });
   const tz = 'Asia/Kolkata';
   late final int now; // a Friday; computed after the tz database is loaded
   setUpAll(() => now = zonedToEpoch(2026, 12, 25, 10, 0, tz));
@@ -73,6 +76,25 @@ void main() {
       expect(seen.url.toString(), 'https://x.test/api/assistant/chat');
       expect(r.actions.single.title, 'Call mom');
       expect(r.actions.single.priority, 'low');
+    });
+
+    test('AI requests carry the user\'s own Gemini key when one is saved, other requests never do', () async {
+      await AiKey.set('AQ.my-own-gemini-key-0123456789');
+      final seen = <String, String?>{};
+      final a = api(MockClient((r) async { seen[r.url.path] = r.headers['x-gemini-key']; return http.Response(jsonEncode({'classes': [], 'warnings': [], 'reply': '', 'actions': [], 'url': 'u', 'path': 'p', 'uploadUrl': 'https://s.test/put'}), 200); }));
+      await a.ask(mode: 'chat', message: 'x', history: [], context: {});
+      await a.extractScheduleText('x');
+      await a.vaultDownloadUrl('uid/x.txt');
+      expect(seen['/api/assistant/chat'], 'AQ.my-own-gemini-key-0123456789');
+      expect(seen['/api/schedule/extract'], 'AQ.my-own-gemini-key-0123456789');
+      expect(seen['/api/vault/download-url'], isNull);
+      await AiKey.clear();
+      await a.ask(mode: 'chat', message: 'x', history: [], context: {});
+      expect(seen['/api/assistant/chat'], isNull);
+    });
+    test('a malformed key is refused locally', () async {
+      await expectLater(AiKey.set('short'), throwsFormatException);
+      expect(await AiKey.get(), isNull);
     });
 
     test('server errors become readable messages, network failures do too', () async {

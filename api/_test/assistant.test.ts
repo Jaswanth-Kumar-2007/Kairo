@@ -87,6 +87,40 @@ describe('POST /api/assistant/chat', () => {
     expect((await post({ mode: 'chat', message: 'x', context: ctx })).status).toBe(503);
   });
 
+  describe('bring-your-own Gemini key (x-gemini-key)', () => {
+    const MINE = 'AQ.my-own-gemini-key-0123456789';
+    const withKey = (key: string) => handle(new Request('http://x/api/assistant/chat', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, 'x-gemini-key': key }, body: JSON.stringify({ mode: 'chat', message: 'x', context: ctx }) }));
+    const keyUsed = () => (fetchMock.mock.calls.at(-1)![1] as RequestInit).headers as Record<string, string>;
+
+    it('uses the caller\'s key instead of the shared one, and works even when the server has none', async () => {
+      vi.stubEnv('GEMINI_API_KEY', '');
+      expect((await withKey(MINE)).status).toBe(200);
+      expect(keyUsed()['x-goog-api-key']).toBe(MINE);
+      vi.stubEnv('GEMINI_API_KEY', 'shared-key-for-everyone-1234');
+      await post({ mode: 'chat', message: 'x', context: ctx });
+      expect(keyUsed()['x-goog-api-key']).toBe('shared-key-for-everyone-1234');
+    });
+    it('rejects a malformed key before calling Google', async () => {
+      fetchMock.mockClear();
+      for (const bad of ['short', 'has spaces in it 0123456789012345', 'x'.repeat(300)]) {
+        const r = await withKey(bad); expect(r.status).toBe(400); expect((await r.json()).error).toBe('bad_key');
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+    it('tells the user when THEIR key is rejected or out of credits (not the shared one)', async () => {
+      fetchMock.mockResolvedValueOnce(new Response('{}', { status: 400 }));
+      const bad = await withKey(MINE); expect(bad.status).toBe(400); expect((await bad.json()).error).toBe('bad_key');
+      fetchMock.mockResolvedValueOnce(new Response('{}', { status: 429 }));
+      const quota = await withKey(MINE); expect(quota.status).toBe(429); expect((await quota.json()).message).toMatch(/Your Gemini key/);
+      fetchMock.mockResolvedValueOnce(new Response('{}', { status: 400 }));
+      expect((await post({ mode: 'chat', message: 'x', context: ctx })).status).toBe(502); // shared key failing stays a server problem
+    });
+    it('never echoes the key back', async () => {
+      fetchMock.mockResolvedValueOnce(new Response('{}', { status: 400 }));
+      expect(await (await withKey(MINE)).text()).not.toContain(MINE);
+    });
+  });
+
   it('rate-limits per user', async () => {
     for (let i = 0; i < 40; i++) expect((await post({ mode: 'chat', message: 'x', context: ctx })).status).toBe(200);
     expect((await post({ mode: 'chat', message: 'x', context: ctx })).status).toBe(429);

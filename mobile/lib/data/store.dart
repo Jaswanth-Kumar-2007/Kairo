@@ -7,6 +7,8 @@ import '../core/models.dart';
 import '../core/native.dart';
 import '../core/time.dart';
 import 'api.dart';
+import '../core/focus.dart';
+import 'focus_controller.dart';
 
 class ValidationError implements Exception {
   ValidationError(this.message);
@@ -34,6 +36,8 @@ class AppStore extends ChangeNotifier {
   List<AcademicEvent> events = [];
   List<Reminder> reminders = [];
   List<VaultItem> vault = [];
+  List<FocusSession> focusSessions = [];
+  late final FocusController focus;
   List<Map<String, dynamic>> activity = [];
   Prefs prefs;
   final _loaded = <String>{};
@@ -42,7 +46,7 @@ class AppStore extends ChangeNotifier {
   final errors = StreamController<String>.broadcast();
   int now = DateTime.now().millisecondsSinceEpoch;
 
-  static const _keys = ['tasks', 'goals', 'semesters', 'courses', 'entries', 'events', 'reminders', 'activity', 'vault', 'prefs'];
+  static const _keys = ['tasks', 'goals', 'semesters', 'courses', 'entries', 'events', 'reminders', 'activity', 'vault', 'focus', 'prefs'];
   bool get ready => _keys.every(_loaded.contains);
   String get tz => prefs.timezone;
 
@@ -50,6 +54,11 @@ class AppStore extends ChangeNotifier {
   DocumentReference<Map<String, dynamic>> _ref(String n, String id) => _db.doc('users/$uid/$n/$id');
 
   void _start() {
+    focus = FocusController(
+      onFinished: _saveFocus,
+      setAlarm: (s, t, b) => Native.scheduleFocusEnd(s, t, b).catchError((_) {}),
+      cancelAlarm: () => Native.cancelFocusEnd().catchError((_) {}),
+    )..load();
     void listen(String key, Query<Map<String, dynamic>> q, void Function(List<Map<String, dynamic>>) set) {
       _subs.add(q.snapshots(includeMetadataChanges: true).listen((s) {
         set(s.docs.map((d) => d.data()).toList());
@@ -78,6 +87,7 @@ class AppStore extends ChangeNotifier {
       _syncDebounce = Timer(const Duration(milliseconds: 400), () => Native.syncReminders(d).catchError((_) {}));
     });
     listen('vault', live('vaultItems'), (d) => vault = d.map(VaultItem.fromMap).toList());
+    listen('focus', live('focusSessions'), (d) => focusSessions = d.map(FocusSession.fromMap).toList());
     listen('activity', _col('activity').orderBy('at', descending: true).limit(40), (d) => activity = d);
 
     _subs.add(_ref('preferences', 'main').snapshots(includeMetadataChanges: true).listen((s) async {
@@ -109,6 +119,7 @@ class AppStore extends ChangeNotifier {
     for (final s in _subs) {
       s.cancel();
     }
+    focus.dispose();
     _syncDebounce?.cancel();
     _tick?.cancel();
     errors.close();
@@ -367,6 +378,22 @@ class AppStore extends ChangeNotifier {
     _commit(b, 'event deletion');
   }
 
+  // ---------------------------------------------------------------- focus sessions
+
+  /// Writes a finished focus block. The id is derived from its start time so a replay after a crash cannot create a duplicate.
+  void _saveFocus(FinishedFocus f) {
+    final id = 'f${f.startedAt.toRadixString(36)}${deviceId.hashCode.toRadixString(36)}';
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final b = _db.batch();
+    b.set(_ref('focusSessions', id), _full(id, now, {
+      'startedAt': f.startedAt, 'endedAt': f.endedAt, 'plannedMin': f.plannedMin, 'completed': f.completed,
+      'taskId': f.taskId, 'courseId': f.courseId, 'source': 'android', 'label': f.label.length > 120 ? f.label.substring(0, 120) : f.label,
+    }));
+    _commit(b, 'focus session');
+  }
+
+  FocusSummary focusSummary() => summarize([for (final s in focusSessions) (startedAt: s.startedAt, endedAt: s.endedAt, completed: s.completed)], now, tz);
+
   // ---------------------------------------------------------------- schedule import
 
   static const _palette = ['#e0561b', '#2f7d4f', '#3b6fd4', '#a24bc4', '#c28a10', '#0f8b8d', '#c2372e', '#6b7280'];
@@ -475,7 +502,7 @@ class AppStore extends ChangeNotifier {
 
   /// Deletes every document of the account (tombstone first where rules require it), then the caller deletes the user.
   Future<void> purgeAllData() async {
-    const names = ['vaultItems', 'tasks', 'goals', 'semesters', 'courses', 'timetableEntries', 'academicEvents', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
+    const names = ['vaultItems', 'focusSessions', 'tasks', 'goals', 'semesters', 'courses', 'timetableEntries', 'academicEvents', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
     // Stored files first: if this fails the account is left intact and the user can retry.
     final api = Api();
     for (final d in (await _col('vaultItems').get()).docs) {

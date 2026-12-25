@@ -1,5 +1,6 @@
 import { VAULT_MAX_FILE_BYTES, VAULT_MIME_TYPES, type AssistantContext, type AssistantMode, type AssistantReply, type NormalizedSchedule } from '@kairo/contracts';
 import { auth } from './firebase';
+import { getAiKey } from './aiKey';
 
 // Same-origin on Vercel. The extension and desktop builds set VITE_API_BASE to the deployed URL.
 const base = ((import.meta.env.VITE_API_BASE as string | undefined) ?? '').replace(/\/$/, '');
@@ -10,7 +11,7 @@ export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
 }
 
-async function call<T>(path: string, init: RequestInit & { json?: unknown; origin?: string; timeoutMs?: number } = {}): Promise<T> {
+async function call<T>(path: string, init: RequestInit & { json?: unknown; origin?: string; timeoutMs?: number; ai?: boolean } = {}): Promise<T> {
   const user = auth.currentUser;
   if (!user) throw new ApiError(401, 'unauthenticated', 'Sign in first.');
   const token = await user.getIdToken();
@@ -19,7 +20,7 @@ async function call<T>(path: string, init: RequestInit & { json?: unknown; origi
     res = await fetch(`${init.origin ?? base}${path}`, {
       signal: init.timeoutMs ? AbortSignal.timeout(init.timeoutMs) : undefined,
       method: init.method ?? 'GET',
-      headers: { authorization: `Bearer ${token}`, ...(init.json !== undefined ? { 'content-type': 'application/json' } : {}) },
+      headers: { authorization: `Bearer ${token}`, ...(init.ai && getAiKey() ? { 'x-gemini-key': getAiKey()! } : {}), ...(init.json !== undefined ? { 'content-type': 'application/json' } : {}) },
       body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
     });
   } catch {
@@ -44,16 +45,16 @@ export async function fileToBase64(file: File): Promise<string> {
 
 export async function extractScheduleFromFile(file: File, onStatus?: (msg: string) => void): Promise<NormalizedSchedule> {
   const json = { mimeType: file.type, dataBase64: await fileToBase64(file) };
-  if (file.size <= API_MAX_BYTES) return call('/api/schedule/extract', { method: 'POST', json });
+  if (file.size <= API_MAX_BYTES) return call('/api/schedule/extract', { method: 'POST', json, ai: true });
   if (!workerBase) throw new ApiError(413, 'too_large', 'That file is over 3 MB. Crop it or lower the resolution.');
   // Render's free tier sleeps after 15 idle minutes; the first request can take about a minute to wake it.
   onStatus?.('Waking up the document reader… this can take about a minute the first time.');
   await fetch(`${workerBase}/health`, { signal: AbortSignal.timeout(100_000) }).catch(() => { throw new ApiError(0, 'worker_down', 'The document reader did not wake up. Try again in a minute.'); });
   onStatus?.('Reading the document…');
-  return call('/v1/schedule/extract', { method: 'POST', json, origin: workerBase, timeoutMs: 150_000 });
+  return call('/v1/schedule/extract', { method: 'POST', json, origin: workerBase, timeoutMs: 150_000, ai: true });
 }
 export async function extractScheduleFromText(text: string): Promise<NormalizedSchedule> {
-  return call('/api/schedule/extract', { method: 'POST', json: { text } });
+  return call('/api/schedule/extract', { method: 'POST', json: { text }, ai: true });
 }
 
 // ---- Knowledge Vault files (bytes live in Supabase Storage; the server only hands out signed links) ----
@@ -88,5 +89,5 @@ export async function vaultRemoveFile(path: string): Promise<void> {
 
 // ---- Assistant ----
 export async function askAssistant(input: { mode: AssistantMode; message: string; history: { role: 'user' | 'model'; text: string }[]; context: AssistantContext }): Promise<AssistantReply> {
-  return call('/api/assistant/chat', { method: 'POST', json: input, timeoutMs: 60_000 });
+  return call('/api/assistant/chat', { method: 'POST', json: input, timeoutMs: 60_000, ai: true });
 }

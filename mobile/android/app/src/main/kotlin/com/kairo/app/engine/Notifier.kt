@@ -78,8 +78,10 @@ object Notifier {
             .setDeleteIntent(actionPi(ctx, r, ActionReceiver.ACTION_DISMISS))
             .setWhen(r.effectiveFireAt).setShowWhen(true)
         if (r.sourceType == "task") b.addAction(0, "Complete", actionPi(ctx, r, ActionReceiver.ACTION_COMPLETE))
-        b.addAction(0, "Snooze ${snoozeMin}m", actionPi(ctx, r, ActionReceiver.ACTION_SNOOZE))
-        b.addAction(0, "Tomorrow", actionPi(ctx, r, ActionReceiver.ACTION_RESCHEDULE))
+        if (r.sourceType != "focus") { // a finished focus session has nothing to snooze or move to tomorrow
+            b.addAction(0, "Snooze ${snoozeMin}m", actionPi(ctx, r, ActionReceiver.ACTION_SNOOZE))
+            b.addAction(0, "Tomorrow", actionPi(ctx, r, ActionReceiver.ACTION_RESCHEDULE))
+        }
         return try {
             NotificationManagerCompat.from(ctx).notify(r.id, r.notificationId, b.build())
             true

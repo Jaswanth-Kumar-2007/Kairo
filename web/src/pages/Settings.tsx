@@ -9,8 +9,9 @@ import { ValidationError } from '../data/actions';
 import { hhmmToMin, minToHHMM } from '../lib/format';
 import { Field, Modal } from '../ui/common';
 import { vaultRemoveFile } from '../lib/api';
+import { clearAiKey, getAiKey, maskKey, setAiKey } from '../lib/aiKey';
 
-const COLLECTIONS = ['tasks', 'goals', 'semesters', 'courses', 'timetableEntries', 'academicEvents', 'vaultItems', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
+const COLLECTIONS = ['tasks', 'goals', 'semesters', 'courses', 'timetableEntries', 'academicEvents', 'vaultItems', 'focusSessions', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
 
 export function SettingsPage() {
   const { state, actions, uid, email } = useData();
@@ -62,6 +63,7 @@ export function SettingsPage() {
             <Field label="From"><input className="input" type="time" value={minToHHMM(draft.quietHours.startMin)} onChange={(e) => e.target.value && set('quietHours', { ...draft.quietHours, startMin: hhmmToMin(e.target.value) })} /></Field>
             <Field label="Until"><input className="input" type="time" value={minToHHMM(draft.quietHours.endMin)} onChange={(e) => e.target.value && set('quietHours', { ...draft.quietHours, endMin: hhmmToMin(e.target.value) })} /></Field></div>}
         </section>
+        <AiKeySection />
         <section className="stack"><h2>Account</h2>
           <div className="row"><button className="btn" onClick={() => signOut(auth)}>Sign out</button><button className="btn danger" onClick={() => setDeleting(true)}>Delete account…</button></div>
           <div className="faint small">User id: {uid}</div>
@@ -129,5 +131,27 @@ function DeleteAccount({ onClose }: { onClose: () => void }) {
         {err && <div className="err" role="alert">{err}</div>}
       </div>
     </Modal>
+  );
+}
+
+/** Per-app Gemini key. Swap it when your credits run out; remove it to fall back to Kairo's shared key. */
+function AiKeySection() {
+  const [current, setCurrent] = useState(getAiKey());
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  return (
+    <section className="stack"><h2>AI key (optional)</h2>
+      <div className="muted small">
+        {current ? <>This app uses <b>your own Gemini key</b> ({maskKey(current)}).</> : <>This app uses <b>Kairo’s shared Gemini key</b>, which has a limited free quota.</>}
+        {' '}Your key is kept only on this device (each app, such as the website, the desktop app and Android, has its own). It is sent with your assistant and import requests so Kairo’s server can pass it to Google for that one call. Kairo does not store or log it.
+        Get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>.
+      </div>
+      <Field label="Gemini API key"><input className="input" type="password" autoComplete="off" spellCheck={false} value={value} onChange={(e) => { setValue(e.target.value); setError(''); }} placeholder={current ? 'Paste a new key to replace it' : 'Paste your key'} aria-label="Gemini API key" /></Field>
+      {error && <div role="alert" className="error">{error}</div>}
+      <div className="row">
+        <button className="btn" disabled={!value.trim()} onClick={() => { try { setAiKey(value); setCurrent(getAiKey()); setValue(''); } catch (e) { setError((e as Error).message); } }}>Save key</button>
+        {current && <button className="btn" onClick={() => { clearAiKey(); setCurrent(null); }}>Remove key</button>}
+      </div>
+    </section>
   );
 }

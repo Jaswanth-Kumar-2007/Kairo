@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/models.dart';
+import 'ai_key.dart';
 
 class ApiException implements Exception {
   ApiException(this.status, this.message);
@@ -29,12 +30,13 @@ class Api {
   final Future<String?> Function() _token;
   final String _base;
 
-  Future<Map<String, dynamic>> call(String path, Map<String, dynamic> body, {Duration timeout = const Duration(seconds: 60)}) async {
+  Future<Map<String, dynamic>> call(String path, Map<String, dynamic> body, {Duration timeout = const Duration(seconds: 60), bool ai = false}) async {
+    final userKey = ai ? await AiKey.get() : null;
     final t = await _token();
     if (t == null) throw ApiException(401, 'Sign in again to use this.');
     http.Response res;
     try {
-      res = await _http.post(Uri.parse('$_base$path'), headers: {'content-type': 'application/json', 'authorization': 'Bearer $t'}, body: jsonEncode(body)).timeout(timeout);
+      res = await _http.post(Uri.parse('$_base$path'), headers: {'content-type': 'application/json', 'authorization': 'Bearer $t', if (userKey != null) 'x-gemini-key': userKey}, body: jsonEncode(body)).timeout(timeout);
     } on TimeoutException {
       throw ApiException(0, 'The server did not respond in time. Try again.');
     } catch (_) {
@@ -58,11 +60,11 @@ class Api {
         warnings: (j['warnings'] as List? ?? const []).cast<String>(),
       );
 
-  Future<({List<ProposedClass> classes, List<String> warnings})> extractScheduleText(String text) async => _parse(await call('/api/schedule/extract', {'text': text}, timeout: const Duration(seconds: 70)));
+  Future<({List<ProposedClass> classes, List<String> warnings})> extractScheduleText(String text) async => _parse(await call('/api/schedule/extract', {'text': text}, timeout: const Duration(seconds: 70), ai: true));
 
   Future<({List<ProposedClass> classes, List<String> warnings})> extractScheduleFile(Uint8List bytes, String mimeType) async {
     if (bytes.length > importMaxFileBytes) throw ApiException(413, 'That file is over 3 MB. Crop it, lower the resolution, or paste the text instead. (Bigger files are supported on the web app.)');
-    return _parse(await call('/api/schedule/extract', {'mimeType': mimeType, 'dataBase64': base64Encode(bytes)}, timeout: const Duration(seconds: 70)));
+    return _parse(await call('/api/schedule/extract', {'mimeType': mimeType, 'dataBase64': base64Encode(bytes)}, timeout: const Duration(seconds: 70), ai: true));
   }
 
   // ---- vault files (bytes live in Supabase Storage; the server only hands out signed links) ----
@@ -85,7 +87,7 @@ class Api {
 
   // ---- assistant ----
   Future<({String reply, List<AssistantAction> actions, List<String> warnings})> ask({required String mode, required String message, required List<Map<String, String>> history, required Map<String, dynamic> context}) async {
-    final j = await call('/api/assistant/chat', {'mode': mode, 'message': message, 'history': history, 'context': context}, timeout: const Duration(seconds: 60));
+    final j = await call('/api/assistant/chat', {'mode': mode, 'message': message, 'history': history, 'context': context}, timeout: const Duration(seconds: 60), ai: true);
     return (
       reply: (j['reply'] as String?) ?? '',
       actions: (j['actions'] as List? ?? const []).map((a) => AssistantAction.fromMap(Map<String, dynamic>.from(a as Map))).toList(),

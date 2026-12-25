@@ -184,3 +184,33 @@ describe('knowledge vault', () => {
     await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/vaultItems/v1')));
   });
 });
+
+describe('focus sessions', () => {
+  const f = { id: 'f1', ...base, startedAt: 1_000_000, endedAt: 1_000_000 + 25 * 60_000, plannedMin: 25, completed: true, taskId: null, courseId: null, source: 'android', label: 'Physics' };
+  const put = (db: ReturnType<typeof alice>, d: Record<string, unknown>) => setDoc(doc(db, `users/alice/focusSessions/${d.id}`), d);
+
+  it('owner can write and read; nobody else can', async () => {
+    await assertSucceeds(put(alice(), f));
+    await assertSucceeds(getDoc(doc(alice(), 'users/alice/focusSessions/f1')));
+    await assertFails(getDoc(doc(bob(), 'users/alice/focusSessions/f1')));
+    await assertFails(put(bob(), { ...f, id: 'f9' }));
+    await assertFails(getDoc(doc(anon(), 'users/alice/focusSessions/f1')));
+  });
+  it('rejects impossible sessions and unknown fields', async () => {
+    await assertFails(put(alice(), { ...f, endedAt: f.startedAt }));                    // zero length
+    await assertFails(put(alice(), { ...f, endedAt: f.startedAt - 1 }));                // ends before it starts
+    await assertFails(put(alice(), { ...f, endedAt: f.startedAt + 25 * 3600_000 }));    // longer than a day
+    await assertFails(put(alice(), { ...f, plannedMin: 0 }));
+    await assertFails(put(alice(), { ...f, plannedMin: 481 }));
+    await assertFails(put(alice(), { ...f, source: 'toaster' }));
+    await assertFails(put(alice(), { ...f, label: 'x'.repeat(121) }));
+    await assertFails(put(alice(), { ...f, completed: 'yes' }));
+    await assertFails(put(alice(), { ...f, windowTitle: 'secret doc.docx' }));          // nothing outside the schema is storable
+  });
+  it('hard delete requires a tombstone', async () => {
+    await put(alice(), f);
+    await assertFails(deleteDoc(doc(alice(), 'users/alice/focusSessions/f1')));
+    await updateDoc(doc(alice(), 'users/alice/focusSessions/f1'), { deletedAt: 5000, rev: 1 });
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/focusSessions/f1')));
+  });
+});

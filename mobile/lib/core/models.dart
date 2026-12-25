@@ -342,3 +342,15 @@ int? localToEpoch(String? v, String zone) {
   final n = [for (var i = 1; i <= 5; i++) int.parse(m.group(i)!)];
   return zonedToEpoch(n[0], n[1], n[2], n[3], n[4], zone);
 }
+
+class FocusSession {
+  FocusSession({required this.id, required this.startedAt, required this.endedAt, required this.plannedMin, required this.completed, this.taskId, this.courseId, this.label = '', this.source = 'android'});
+  final String id, source, label;
+  final int startedAt, endedAt, plannedMin;
+  final bool completed;
+  final String? taskId, courseId;
+  factory FocusSession.fromMap(Map<String, dynamic> m) => FocusSession(
+      id: m['id'], startedAt: _i(m['startedAt'])!, endedAt: _i(m['endedAt'])!, plannedMin: _i(m['plannedMin']) ?? 25, completed: m['completed'] == true,
+      taskId: m['taskId'], courseId: m['courseId'], label: m['label'] ?? '', source: m['source'] ?? 'android');
+  int get minutes => ((endedAt - startedAt) / 60000).round();
+}

@@ -23,6 +23,8 @@ class Native {
   static Future<void> openBatterySettings() => _ch.invokeMethod('openBatterySettings');
   static Future<void> openNotificationSettings() => _ch.invokeMethod('openNotificationSettings');
   static Future<void> scheduleTest(int seconds) => _ch.invokeMethod('scheduleTest', {'delaySeconds': seconds});
+  static Future<void> scheduleFocusEnd(int seconds, String title, String body) => _ch.invokeMethod('scheduleFocusEnd', {'delaySeconds': seconds, 'title': title, 'body': body});
+  static Future<void> cancelFocusEnd() => _ch.invokeMethod('cancelFocusEnd');
   static Future<String?> takeRoute() async => await _ch.invokeMethod<String>('takeRoute');
   static Future<String> debugState() async => await _ch.invokeMethod<String>('debugState') ?? '[]';
 }

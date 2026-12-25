@@ -239,6 +239,23 @@ object ReminderEngine {
         return id
     }
 
+    /**
+     * A local-only alarm for the end of a focus session. Replaces any earlier one (there is at most one running session), is armed
+     * with the same exact-alarm path as reminders, and never syncs to Firestore.
+     */
+    @Synchronized fun scheduleFocusEnd(ctx: Context, delayMs: Long, title: String, body: String, now: Long = System.currentTimeMillis()) {
+        cancelFocusEnd(ctx)
+        val id = "focus_end"
+        val r = ReminderEntity(id, "focus", "focus", title, body, now + delayMs, Prefs(ctx).timezone, null, null, null, STATE_SCHEDULED, null, null, null, null, notifId(id), 0)
+        dao(ctx).upsert(r); Scheduler.schedule(ctx, r)
+    }
+
+    @Synchronized fun cancelFocusEnd(ctx: Context) {
+        val r = dao(ctx).get("focus_end") ?: return
+        Scheduler.cancel(ctx, r.id, r.notificationId); Notifier.dismiss(ctx, r)
+        dao(ctx).upsert(r.copy(state = STATE_CANCELLED))
+    }
+
     fun snapshot(ctx: Context): JSONArray = JSONArray().also { a ->
         for (r in dao(ctx).all()) a.put(JSONObject().put("id", r.id).put("state", r.state).put("fireAtUtc", r.fireAtUtc)
             .put("snoozedUntil", r.snoozedUntil ?: JSONObject.NULL).put("deliveredAt", r.deliveredAt ?: JSONObject.NULL)
@@ -249,7 +266,7 @@ object ReminderEngine {
     // ---------------------------------------------------------------- outbox
 
     private fun queueDelivery(ctx: Context, r: ReminderEntity) {
-        if (r.id.startsWith("test_")) return // diagnostics never touch Firestore
+        if (r.id.startsWith("test_") || r.sourceType == "focus") return // diagnostics and focus timers never touch Firestore
         enqueue(ctx, "DELIVERY", JSONObject().put("reminderId", r.id).put("state", r.state)
             .put("deliveredAt", r.deliveredAt ?: JSONObject.NULL).put("acknowledgedAt", r.acknowledgedAt ?: JSONObject.NULL)
             .put("snoozedUntil", r.snoozedUntil ?: JSONObject.NULL).put("failureReason", r.failureReason ?: JSONObject.NULL))

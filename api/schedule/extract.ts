@@ -1,5 +1,5 @@
 import { requireUser } from '../_lib/auth';
-import { ALLOWED_MIME, extractSchedule } from '../_lib/gemini';
+import { ALLOWED_MIME, extractSchedule, resolveGeminiKey } from '../_lib/gemini';
 import { HttpError, json, route } from '../_lib/http';
 import { rateLimit } from '../_lib/limits';
 
@@ -10,8 +10,8 @@ const MAX_TEXT = 20_000;
 export const handle = route('POST', async (req) => {
   const uid = await requireUser(req);
   rateLimit(`extract:${uid}`, 15, 60 * 60 * 1000);
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new HttpError(503, 'AI import is not configured on the server yet.', 'not_configured');
+  const key = resolveGeminiKey(req);
+  if (!key) throw new HttpError(503, 'AI import is not configured on the server yet.', 'not_configured');
 
   const body = (await req.json().catch(() => null)) as { mimeType?: unknown; dataBase64?: unknown; text?: unknown } | null;
   if (!body || typeof body !== 'object') throw new HttpError(400, 'Invalid request.', 'bad_request');
@@ -27,7 +27,7 @@ export const handle = route('POST', async (req) => {
 
   const result = await extractSchedule(
     { mimeType: body.mimeType as string | undefined, dataBase64, text },
-    { apiKey, model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite' },
+    { ...key, model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite' },
   );
   return json(result);
 });

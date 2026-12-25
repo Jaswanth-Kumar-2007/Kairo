@@ -4,6 +4,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../core/models.dart';
 import '../core/native.dart';
+import '../data/ai_key.dart';
 import '../data/store.dart';
 import 'widgets.dart';
 
@@ -69,6 +70,8 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
               ]),
               const SectionTitle('Reminder health'),
               _healthSection(context),
+              const SectionTitle('AI key (optional)'),
+              const AiKeyTile(),
               const SectionTitle('Account'),
               Row(children: [
                 OutlinedButton(onPressed: () async { await Native.setUser(null); await FirebaseAuth.instance.signOut(); }, child: const Text('Sign out')),
@@ -129,5 +132,49 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     } catch (e) {
       if (context.mounted) toast(context, 'Deletion failed. Some data may remain; try again.');
     }
+  }
+}
+
+/// Per-app Gemini key. Swap it when your credits run out; remove it to fall back to Kairo's shared key.
+class AiKeyTile extends StatefulWidget {
+  const AiKeyTile({super.key});
+  @override
+  State<AiKeyTile> createState() => _AiKeyTileState();
+}
+
+class _AiKeyTileState extends State<AiKeyTile> {
+  final _ctl = TextEditingController();
+  String? _current, _error;
+  bool _loaded = false;
+
+  @override
+  void initState() { super.initState(); AiKey.get().then((k) { if (mounted) setState(() { _current = k; _loaded = true; }); }); }
+  @override
+  void dispose() { _ctl.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: .6);
+    if (!_loaded) return const SizedBox(height: 48);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(
+        _current != null ? 'This app uses your own Gemini key (${AiKey.mask(_current!)}).' : 'This app uses Kairo’s shared Gemini key, which has a limited free quota.',
+        key: const Key('ai-key-status'), style: const TextStyle(fontWeight: FontWeight.w600)),
+      const SizedBox(height: 4),
+      Text('Your key stays on this phone (each app has its own) and is sent with assistant and import requests so Kairo’s server can pass it to Google for that one call. Kairo does not store or log it. Get a free key at aistudio.google.com/apikey.', style: TextStyle(fontSize: 12.5, color: muted)),
+      const SizedBox(height: 8),
+      TextField(controller: _ctl, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: InputDecoration(labelText: 'Gemini API key', errorText: _error), onChanged: (_) => setState(() => _error = null)),
+      const SizedBox(height: 8),
+      Row(children: [
+        FilledButton(
+          onPressed: _ctl.text.trim().isEmpty ? null : () async {
+            try { await AiKey.set(_ctl.text); final k = await AiKey.get(); if (mounted) setState(() { _current = k; _ctl.clear(); }); }
+            on FormatException catch (e) { setState(() => _error = e.message); }
+          },
+          child: const Text('Save key')),
+        const SizedBox(width: 8),
+        if (_current != null) OutlinedButton(onPressed: () async { await AiKey.clear(); if (mounted) setState(() => _current = null); }, child: const Text('Remove key')),
+      ]),
+    ]);
   }
 }
