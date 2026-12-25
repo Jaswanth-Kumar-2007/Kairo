@@ -95,8 +95,8 @@ Get the files from the [latest release](https://github.com/Jaswanth-Kumar-2007/K
 |---|---|---|---|
 | 1 | Try it with nothing to install | [kairo-pi-sepia.vercel.app](https://kairo-pi-sepia.vercel.app) | - |
 | 2 | Use it on my Android phone | `Kairo-Android.apk` | ~59 MB |
-| 3 | Use it on Windows | `Kairo_2.1.0_x64-setup.exe` (or the `.msi` for managed installs) | ~2.4 MB |
-| 4 | Use it on Ubuntu or Debian | `Kairo_2.1.0_amd64.deb` (or the `.AppImage`) | ~5 MB |
+| 3 | Use it on Windows | `Kairo_2.2.0_x64-setup.exe` (or the `.msi` for managed installs) | ~2.4 MB |
+| 4 | Use it on Ubuntu or Debian | `Kairo_2.2.0_amd64.deb` (or the `.AppImage`) | ~5 MB |
 | 5 | Add tasks while browsing in Edge or Chrome | `kairo-extension.zip` | ~0.3 MB |
 
 > Builds are unsigned previews. Windows SmartScreen says *Windows protected your PC*: click **More info → Run anyway**. Android Play Protect may say the app is unrecognised (it uses a debug key): choose **Install anyway**.
@@ -123,23 +123,23 @@ The only client that rings reminders when it is closed (system alarms). It also 
 4. Allow, and why: **Notifications** (reminders, push), **Alarms & reminders** (exact times), **Microphone** (voice typing). Optional: **Usage access** (screen time, focus guard), **Do not disturb access** (silence during Focus), battery **Unrestricted**, and *Autostart* on vivo, Xiaomi and Oppo phones.
 5. To update, install the newer APK over the old one; your data lives in your account.
 
-### 3. Windows (`Kairo_2.1.0_x64-setup.exe`)
+### 3. Windows (`Kairo_2.2.0_x64-setup.exe`)
 The desktop app with the mascot companion (reminder bubbles, focus timer, tray icon), the full planner, grades and assistant, and the private app-time log. Windows 10 or 11, 64-bit (WebView2 is installed automatically if missing).
 1. Double-click the file, then **More info → Run anyway** if SmartScreen appears.
 2. Choose *Install for the current user* (no administrator needed) and finish.
 3. Start **Kairo** from the Start menu and sign in.
 4. Remove it in *Settings → Apps → Installed apps → Kairo*.
 
-Silent install of the `.msi`: `msiexec /i Kairo_2.1.0_x64_en-US.msi /qn`
+Silent install of the `.msi`: `msiexec /i Kairo_2.2.0_x64_en-US.msi /qn`
 
-### 4. Linux (`Kairo_2.1.0_amd64.deb`)
+### 4. Linux (`Kairo_2.2.0_amd64.deb`)
 Ubuntu 22.04 or newer and other Debian-based systems on X11. Built in Docker and started under a virtual display; not used on a real Linux desktop, and Wayland tracking is not claimed.
 ```bash
-sudo apt install ./Kairo_2.1.0_amd64.deb     # pulls WebKitGTK and other libraries
+sudo apt install ./Kairo_2.2.0_amd64.deb     # pulls WebKitGTK and other libraries
 kairo                                          # or open Kairo from the applications menu
 sudo apt remove kairo                          # uninstall
 ```
-Or make it executable and run the AppImage: `chmod +x Kairo_2.1.0_amd64.AppImage && ./Kairo_2.1.0_amd64.AppImage`.
+Or make it executable and run the AppImage: `chmod +x Kairo_2.2.0_amd64.AppImage && ./Kairo_2.2.0_amd64.AppImage`.
 
 ### 5. Browser extension (`kairo-extension.zip`)
 A toolbar popup with today's tasks, quick add, focus mode, a reminder badge, nudges on sites you choose, and a right-click **Add to Kairo** for selected text. Works while the browser is running.
@@ -156,7 +156,7 @@ cd mobile && flutter build apk --release           # Android APK
 docker build --secret id=webenv,src=web/.env.production.local \
   -f docker/linux-test.Dockerfile -t kairo-linux-test .   # Linux .deb in Docker, then smoke-tested
 ```
-To publish a release: `git tag v2.1.0 && git push origin v2.1.0`. The *Release* workflow builds everything and publishes the release page. Optional secret `GOOGLE_SERVICES_JSON` adds push to the CI-built APK.
+To publish a release: `git tag v2.2.0 && git push origin v2.2.0`. The *Release* workflow builds everything and publishes the release page. Optional secret `GOOGLE_SERVICES_JSON` adds push to the CI-built APK.
 
 **The logo** is a black disc with an orange ring and a white dot that circles it. It is the app icon on every platform and the favicon, and it animates on the sign-in screen (left panel on web and desktop), the loading screen and Android's opening screen. It stands still if the device asks for reduced motion.
 
@@ -256,6 +256,9 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 |---|---|---|---|
 | Semesters, courses, weekly timetable, exams and events, overlap guard | Tested | Built | |
 | **Schedule import**: photo, PDF or pasted text → review → one atomic save | Tested (fake Gemini) and tried on real Gemini | Verified (emulator, pasted text, local API with fake Gemini) | 5/5 rows on pasted text, 8/8 on a drawn grid. Not yet tried on messy, handwritten or scanned timetables. Big files go to the Render worker |
+| **Calendar** (website only): month, week and day views; a class repeats on its weekday for every week of its semester and stops after it; exams, quizzes, assignments, events, holidays, task deadlines and goal dates; filters; a "plan for the day" list | Tested (unit and Playwright) | not planned | Set the semester dates and add the weekly classes in Planner; the Calendar fills itself |
+| **This week** (dashboard): tasks done, focus time per course, deadlines, and recommendations that each show the numbers behind them | Tested (unit); card Built | not yet | No score. Rules only: exam soon with little focus, overdue tasks, deadlines with no focus |
+| **Export and restore** (Settings → Your data): one JSON file; restore checks every entry, skips bad ones with the reason, and only adds what is missing | Tested (unit and Playwright) | not yet | Vault files and reminders are not inside the file |
 | Weekly class reminders that advance themselves | Tested (unit) | Tested (unit) | No real class-time delivery run yet |
 
 ### Execute
@@ -372,7 +375,7 @@ Web, desktop, Android and the extension sign in to the same Firebase account and
 | **Android** (Flutter + Kotlin) | Assistant, import, Vault and Focus verified on an emulator; the release APK signed in to the **live** project and used live Gemini, Firestore and the focus alarm | No physical phone tried. Earlier screen checks used local emulators; the live run covered sign-in, assistant quick add, two confirmed tasks and a focus session. Files over 3 MB cannot be imported on Android yet (web only). Signed with the debug key, so not Play-ready |
 | **Browser extension** (Edge / Chrome, MV3) | Tested in Edge with the real built extension and a real service worker | Popup plus right-click **Add to Kairo** on selected text (kept on this computer as words only, no page address; becomes a task only when you press Add in the popup) plus **background reminders**: toolbar badge (red when overdue), one notification per reminder, snooze and dismiss, focus mode with a minutes-left badge, and focus nudges on sites you choose. Not tried on Chrome, not tried against the live project, not on any store. The right-click entry is registered and the save/confirm path is tested; the browser's native menu itself cannot be clicked by the test tool |
 | **Desktop** (Tauri 2, Windows and Linux) | Windows `app.exe` run, signed in to the live project, mascot, reminders, focus, tray behaviour exercised | The MSI and setup.exe were built locally but never installed. Linux built and started in Docker only (see Desktop). Unsigned, so SmartScreen will warn |
-| **Release `v2.1.0`** | Windows `.exe` and `.msi`, Linux `.deb`, `.AppImage` and `.rpm`, the Android APK and the extension zip, built and published by the Release workflow when the tag is pushed | The 2.0.0 release was published this way and its files listed |
+| **Release `v2.2.0`** | Windows `.exe` and `.msi`, Linux `.deb`, `.AppImage` and `.rpm`, the Android APK and the extension zip, built and published by the Release workflow when the tag is pushed | The 2.0.0 release was published this way and its files listed |
 
 ### Platform
 | Piece | Status |
@@ -405,7 +408,7 @@ These three were built defensively: if something is missing or blocked they show
 7. **Voice typing:** press Speak and say a sentence (website), and use the mic on Android.
 
 ## Ideas for later
-Not started, in no particular order: a morning digest, "what changed" weekly review, study-session timer tied to a course, calendar (ICS) export and import, share a read-only timetable link, widgets, Gmail on Android, sync the chosen AI provider and model (not the key) across devices, push to the desktop app through a native notification, a Content-Security-Policy for the website, Google verification so other people can use the Gmail feature, repeat-course rules in the CGPA, installers that are signed.
+Decided and explained in [document 11](docs/11-audit-and-roadmap.md). Next in line: syllabus coverage (units and topics per course), links between notes, tasks and goals, and proposed study blocks. Not started, in no particular order: a morning digest, calendar (ICS) export and import, share a read-only timetable link, widgets, Gmail on Android, sync the chosen AI provider and model (not the key) across devices, push to the desktop app through a native notification, a Content-Security-Policy for the website, Google verification so other people can use the Gmail feature, repeat-course rules in the CGPA, installers that are signed.
 
 ## How the keep-alive works
 
@@ -455,6 +458,7 @@ Real Firebase config (`web/.env.production.local`, `google-services.json`) and e
 | 08 | [Implementation report](docs/08-implementation-report.md) | What was built, tests run and their results, known bugs |
 | 09 | [Free-platform plan](docs/09-free-platform-plan.md) | Vercel, Render, Supabase, Firebase, GitHub: limits, build order |
 | 10 | [Env vars and accounts](docs/10-env-and-accounts.md) | Which variable goes in `.env`, Vercel, Render, GitHub |
+| 11 | [Audit, decisions and roadmap](docs/11-audit-and-roadmap.md) | Feature inventory, what was decided against and why, security findings, release readiness |
 | - | [Feature tracker](FEATURE_TRACKER.md) | Status of every feature |
 
 ## Layout

@@ -256,3 +256,43 @@ label.toggle input[type=checkbox]:disabled { opacity: .5; cursor: not-allowed; }
 .md code { background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; font-size: .92em; } .md pre { background: var(--surface-2, var(--accent-soft)); padding: 12px; border-radius: 8px; overflow-x: auto; } .md pre code { background: none; padding: 0; }
 .md a { color: var(--accent); text-decoration: underline; }
 .seg-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+
+/* ---- calendar (website) ---- */
+.cal { display: grid; gap: 10px; }
+.cal-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cal-title { margin: 0; font-size: 24px; letter-spacing: -.02em; }
+.cal-filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.cal-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--c, var(--accent)); }
+.k-class { --c: #3b82f6; } .k-exam { --c: #dc2626; } .k-quiz { --c: #ea580c; } .k-assignment { --c: #d97706; } .k-event { --c: #8b5cf6; } .k-holiday { --c: #16a34a; } .k-task { --c: var(--accent); } .k-goal { --c: #0d9488; } .k-semester { --c: #64748b; }
+.cal-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface); }
+.cal-wd { padding: 6px 8px; font-size: 12px; font-weight: 600; color: var(--text-2); border-bottom: 1px solid var(--line); background: var(--bg); }
+.cal-cell { min-height: 118px; padding: 4px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cal-cell:nth-child(7n+7) { border-right: 0; } .cal-cell.off { background: var(--bg); } .cal-cell.off .cal-num { color: var(--text-3, var(--text-2)); opacity: .6; }
+.cal-num { align-self: flex-start; border: 0; background: transparent; font-size: 12.5px; padding: 2px 6px; border-radius: 99px; cursor: pointer; color: var(--text); }
+.cal-cell.today .cal-num { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.cal-chip { display: flex; gap: 5px; align-items: baseline; width: 100%; text-align: left; border: 0; border-left: 3px solid var(--c, var(--accent)); background: color-mix(in srgb, var(--c, var(--accent)) 14%, transparent); color: var(--text); font-size: 12px; line-height: 1.25; padding: 2px 5px; border-radius: 4px; cursor: pointer; overflow: hidden; white-space: nowrap; }
+.cal-chip:hover { background: color-mix(in srgb, var(--c, var(--accent)) 26%, transparent); }
+.cal-chip .cal-t { color: var(--text-2); font-variant-numeric: tabular-nums; flex: none; } .cal-name { overflow: hidden; text-overflow: ellipsis; }
+.cal-chip.done .cal-name, .cal-ev.done b, .cal-row.done b { text-decoration: line-through; opacity: .65; }
+.cal-chip.k-holiday, .cal-chip.k-semester { background: var(--c); color: #fff; border-left-color: transparent; } .cal-chip.k-holiday .cal-t, .cal-chip.k-semester .cal-t { color: #fff; }
+.cal-more { border: 0; background: transparent; font-size: 12px; color: var(--text-2); text-align: left; padding: 1px 5px; cursor: pointer; }
+.cal-grid { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; --gutter: 52px; }
+.cal-gh { display: grid; grid-template-columns: var(--gutter) repeat(var(--days), minmax(0, 1fr)); border-bottom: 1px solid var(--line); background: var(--bg); }
+.cal-col-head { padding: 6px 4px; border-left: 1px solid var(--line); display: grid; gap: 2px; align-content: start; min-width: 0; }
+.cal-dayname { border: 0; background: transparent; cursor: pointer; text-align: left; font-size: 12.5px; color: var(--text-2); } .cal-dayname b { font-size: 20px; color: var(--text); font-weight: 600; margin-left: 4px; }
+.cal-col-head.today .cal-dayname b { background: var(--accent); color: var(--accent-ink); border-radius: 99px; padding: 1px 8px; }
+.cal-scroll { max-height: 66vh; overflow-y: auto; }
+.cal-body { display: grid; grid-template-columns: var(--gutter) repeat(var(--days), minmax(0, 1fr)); position: relative; }
+.cal-gutter { position: relative; } .cal-hour { position: absolute; right: 6px; transform: translateY(-50%); font-size: 11px; color: var(--text-2); }
+.cal-col { position: relative; border-left: 1px solid var(--line); } .cal-col.today { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.cal-line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); opacity: .7; }
+.cal-now { position: absolute; left: 0; right: 0; border-top: 2px solid #ef4444; z-index: 3; } .cal-now::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
+.cal-ev { position: absolute; z-index: 2; display: flex; flex-direction: column; text-align: left; overflow: hidden; border: 0; border-left: 3px solid var(--c, var(--accent)); border-radius: 5px; background: color-mix(in srgb, var(--c, var(--accent)) 22%, var(--surface)); color: var(--text); font-size: 12px; padding: 2px 6px; cursor: pointer; line-height: 1.25; }
+.cal-ev:hover { background: color-mix(in srgb, var(--c, var(--accent)) 34%, var(--surface)); z-index: 4; } .cal-ev span { color: var(--text-2); font-size: 11px; }
+.cal-agenda { display: grid; gap: 6px; } .cal-agenda h2 { margin: 6px 0 0; }
+.cal-row { display: flex; gap: 12px; align-items: center; text-align: left; width: 100%; border: 1px solid var(--line); border-left: 4px solid var(--c, var(--accent)); border-radius: 8px; background: var(--surface); padding: 8px 12px; cursor: pointer; color: var(--text); }
+.cal-row:hover { background: var(--accent-soft); } .cal-rt { width: 96px; flex: none; font-variant-numeric: tabular-nums; color: var(--text-2); font-size: 13px; }
+.tag.k-class, .tag.k-exam, .tag.k-task, .tag.k-event, .tag.k-holiday, .tag.k-goal { border-color: var(--c); color: var(--c); }
+@media (max-width: 760px) { .cal-cell { min-height: 80px; } .cal-chip .cal-t { display: none; } .cal-title { font-size: 19px; } }
+.rec { padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; background: var(--surface); }
+.rec summary { cursor: pointer; margin-top: 2px; }

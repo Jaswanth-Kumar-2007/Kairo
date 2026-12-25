@@ -10,6 +10,7 @@ import { Dashboard } from './pages/Dashboard';
 import { TasksPage } from './pages/Tasks';
 import { PlannerPage } from './pages/Planner';
 import { VaultPage } from './pages/Vault';
+import { CalendarPage } from './pages/Calendar';
 import { NoteEditorPage } from './pages/NoteEditor';
 import { AssistantPage } from './pages/Assistant';
 import { GoalsPage } from './pages/Goals';
@@ -64,6 +65,7 @@ function Main() {
             <Route index element={<Dashboard />} />
             <Route path="tasks" element={<TasksPage />} />
             <Route path="planner" element={<PlannerPage />} />
+            {!isDesktop() && <Route path="calendar" element={<CalendarPage />} />}
             <Route path="goals" element={<GoalsPage />} />
             <Route path="grades" element={<GradesPage />} />
             <Route path="focus" element={<FocusPage />} />

@@ -7,7 +7,7 @@ import {
 } from '@kairo/contracts';
 import { db } from '../lib/firebase';
 import { getDeviceId } from '../lib/device';
-import { deviceName } from '../lib/platform';
+import { deviceName, devicePlatform } from '../lib/platform';
 import { reportError } from '../lib/errors';
 import { lifecycle } from './lifecycle';
 import { Actions } from './actions';
@@ -26,7 +26,7 @@ export function useData(): Ctx {
 
 const LIVE = (path: string, uid: string) => query(collection(db, `users/${uid}/${path}`), where('deletedAt', '==', null));
 
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.2.0';
 
 export function DataProvider({ user, children }: { user: User; children: ReactNode }) {
   const uid = user.uid;
@@ -112,7 +112,7 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
     const beat = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       setDoc(doc(db, `users/${uid}/devices/${getDeviceId()}`), {
-        id: getDeviceId(), platform: 'web', name: deviceName(), lastSeenAt: Date.now(), appVersion: APP_VERSION,
+        id: getDeviceId(), platform: devicePlatform(), name: deviceName(), lastSeenAt: Date.now(), appVersion: APP_VERSION,
       }).catch(() => {});
     };
     beat();

@@ -4,6 +4,7 @@ import { isWebUrl, isYouTube } from '@web/lib/markdown';
 import { Spinner } from '@web/ui/common';
 
 type Tab = { title: string; url: string };
+const isPlaylist = (u: string) => { try { const x = new URL(u); return /youtube\.com$/.test(x.hostname.replace(/^www\.|^m\./, '')) && (x.pathname === '/playlist' || x.searchParams.has('list')); } catch { return false; } };
 
 /** Save the page you are on (a website or a YouTube video) to the Vault as a link, and open saved ones again. */
 export function Bookmarks() {
@@ -22,8 +23,8 @@ export function Bookmarks() {
     setBusy(true); setMsg('');
     try {
       const yt = isYouTube(tab.url);
-      actions.saveVaultItem(null, { kind: 'link', title: (tab.title || tab.url).slice(0, 200), body: '', tags: yt ? ['youtube', 'bookmark'] : ['bookmark'], courseId: null, file: null, url: tab.url.slice(0, 2000) });
-      setMsg(yt ? 'Video saved to your Vault.' : 'Page saved to your Vault.');
+      actions.saveVaultItem(null, { kind: 'link', title: (tab.title || tab.url).slice(0, 200), body: '', tags: yt ? ['youtube', 'bookmark', ...(isPlaylist(tab.url) ? ['playlist'] : [])] : ['bookmark'], courseId: null, file: null, url: tab.url.slice(0, 2000) });
+      setMsg(yt ? (isPlaylist(tab.url) ? 'Playlist saved to your Vault.' : 'Video saved to your Vault.') : 'Page saved to your Vault.');
     } catch { setMsg('Could not save this page.'); } finally { setBusy(false); }
   }
 
@@ -33,7 +34,7 @@ export function Bookmarks() {
       {tab ? (
         <div className="alert-card" style={{ marginTop: 0 }}>
           <span style={{ minWidth: 0 }}>
-            <span className="tag" style={{ marginRight: 6 }}>{isYouTube(tab.url) ? 'YouTube video' : 'Web page'}</span>
+            <span className="tag" style={{ marginRight: 6 }}>{isYouTube(tab.url) ? (isPlaylist(tab.url) ? 'YouTube playlist' : 'YouTube video') : 'Web page'}</span>
             <span className="small" style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tab.title || tab.url}</span>
           </span>
           <button className="btn primary sm" onClick={save} disabled={busy || already} aria-label="Save this page to the Vault">{busy ? <Spinner /> : already ? 'Saved' : 'Save'}</button>

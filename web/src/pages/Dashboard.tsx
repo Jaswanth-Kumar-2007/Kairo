@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { classesInSession, isOpen, minutesSinceMidnight, startOfDay, taskStats, zonedParts, type Task } from '@kairo/contracts';
+import { classesInSession, isOpen, minutesSinceMidnight, startOfDay, taskStats, weeklyReview, zonedParts, type Task } from '@kairo/contracts';
 import { useData } from '../data/store';
 import { fmtWhen, fromInputDateTime, greeting, longDate, minToHHMM } from '../lib/format';
 import { TaskEditor, TaskRow } from '../ui/TaskParts';
@@ -110,11 +110,39 @@ export function Dashboard() {
             </div>
             <div style={{ marginTop: 10 }}><div className="row small muted" style={{ justifyContent: 'space-between', marginBottom: 6 }}><span>Completion</span><span>{stats.completionRate}%</span></div><ProgressBar value={stats.completionRate} /></div>
 
+            <WeekReview />
           </div>
         </div>
       )}
       {editing && <TaskEditor task={'draft' in (editing as object) ? null : (editing as Task)} initial={'draft' in (editing as object) ? (editing as { draft: Partial<Task> }).draft : undefined}
         onClose={() => { setEditing(null); setTitle(''); setDue(''); }} />}
     </>
+  );
+}
+
+/** This week, counted from what is recorded, and suggestions that show the numbers they are based on. */
+function WeekReview() {
+  const { state, now } = useData();
+  const tz = state.prefs.timezone;
+  const r = useMemo(() => weeklyReview({ now, tz, tasks: state.tasks, events: state.events, courses: state.courses, goals: state.goals, focus: state.focusSessions }), [now, tz, state.tasks, state.events, state.courses, state.goals, state.focusSessions]);
+  const course = (id: string) => { const c = state.courses.find((x) => x.id === id); return c ? (c.code || c.name) : 'Course'; };
+  const hrs = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
+  return (
+    <div data-testid="week-review">
+      <div className="section-head section"><h2>This week</h2><span className="muted small">since Monday</span></div>
+      <div className="stats">
+        <div className="stat"><b>{r.completed}</b><span className="small muted">tasks done</span></div>
+        <div className="stat"><b>{hrs(r.focusMinutes)}</b><span className="small muted">focus, {r.focusSessions} session{r.focusSessions === 1 ? '' : 's'}</span></div>
+        <div className="stat"><b>{r.dueNext7.length}</b><span className="small muted">due in 7 days</span></div>
+      </div>
+      {r.focusByCourse.length > 0 && <div className="small muted" style={{ marginTop: 8 }}>Focus by course: {r.focusByCourse.map((f) => `${course(f.courseId)} ${hrs(f.minutes)}`).join(' · ')}{r.focusUnassigned > 0 ? ` · not linked to a course ${hrs(r.focusUnassigned)}` : ''}</div>}
+      {r.recommendations.length === 0
+        ? <div className="muted small" style={{ marginTop: 8 }}>Nothing needs attention right now.</div>
+        : <div className="stack" style={{ gap: 8, marginTop: 10 }}>{r.recommendations.map((x) => (
+          <div key={x.id} className="rec" data-testid="recommendation">
+            <div className="small"><b style={{ fontWeight: 600 }}>{x.text}</b> <Link to={x.link}>Open</Link></div>
+            <details><summary className="faint small">Why am I seeing this?</summary><div className="small muted">{x.why}</div></details>
+          </div>))}</div>}
+    </div>
   );
 }

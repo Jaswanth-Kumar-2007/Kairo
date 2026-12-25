@@ -76,6 +76,7 @@ test('mascot: dismiss never comes back, menu starts and stops focus, timer shown
   await page.reload();
   await expect(mood(page)).toHaveAttribute('data-mood', /break|celebrating/);
 
+  await page.waitForTimeout(1500);   // let the save reach Firestore before the page is left (an immediate navigation can drop an in-flight write)
   await page.goto('/focus');
   await expect(page.getByText('25 min · finished · web')).toBeVisible();
   await expect(page.getByText('Summary')).toBeVisible();

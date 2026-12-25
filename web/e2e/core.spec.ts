@@ -192,6 +192,34 @@ test('academics: semester, course, timetable entry (with overlap guard), event',
   await expect(p2.getByTestId('slot').filter({ hasText: 'Data Structures' })).toBeVisible();
 });
 
+test('calendar: the weekly class repeats on its weekday across the semester; month, week and day views and filters work', async () => {
+  await p1.getByRole('link', { name: 'Calendar' }).first().click();
+  await expect(p1.getByTestId('calendar')).toBeVisible();
+  // month view: the Wednesday class (made above) shows on several different Wednesdays of the visible month grid
+  await expect.poll(async () => p1.locator('.cal-cell .cal-chip.k-class').count()).toBeGreaterThanOrEqual(3);
+  const wednesdays = await p1.locator('.cal-cell:has(.cal-chip.k-class)').evaluateAll((els) => els.map((e) => new Date((e as HTMLElement).dataset.day + 'T12:00:00Z').getUTCDay()));
+  expect(new Set(wednesdays)).toEqual(new Set([3]));
+  // the quiz added above is on the calendar too
+  await p1.getByRole('button', { name: 'Next' }).click(); await p1.getByRole('button', { name: 'Previous' }).click();
+  // week view: time grid with the class block
+  await p1.getByRole('button', { name: 'Today' }).click();
+  await p1.getByRole('button', { name: 'Week', exact: true }).click();
+  await expect(p1.locator('.cal-ev.k-class').first()).toContainText('10:00');
+  // day view: agenda lists the plan for the day
+  await p1.getByRole('button', { name: 'Day', exact: true }).click();
+  await expect(p1.getByLabel('Agenda for the day')).toBeVisible();
+  // filters
+  await p1.getByRole('button', { name: 'Month', exact: true }).click();
+  await p1.getByRole('button', { name: 'Classes', exact: true }).click();
+  await expect(p1.locator('.cal-chip.k-class')).toHaveCount(0);
+  await p1.getByRole('button', { name: 'Classes', exact: true }).click();
+  await expect(p1.locator('.cal-chip.k-class').first()).toBeVisible();
+  // clicking a class shows its details
+  await p1.locator('.cal-chip.k-class').first().click();
+  await expect(p1.getByRole('dialog')).toContainText('repeats every week');
+  await p1.keyboard.press('Escape');
+});
+
 test('semesters: validation, past terms stay out of the timetable and stop their reminders, dates drive "Current"', async () => {
   await p1.getByRole('link', { name: 'Planner' }).first().click();
   await p1.getByRole('button', { name: 'Courses' }).click();

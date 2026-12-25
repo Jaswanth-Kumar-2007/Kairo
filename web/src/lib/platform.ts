@@ -10,3 +10,11 @@ export function deviceName(): string {
   return `Website in ${browser}`;
 }
 export const focusSource = (): 'desktop' | 'web' => (isDesktop() ? 'desktop' : 'web');
+
+/** Which app this is, for the online list: the website, the Windows or Linux desktop app, or the browser extension (not listed). */
+export function devicePlatform(): 'web' | 'windows' | 'linux' | 'extension' {
+  if (typeof window === 'undefined') return 'web';
+  if (window.location.protocol === 'chrome-extension:') return 'extension';
+  if (isDesktop()) return /Windows/i.test(navigator.userAgent) ? 'windows' : 'linux';
+  return 'web';
+}

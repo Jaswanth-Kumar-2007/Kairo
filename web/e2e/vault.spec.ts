@@ -125,4 +125,23 @@ test('vault: a saved link, a YouTube video, upload progress bar and clear activi
   // the toggles are single switches, not a circle plus a box
   await expect(page.getByLabel('Reminders enabled')).toBeVisible();
   await expect(page.getByText('Online').first()).toBeVisible();            // this device shows as online
+  await expect(page.getByTestId('app-web')).toContainText('Online');       // per-app status: the website is online here,
+  await expect(page.getByTestId('app-android')).toContainText('Never opened'); // the others have not been opened with this account
+  await expect(page.getByTestId('app-windows')).toContainText('Never opened');
+  await expect(page.getByTestId('app-linux')).toContainText('Never opened');
+
+  // export, then read the file back through the restore preview; restoring the same file adds nothing and overwrites nothing
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export my data' }).click()]);
+  const path = await dl.path();
+  const fs = await import('node:fs');
+  const file = JSON.parse(fs.readFileSync(path, 'utf8'));
+  expect(file.format).toBe('kairo-backup');
+  expect(file.data.tasks.map((t: { title: string }) => t.title)).toContain('Read chapter 1');
+  expect(file.data.vaultItems.some((v: { kind: string; url: string }) => v.kind === 'link' && v.url.includes('youtube.com'))).toBe(true);
+  await page.getByLabel('Backup file').setInputFiles(path);
+  await expect(page.getByTestId('restore-preview')).toContainText('can be restored');
+  await page.getByRole('button', { name: 'Restore these items' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'already existed' })).toContainText('Restored 0 items');
+  await page.getByLabel('Backup file').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"hello":1}') });
+  await expect(page.getByRole('alert').filter({ hasText: 'not a Kairo backup' })).toBeVisible();
 });

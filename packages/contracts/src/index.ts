@@ -11,3 +11,6 @@ export * from './companion';
 export * from './grades';
 export * from './aiProviders';
 export * from './semesters';
+export * from './calendar';
+export * from './review';
+export * from './backup';

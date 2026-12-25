@@ -1,14 +1,17 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Calendar, GradeCap, Home, Logo, Settings, Target, Sparkle, Tasks, Timer, Vault } from './Icons';
+import { Calendar, GradeCap, Month, Home, Logo, Settings, Target, Sparkle, Tasks, Timer, Vault } from './Icons';
 import { useFocusTicker } from '../data/useFocusTicker';
 import { useData } from '../data/store';
 import { Toasts } from './common';
+import { isDesktop } from '../lib/platform';
 
 const NAV = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/tasks', label: 'Tasks', icon: Tasks },
   { to: '/planner', label: 'Planner', icon: Calendar },
+  // The month / week / day calendar is a website feature (the desktop app and the phone keep the Planner).
+  ...(isDesktop() ? [] : [{ to: '/calendar', label: 'Calendar', icon: Month }]),
   { to: '/goals', label: 'Goals', icon: Target },
   { to: '/grades', label: 'Grades', icon: GradeCap },
   { to: '/focus', label: 'Focus', icon: Timer },

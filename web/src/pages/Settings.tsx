@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { collection, getDocs, onSnapshot, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, writeBatch } from 'firebase/firestore';
 import { deleteUser, EmailAuthProvider, reauthenticateWithCredential, signOut } from 'firebase/auth';
-import { AI_PROVIDERS, aiProvider, isValidTimeZone, type AiProviderId, type Preferences } from '@kairo/contracts';
+import { AI_PROVIDERS, BACKUP_SETS, aiProvider, buildBackup, isValidTimeZone, parseBackup, type ParsedBackup, type AiProviderId, type Preferences } from '@kairo/contracts';
 import { aiModels, aiTest, getPushFromHere, pushPurge, pushSend, setPushFromHere } from '../lib/api';
 import { auth, db } from '../lib/firebase';
-import { useData } from '../data/store';
+import { APP_VERSION, useData } from '../data/store';
 import { lifecycle } from '../data/lifecycle';
 import { ValidationError } from '../data/actions';
 import { hhmmToMin, minToHHMM, relTime } from '../lib/format';
@@ -71,6 +71,7 @@ export function SettingsPage() {
         </section>
         <DevicesSection />
         <ActivitySection />
+        <DataSection />
         <PushSection />
         <AiKeySection />
         {isDesktop() && <DesktopSection />}
@@ -235,6 +236,7 @@ function AiKeySection() {
 }
 
 /** Every app you are signed in on registers itself here, so you can see that they all share one account and one set of data. */
+const APPS = [{ key: 'web', label: 'Website' }, { key: 'android', label: 'Android app' }, { key: 'windows', label: 'Windows app' }, { key: 'linux', label: 'Linux app' }];
 function DevicesSection() {
   const { uid } = useData();
   type Dev = { id: string; name: string; platform: string; lastSeenAt: number };
@@ -250,15 +252,26 @@ function DevicesSection() {
   return (
     <section className="stack"><h2>Your devices</h2>
       <div className="muted small">Everything below is the same account on every app: tasks, semesters, grades, reminders and settings sync between them. A green dot means that app is open right now. Your AI key is the one exception: each app keeps its own.</div>
-      {list === null ? <div className="muted small"><Spinner /> Loading…</div> : list.length === 0 ? <div className="muted small">No devices have checked in yet.</div> : (
-        <div className="list" data-testid="devices">{list.map((d) => (
+      {list === null ? <div className="muted small"><Spinner /> Loading…</div> : (<>
+        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 8 }} data-testid="app-status">
+          {APPS.map((a) => {
+            const mine = list.filter((d) => (d.platform === 'web' && !d.name.startsWith('Browser extension') ? 'web' : d.platform) === a.key);
+            const on = mine.some(online); const last = Math.max(0, ...mine.map((d) => d.lastSeenAt));
+            return (<div className="card" key={a.key} data-testid={`app-${a.key}`} style={{ padding: 10 }}>
+              <div className="row" style={{ gap: 8 }}><span className={`dot ${on ? 'on' : ''}`} aria-hidden="true" /><b>{a.label}</b></div>
+              <div className={on ? 'small online' : 'muted small'}>{on ? 'Online' : last ? `Offline, last seen ${new Date(last).toLocaleDateString()}` : 'Never opened'}</div>
+            </div>);
+          })}
+        </div>
+        <div className="list" data-testid="devices">{list.filter((d) => d.platform !== 'extension').map((d) => (
           <div className="row" key={d.id} style={{ justifyContent: 'space-between', padding: '4px 0' }}>
             <span className="row" style={{ gap: 8 }}><span className={`dot ${online(d) ? 'on' : ''}`} aria-hidden="true" />{d.platform === 'android' ? 'Android app' : d.name}{d.id === me && <span className="tag">This device</span>}</span>
             <span className={online(d) ? 'small online' : 'muted small'}>{online(d) ? 'Online' : `Offline, last seen ${new Date(d.lastSeenAt).toLocaleString()}`}</span>
-          </div>))}</div>)}
+          </div>))}</div></>)}
     </section>
   );
 }
+
 
 function ActivitySection() {
   const { state, actions, now } = useData();
@@ -269,6 +282,67 @@ function ActivitySection() {
       {state.activity.length === 0 ? <div className="muted small">Nothing yet.</div> : (
         <div className="list" data-testid="activity">{state.activity.slice(0, 8).map((a) => <div key={a.id} className="row small" style={{ padding: '4px 0' }}><span className="grow">{a.label}</span><span className="faint">{relTime(a.at, now)}</span></div>)}</div>)}
       <div><button className="btn" disabled={busy || state.activity.length === 0} onClick={() => { setBusy(true); try { actions.clearActivity(); } finally { setBusy(false); } }}>Clear activity</button></div>
+    </section>
+  );
+}
+
+/** Export everything as one JSON file, or restore from such a file. Restoring only adds what is missing: it never overwrites or deletes. */
+function DataSection() {
+  const { state, uid } = useData();
+  const [parsed, setParsed] = useState<ParsedBackup | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  function exportAll() {
+    const file = buildBackup({ semesters: state.semesters, courses: state.courses, goals: state.goals, tasks: state.tasks, assessments: state.assessments, finalGrades: state.finalGrades,
+      timetableEntries: state.entries, academicEvents: state.events, vaultItems: state.vault, focusSessions: state.focusSessions }, `Kairo ${APP_VERSION}`);
+    const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `kairo-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    setMsg(`Exported ${BACKUP_SETS.reduce((n, k) => n + (file.data[k.key]?.length ?? 0), 0)} items.`);
+  }
+  async function pick(f: File | undefined) {
+    setMsg(''); setParsed(null);
+    if (!f) return;
+    if (f.size > 20_000_000) return setMsg('That file is too large for a Kairo backup.');
+    setParsed(parseBackup(await f.text()));
+  }
+  async function restore() {
+    if (!parsed?.ok) return;
+    setBusy(true); setMsg('');
+    try {
+      let added = 0, existing = 0;
+      for (const set of BACKUP_SETS) {
+        const have = new Set((await getDocs(collection(db, `users/${uid}/${set.collection}`))).docs.map((d) => d.id));
+        const todo = parsed.docs[set.key].filter((d) => { if (have.has(d.id as string)) { existing += 1; return false; } return true; });
+        for (let i = 0; i < todo.length; i += 400) {
+          const b = writeBatch(db);
+          todo.slice(i, i + 400).forEach((d) => b.set(doc(db, `users/${uid}/${set.collection}/${d.id as string}`), d));
+          await b.commit();
+        }
+        added += todo.length;
+      }
+      setMsg(`Restored ${added} item${added === 1 ? '' : 's'}; ${existing} already existed and were left as they are.`); setParsed(null);
+    } catch { setMsg('The restore stopped part-way (check your connection). Nothing was overwritten; running it again continues where it stopped.'); }
+    finally { setBusy(false); }
+  }
+  const total = parsed?.ok ? BACKUP_SETS.reduce((n, k) => n + parsed.counts[k.key], 0) : 0;
+  return (
+    <section className="stack" data-testid="data-section"><h2>Your data</h2>
+      <div className="muted small">Take a copy of your tasks, courses, grades, goals, timetable, notes, links and focus history as one JSON file you can keep or open in any editor. Vault files are not inside it: open each file entry to download the original. Reminders are rebuilt from your tasks, classes and events.</div>
+      <div className="row" style={{ flexWrap: 'wrap' }}>
+        <button className="btn" onClick={exportAll}>Export my data</button>
+        <label className="btn" style={{ cursor: 'pointer' }}>Restore from a backup…<input type="file" accept="application/json,.json" aria-label="Backup file" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} /></label>
+      </div>
+      {parsed && (parsed.fatal ? <div className="err" role="alert">{parsed.fatal}</div> : (
+        <div className="card stack" style={{ gap: 6 }} data-testid="restore-preview">
+          <b>{total} item{total === 1 ? '' : 's'} can be restored</b>
+          <div className="small muted">{BACKUP_SETS.filter((k) => parsed.counts[k.key] > 0).map((k) => `${parsed.counts[k.key]} ${k.key}`).join(', ') || 'nothing'}.</div>
+          {parsed.repaired > 0 && <div className="small muted">{parsed.repaired} link{parsed.repaired === 1 ? '' : 's'} to items missing from the file were cleared.</div>}
+          {parsed.problems.length > 0 && <details><summary className="small">{parsed.problems.length} entr{parsed.problems.length === 1 ? 'y was' : 'ies were'} skipped</summary><ul className="small muted">{parsed.problems.slice(0, 20).map((p) => <li key={p}>{p}</li>)}</ul></details>}
+          <div className="row"><button className="btn primary" disabled={busy || total === 0} onClick={restore}>{busy ? <><Spinner /> Restoring</> : 'Restore these items'}</button><button className="btn" onClick={() => setParsed(null)} disabled={busy}>Cancel</button></div>
+        </div>))}
+      {msg && <div className="small" role="status">{msg}</div>}
     </section>
   );
 }
