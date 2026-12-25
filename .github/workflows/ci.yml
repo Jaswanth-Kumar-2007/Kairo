@@ -36,8 +36,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+      # Pinned to the version the app was built and tested with. Newer Flutter requires a newer Gradle wrapper.
       - uses: subosito/flutter-action@v2
-        with: { channel: stable, cache: true }
+        with: { flutter-version: 3.41.9, channel: stable, cache: true }
       - run: flutter pub get
         working-directory: mobile
       - run: flutter analyze --no-fatal-infos
