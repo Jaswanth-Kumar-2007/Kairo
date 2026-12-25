@@ -1,4 +1,4 @@
-import type { NormalizedSchedule } from '@kairo/contracts';
+import { VAULT_MAX_FILE_BYTES, VAULT_MIME_TYPES, type NormalizedSchedule } from '@kairo/contracts';
 import { auth } from './firebase';
 
 // Same-origin on Vercel. The extension and desktop builds set VITE_API_BASE to the deployed URL.
@@ -54,4 +54,34 @@ export async function extractScheduleFromFile(file: File, onStatus?: (msg: strin
 }
 export async function extractScheduleFromText(text: string): Promise<NormalizedSchedule> {
   return call('/api/schedule/extract', { method: 'POST', json: { text } });
+}
+
+// ---- Knowledge Vault files (bytes live in Supabase Storage; the server only hands out signed links) ----
+
+export type VaultFileMeta = { path: string; name: string; mimeType: (typeof VAULT_MIME_TYPES)[number]; sizeBytes: number };
+
+/** The browser reports '' for .md files on some systems, so infer from the extension. */
+export function vaultMime(file: File): string {
+  if (file.type) return file.type;
+  return /\.(md|markdown)$/i.test(file.name) ? 'text/markdown' : /\.txt$/i.test(file.name) ? 'text/plain' : '';
+}
+
+export async function uploadVaultFile(file: File): Promise<VaultFileMeta> {
+  const mimeType = vaultMime(file);
+  if (!(VAULT_MIME_TYPES as readonly string[]).includes(mimeType)) throw new ApiError(415, 'bad_type', 'Use a PNG, JPEG, WebP, PDF, text or Markdown file.');
+  if (file.size > VAULT_MAX_FILE_BYTES) throw new ApiError(413, 'too_large', 'That file is too large (12 MB maximum).');
+  const { path, uploadUrl } = await call<{ path: string; uploadUrl: string }>('/api/vault/upload-url', { method: 'POST', json: { name: file.name, mimeType, sizeBytes: file.size } });
+  let res: Response;
+  try { res = await fetch(uploadUrl, { method: 'PUT', headers: { 'content-type': mimeType }, body: file }); }
+  catch { throw new ApiError(0, 'network', 'The upload was interrupted. Check your connection and try again.'); }
+  if (!res.ok) throw new ApiError(res.status, 'upload_failed', 'The upload failed. Try again.');
+  return { path, name: file.name.slice(0, 200), mimeType: mimeType as VaultFileMeta['mimeType'], sizeBytes: file.size };
+}
+
+export async function vaultDownloadUrl(path: string): Promise<string> {
+  return (await call<{ url: string }>('/api/vault/download-url', { method: 'POST', json: { path } })).url;
+}
+
+export async function vaultRemoveFile(path: string): Promise<void> {
+  await call('/api/vault/delete', { method: 'POST', json: { path } });
 }

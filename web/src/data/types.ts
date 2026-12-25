@@ -1,5 +1,5 @@
 import type {
-  AcademicEvent, Activity, Course, Goal, Preferences, Reminder, Semester, Task, TimetableEntry,
+  AcademicEvent, Activity, Course, Goal, Preferences, Reminder, Semester, Task, TimetableEntry, VaultItem,
 } from '@kairo/contracts';
 
 export interface DataState {
@@ -11,6 +11,7 @@ export interface DataState {
   events: AcademicEvent[];
   reminders: Reminder[];
   activity: Activity[];
+  vault: VaultItem[];
   prefs: Preferences;
   /** true once every listener has delivered its first snapshot (from cache or server) */
   ready: boolean;

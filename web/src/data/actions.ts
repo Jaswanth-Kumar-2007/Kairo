@@ -1,9 +1,9 @@
 import { doc, increment, setDoc, writeBatch, type WriteBatch } from 'firebase/firestore';
 import {
-  AcademicEventSchema, CourseSchema, GoalSchema, SemesterSchema, TaskSchema, TimetableEntrySchema, completeTask,
+  AcademicEventSchema, CourseSchema, GoalSchema, SemesterSchema, TaskSchema, TimetableEntrySchema, VaultItemSchema, completeTask,
   diffReminders, newId, planClassReminder, planEventReminders, planTaskReminders, reopenTask, SCHEMA_VERSION,
   type AcademicEvent, type Activity, type Course, type Goal, type Reminder, type Semester, type Task, type TimetableEntry,
-  type Preferences, PreferencesSchema,
+  type Preferences, PreferencesSchema, type VaultItem,
 } from '@kairo/contracts';
 import { db } from '../lib/firebase';
 import type { DataState } from './types';
@@ -241,6 +241,22 @@ export class Actions {
     this.log(b, 'entry_created', `Imported ${entries.length} classes from a schedule`, null, now);
     this.commit(b, 'schedule import');
     return { courses: created.length, classes: entries.length };
+  }
+
+  // ---- knowledge vault ----
+  /** Create or edit a vault entry. A file's bytes are already in storage by the time this is called (see lib/api uploadVaultFile). */
+  saveVaultItem(prev: VaultItem | null, input: Pick<VaultItem, 'kind' | 'title' | 'body' | 'tags' | 'courseId' | 'file'>): string {
+    const now = Date.now();
+    const full: VaultItem = prev ? { ...prev, ...input } : { id: newId('v'), ...this.stamp(now), ...input };
+    const b = this.upsert('vaultItems', VaultItemSchema, prev, full, ['title', 'body', 'tags', 'courseId'], 'vault item');
+    this.commit(b, 'vault item');
+    return full.id;
+  }
+  /** Tombstone the entry; the caller removes the stored file afterwards (best effort). */
+  deleteVaultItem(v: VaultItem): void {
+    const now = Date.now(); const b = writeBatch(db);
+    b.update(this.ref('vaultItems', v.id), { deletedAt: now, ...this.meta(now) });
+    this.commit(b, 'vault deletion');
   }
 
   private courseLabel(courseId: string | null, fallback: string): string {

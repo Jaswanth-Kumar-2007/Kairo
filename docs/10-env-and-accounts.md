@@ -2,47 +2,44 @@
 
 Rule: **public identifiers may be in client builds; secrets only on the server (Vercel/Render env) and in your local root `.env`.** `.env`, `*.local` and `google-services.json` are git-ignored. Never paste a secret into chat, an issue or a commit.
 
-| Variable | Secret? | Where it must be set | Used by |
+## Variables Kairo actually reads
+
+| Variable | Secret? | Set in | Used by |
 |---|---|---|---|
-| `VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`, `_APP_ID` | No (public ids) | Vercel env; `web/.env.production.local` for local desktop builds; GitHub **Variables** `FIREBASE_API_KEY/AUTH_DOMAIN/PROJECT_ID/APP_ID` for release builds | web, extension, desktop |
-| `FIREBASE_PROJECT_ID` | No | Vercel env (and Render) | `/api` token verification |
-| `VITE_WEB_URL` | No | Build env of the extension | extension "Open app" |
-| `VITE_API_BASE` | No | Build env of the **extension and desktop** (the deployed Vercel URL, no trailing slash). Leave empty for the web app (same origin) | web client |
-| `GEMINI_API_KEY` | **Yes** | Vercel env only | `/api/schedule/extract`, assistant |
-| `GEMINI_MODEL` | No | Vercel env + Render (set to `gemini-3.5-flash-lite`, the model tested) | model name |
-| `SUPABASE_URL`, `SUPABASE_BUCKET` | No | Vercel + Render env | file storage |
-| `SUPABASE_SERVICE_ROLE_KEY` | **Yes** (full access; holds the Supabase *secret key*, `sb_secret_...`) | Vercel + Render env only | file storage |
-| `VITE_OCR_WORKER_URL` | No | Vercel env + web build env (the `https://<name>.onrender.com` URL) | web client: files over 3 MB go straight to the worker |
-| `OCR_WORKER_SHARED_SECRET` | Yes | **Not used yet** (the worker authenticates users with their Firebase token, so no shared secret is needed) | reserved |
-| `DATABASE_URL`, `DIRECT_URL` | **Yes** (contain the DB password) | **Not used yet.** Keep only in local `.env`; do not add to Vercel/Render until a feature needs Postgres | Supabase Postgres (Firestore remains the source of truth) |
-| `GOOGLE_OAUTH_CLIENT_ID/SECRET` | secret is **Yes** | Vercel env | Gmail (later) |
+| `FIREBASE_PROJECT_ID` | No | root `.env`, Vercel, Render | `/api` and worker token verification |
+| `VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`, `_APP_ID` | No (public ids) | root `.env`, Vercel, `web/.env.production.local`; GitHub **Variables** `FIREBASE_API_KEY/AUTH_DOMAIN/PROJECT_ID/APP_ID` for release builds | web, extension, desktop |
+| `GEMINI_API_KEY` | **Yes** | root `.env`, Vercel (sensitive), Render | schedule import |
+| `GEMINI_MODEL` | No | root `.env`, Vercel, Render (`gemini-3.5-flash-lite`) | model name |
+| `SUPABASE_URL`, `SUPABASE_BUCKET` | No | root `.env`, Vercel | vault file storage |
+| `SUPABASE_SECRET_KEY` | **Yes** (full storage access; the new `sb_secret_...` key, replacing the legacy service-role key. The legacy name `SUPABASE_SERVICE_ROLE_KEY` is still accepted) | root `.env`, Vercel (sensitive) | vault file storage |
+| `VITE_OCR_WORKER_URL` | No | Vercel, `web/.env.production.local` | web: files over 3 MB go to the Render worker |
+| `VITE_API_BASE` | No | `web/.env.production.local` for the **extension and desktop** builds (the Vercel URL). Empty for the web app (same origin) | extension, desktop |
+| `VITE_WEB_URL` | No | `web/.env.production.local` | extension "Open app" |
+| `VITE_ENABLE_GOOGLE` | No | Vercel | Google sign-in button (off until the provider is enabled in Firebase) |
+| `VAULT_QUOTA_BYTES` | No | Vercel (optional) | per-user vault cap, default 50 MB |
 | `FIREBASE_AUTH_EMULATOR_HOST` | No | **Local only.** Ignored when `VERCEL_ENV=production` | local `/api` |
+
+Removed because nothing reads them: `DATABASE_URL`, `DIRECT_URL` and the Supabase DB password (Firestore is the database; Supabase is used for file storage only), `OCR_WORKER_URL`, `OCR_WORKER_SHARED_SECRET` (the worker authenticates users with their Firebase token), `GOOGLE_OAUTH_*` (Gmail is not built). They are all retrievable from the Supabase/Google dashboards if a feature needs them later.
 
 ## Local development
 
 ```
 npm run emulators            # Auth + Firestore
-npm run dev -w @kairo/api    # /api on :8787 (reads ../.env). Add KAIRO_FAKE_GEMINI=1 to run without a key
+npm run dev -w @kairo/api    # /api on :8787 (reads ../.env). KAIRO_FAKE_GEMINI=1 and KAIRO_FAKE_SUPABASE=1 run without keys
 npm run web:dev              # web on :5173, proxies /api to :8787
 ```
 
-## Vercel setup (you)
+Live smoke scripts (use the real keys, cost a little free quota, clean up after themselves): `api/_dev/live.ts` (Gemini text), `api/_dev/live-img.ts <png>` (Gemini image), `api/_dev/live-vault.ts` (Supabase storage via the real endpoints). Run with `npx tsx _dev/<file>` from `api/`.
 
-1. Import the GitHub repo, Root Directory = repo root.
-2. Add the env variables above (Production + Preview). Without `GEMINI_API_KEY`, `/api/schedule/extract` answers 503 `not_configured` and the UI says so.
-3. Check `https://<your-app>.vercel.app/api/health`: it lists which services are configured (booleans only).
+## Deployed
 
-## Render setup (you), after the code is on GitHub
-
-1. Render dashboard → New → **Blueprint** → pick the `Kairo` repo. It reads `render.yaml` (free plan, Singapore, health check `/health`).
-2. When asked, enter `GEMINI_API_KEY` (the only secret). `FIREBASE_PROJECT_ID` and `GEMINI_MODEL` are pre-filled.
-3. After the first deploy, open `https://<name>.onrender.com/health`: it should say `"gemini": true`.
-4. Copy that URL into Vercel as `VITE_OCR_WORKER_URL` and redeploy the web app.
-
-The free instance sleeps after 15 idle minutes; the first request then takes about a minute (the UI says so). Nothing is stored on it.
+- Web + `/api`: Vercel project `kairo` (Node 24, `package.json` engines). Root directory = repo root.
+- OCR worker: Render blueprint `render.yaml` (free plan, sleeps after 15 idle minutes, first request ~1 min).
+- Firestore rules/indexes: `npx firebase-tools@14 deploy --only firestore:rules,firestore:indexes --project kairo-assistant-74987`.
+- Storage: Supabase private bucket `kairo-files` (12 MB cap, type allowlist). Free tier pauses after 7 idle days.
 
 ## Known limits
 
-- Vercel Hobby: 4.5 MB request body (hence the 3 MB limit on `/api`; larger files, up to 12 MB, go to the Render worker), non-commercial use only. Node 24 is pinned in `package.json` (Vercel has dropped Node 20).
-- Gemini free tier: limits are not published stably and can change; a 429 is shown to the user as "quota used up".
-- The desktop app's CSP `connect-src` must include your Vercel origin before it can call `/api` (edit `desktop/src-tauri/tauri.conf.json`), and the extension needs it in `host_permissions`.
+- Vercel Hobby: 4.5 MB request body (hence 3 MB on `/api/schedule/extract`; larger files, up to 12 MB, go to the Render worker). Vault uploads go straight from the browser to Supabase through a signed URL, so they are not limited by Vercel. Non-commercial use only.
+- Gemini free tier: limits are not published stably and can change; a 429 is shown as "quota used up".
+- A deleted vault file's signed link can keep working from the CDN cache for up to its 2-minute life.

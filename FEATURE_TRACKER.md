@@ -86,10 +86,11 @@ Last updated: 2026-12-25. Test evidence lives in `docs/08-implementation-report.
 | Schedule import: review-then-confirm screen (web Planner → Import schedule) | Tested (e2e, fake Gemini) | Photo/PDF or pasted text → editable review → one atomic batch (courses + classes + reminders); overlaps with existing classes unticked. Real Gemini (`gemini-3.5-flash-lite`) verified 2026-12-25 on a pasted-text timetable (5/5 rows correct) and a drawn grid image (8/8 correct incl. lunch breaks). **Not yet tried on real, messy or handwritten timetables or on a scanned PDF** |
 | Schedule import on Android / extension / desktop | Not Started | Web only |
 | Knowledge Vault | Not Started | |
+| Knowledge Vault (web): notes and files, tags, course link, search, open, delete | Tested (e2e with a fake storage + real-bucket API check) | Files in Supabase Storage through signed URLs (type/size/quota enforced server-side, path-traversal and cross-user paths refused, Firestore rules also pin the path to the owner's folder). Notes in Firestore. Account deletion removes stored files first. **Not on Android, extension or desktop UI parity beyond the shared web app; not yet clicked through on the live site with a real account** |
 | Android usage stats, focus mode | Not Started | |
 | Gmail integration (Worker OAuth, tokens in D1) | Not Started | 7-day token expiry in test mode |
 | AI assistant (Worker, free-tier Gemini) | Not Started | |
-| Blob storage (Supabase Storage) | In Progress | Private bucket `kairo-files` created (12 MB cap, type allowlist); upload, signed URL, anonymous-denied and bad-type rejection verified with the secret key. **No app code uses it yet** (vault upload flow not built). Free tier pauses after 7 idle days |
+| Blob storage (Supabase Storage) | Verified (real bucket, via the API handlers) | Private bucket `kairo-files`; upload, download, delete, other-user refusal. Free tier pauses after 7 idle days (no keep-alive built yet) |
 | Vercel deploy of the web app and `/api` | Not Started | Needs user's Vercel account; see docs/10 |
 | Render OCR worker (large PDFs), Supabase storage | Not Started | Need user accounts; see doc 09 |
 

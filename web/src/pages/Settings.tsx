@@ -8,8 +8,9 @@ import { lifecycle } from '../data/lifecycle';
 import { ValidationError } from '../data/actions';
 import { hhmmToMin, minToHHMM } from '../lib/format';
 import { Field, Modal } from '../ui/common';
+import { vaultRemoveFile } from '../lib/api';
 
-const COLLECTIONS = ['tasks', 'goals', 'semesters', 'courses', 'timetableEntries', 'academicEvents', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
+const COLLECTIONS = ['tasks', 'goals', 'semesters', 'courses', 'timetableEntries', 'academicEvents', 'vaultItems', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
 
 export function SettingsPage() {
   const { state, actions, uid, email } = useData();
@@ -85,6 +86,12 @@ function DeleteAccount({ onClose }: { onClose: () => void }) {
         await reauthenticateWithCredential(user, EmailAuthProvider.credential(email, pw));
       }
       lifecycle.deleting = true;
+      // Stored files first (needs the signed-in session). If any cannot be removed, stop: deleting the account now would orphan them.
+      const vault = await getDocs(collection(db, `users/${uid}/vaultItems`));
+      for (const d of vault.docs) {
+        const path = (d.data().file as { path?: string } | null)?.path;
+        if (path) await vaultRemoveFile(path);
+      }
       // Delete all of the user's documents first (security rules only allow tombstoned deletes for core docs,
       // so tombstone then purge in two passes), then the auth user.
       for (const name of COLLECTIONS) {

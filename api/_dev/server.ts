@@ -3,6 +3,10 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { existsSync } from 'node:fs';
 import { handle as health } from '../health';
 import { handle as extract } from '../schedule/extract';
+import { handle as vaultUpload } from '../vault/upload-url';
+import { handle as vaultDownload } from '../vault/download-url';
+import { handle as vaultDelete } from '../vault/delete';
+import { fakeStorage } from './fake-supabase';
 
 if (existsSync('../.env')) process.loadEnvFile('../.env');
 
@@ -24,6 +28,14 @@ if (process.env.KAIRO_FAKE_GEMINI === '1') {
   }) as typeof fetch;
 }
 
+// KAIRO_FAKE_SUPABASE=1 serves an in-memory Supabase Storage from this same process so vault flows can be tested offline.
+const fakeSupabase = process.env.KAIRO_FAKE_SUPABASE === '1';
+if (fakeSupabase) {
+  process.env.SUPABASE_URL = `http://localhost:${process.env.API_PORT ?? 8787}`;
+  process.env.SUPABASE_SECRET_KEY = 'fake';
+  process.env.SUPABASE_BUCKET = 'kairo-files';
+}
+
 async function toRequest(req: IncomingMessage): Promise<Request> {
   const chunks: Buffer[] = [];
   for await (const c of req) chunks.push(c as Buffer);
@@ -34,11 +46,15 @@ async function toRequest(req: IncomingMessage): Promise<Request> {
   return new Request(`http://localhost${req.url}`, { method: req.method, headers, body: hasBody ? body : undefined });
 }
 
-const routes: Record<string, (r: Request) => Promise<Response>> = { '/api/health': health, '/api/schedule/extract': extract };
+const routes: Record<string, (r: Request) => Promise<Response>> = {
+  '/api/health': health, '/api/schedule/extract': extract,
+  '/api/vault/upload-url': vaultUpload, '/api/vault/download-url': vaultDownload, '/api/vault/delete': vaultDelete,
+};
 
 createServer(async (req, res) => {
   const handler = routes[(req.url ?? '').split('?')[0]!];
-  const out = handler ? await handler(await toRequest(req)) : new Response('{"error":"not_found"}', { status: 404, headers: { 'content-type': 'application/json' } });
+  const isFake = fakeSupabase && (req.url ?? '').startsWith('/storage/v1/');
+  const out = isFake ? await fakeStorage(await toRequest(req), new URL(`http://localhost${req.url}`)) : handler ? await handler(await toRequest(req)) : new Response('{"error":"not_found"}', { status: 404, headers: { 'content-type': 'application/json' } });
   res.writeHead(out.status, Object.fromEntries(out.headers));
   res.end(Buffer.from(await out.arrayBuffer()));
 }).listen(Number(process.env.API_PORT ?? 8787), () => console.log(`api dev server on :${process.env.API_PORT ?? 8787}`));

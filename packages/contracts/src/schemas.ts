@@ -184,3 +184,28 @@ export const DEFAULT_PREFERENCES = (timezone: string, displayName = ''): Prefere
   quietHours: { enabled: false, startMin: 22 * 60, endMin: 7 * 60 },
   defaultReminderOffsetsMin: [60], snoozeMinutes: 10,
 });
+
+export const VAULT_KINDS = ['note', 'file'] as const;
+/** Files allowed in the vault. Mirrors the allowlist on the Supabase bucket and the API. */
+export const VAULT_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'text/plain', 'text/markdown'] as const;
+export const VAULT_MAX_FILE_BYTES = 12_000_000;
+
+export const VaultFileSchema = z.object({
+  /** Object path in the storage bucket. Always `<uid>/<id>-<name>`: enforced by the API and the Firestore rules. */
+  path: z.string().min(3).max(300),
+  name: shortText(200).min(1),
+  mimeType: z.enum(VAULT_MIME_TYPES),
+  sizeBytes: z.number().int().min(0).max(VAULT_MAX_FILE_BYTES),
+});
+
+/** Knowledge Vault entry: a note (text lives in Firestore) or a file (bytes live in Supabase Storage). */
+export const VaultItemSchema = z.object({
+  id, ...baseFields,
+  kind: z.enum(VAULT_KINDS),
+  title: shortText(200).min(1),
+  body: shortText(20000),
+  tags: z.array(shortText(40)).max(20),
+  courseId: id.nullable(),
+  file: VaultFileSchema.nullable(),
+}).refine((v) => (v.kind === 'file') === (v.file !== null), { message: 'A file entry needs a file, a note must not have one', path: ['file'] });
+export type VaultItem = z.infer<typeof VaultItemSchema>;

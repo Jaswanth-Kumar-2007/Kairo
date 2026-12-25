@@ -1,0 +1,79 @@
+import { expect, test } from '@playwright/test';
+
+// Uses the local /api with an in-memory fake of Supabase Storage (started by playwright.config.ts).
+const PROJECT = 'demo-kairo';
+const email = `vault${Date.now()}@example.com`;
+let uid = '';
+
+async function docs(collection: string): Promise<Record<string, any>[]> {
+  const r = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/users/${uid}/${collection}?pageSize=300`, { headers: { Authorization: 'Bearer owner' } });
+  const j: any = await r.json();
+  const val = (v: any): any => 'stringValue' in v ? v.stringValue : 'integerValue' in v ? Number(v.integerValue) : 'booleanValue' in v ? v.booleanValue : 'nullValue' in v ? null
+    : 'arrayValue' in v ? (v.arrayValue.values ?? []).map(val) : 'mapValue' in v ? Object.fromEntries(Object.entries(v.mapValue.fields ?? {}).map(([k, x]) => [k, val(x)])) : v;
+  return (j.documents ?? []).map((d: any) => Object.fromEntries(Object.entries(d.fields).map(([k, v]) => [k, val(v)])));
+}
+const stored = async () => (await (await fetch('http://localhost:8787/storage/v1/object/list/kairo-files', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefix: uid }) })).json()) as unknown[];
+
+test('vault: note, file upload, search, open, delete (and storage is cleaned up)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New here? Create an account' }).click();
+  await page.getByLabel('Name').fill('Vee Ault');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill('correct-horse-9');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /Vee/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('link', { name: 'Settings' }).first().click();
+  uid = (await page.getByText(/User id:/).innerText()).replace('User id: ', '').trim();
+
+  await page.getByRole('link', { name: 'Vault' }).first().click();
+  await expect(page.getByText('Your vault is empty')).toBeVisible();
+
+  // note
+  await page.getByRole('button', { name: 'Note', exact: true }).click();
+  await page.getByLabel('Title').fill('Exam tips');
+  await page.getByLabel('Note', { exact: true }).fill('Start with past papers.');
+  await page.getByLabel('Tags').fill('Exam, physics, exam');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('vault-row')).toHaveCount(1);
+  await expect.poll(async () => (await docs('vaultItems')).length).toBe(1);
+  expect((await docs('vaultItems'))[0]!.tags).toEqual(['exam', 'physics']);   // lower-cased and de-duplicated
+
+  // file: unsupported type is refused before anything is uploaded
+  await page.getByRole('button', { name: 'Upload file' }).click();
+  await page.getByLabel('File', { exact: true }).setInputFiles({ name: 'virus.exe', mimeType: 'application/x-msdownload', buffer: Buffer.from('MZ') });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('alert')).toContainText(/not supported|Use a PNG/);
+  expect(await stored()).toHaveLength(0);
+
+  // file: supported
+  await page.getByLabel('File', { exact: true }).setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello vault') });
+  await expect(page.getByLabel('Title')).toHaveValue('notes');
+  await page.getByLabel('Tags').fill('reading');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('vault-row')).toHaveCount(2);
+  await expect.poll(async () => (await stored()).length).toBe(1);
+  const fileDoc = (await docs('vaultItems')).find((d) => d.kind === 'file')!;
+  expect(fileDoc.file.path).toMatch(new RegExp(`^${uid}/[0-9a-f]{12}-notes\\.txt$`));
+  expect(fileDoc.file.sizeBytes).toBe(11);
+
+  // search + tag filter
+  await page.getByLabel('Search the vault').fill('past papers');
+  await expect(page.getByTestId('vault-row')).toHaveCount(1);
+  await page.getByLabel('Search the vault').fill('');
+  await page.getByLabel('Filter by tag').selectOption('reading');
+  await expect(page.getByTestId('vault-row')).toHaveCount(1);
+  await page.getByLabel('Filter by tag').selectOption('');
+
+  // open: a signed link serves the exact bytes that were uploaded
+  await page.getByTestId('vault-row').filter({ hasText: 'notes.txt' }).click();
+  const [popup] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Open' }).click()]);
+  await popup.waitForLoadState();
+  await expect(popup.locator('body')).toContainText('hello vault');
+  await popup.close();
+
+  // delete: entry tombstoned and the stored object removed
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByTestId('vault-row')).toHaveCount(1);
+  await expect.poll(async () => (await stored()).length).toBe(0);
+  expect((await docs('vaultItems')).find((d) => d.kind === 'file')!.deletedAt).not.toBeNull();
+});

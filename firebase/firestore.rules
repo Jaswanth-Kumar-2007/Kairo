@@ -80,6 +80,21 @@ service cloud.firestore {
         && msOrNull(d.targetDate) && inList(d.status, ['active','paused','achieved','dropped'])
         && d.manualProgress is int && d.manualProgress >= 0 && d.manualProgress <= 100;
     }
+    function vaultOk(d, docId, uid) {
+      return baseOk(d, docId)
+        && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','kind','title','body','tags','courseId','file'])
+        && inList(d.kind, ['note','file']) && str(d.title, 1, 200) && str(d.body, 0, 20000)
+        && d.tags is list && d.tags.size() <= 20 && idOrNull(d.courseId)
+        && ((d.kind == 'note' && d.file == null)
+            || (d.kind == 'file' && d.file is map
+                && d.file.keys().hasOnly(['path','name','mimeType','sizeBytes'])
+                // a file entry may only point at the owner's own folder (no '..', strict characters)
+                && d.file.path is string && d.file.path.size() <= 300 && d.file.path.matches(uid + '/[A-Za-z0-9._-]+')
+                && !d.file.path.matches('.*\\.\\..*')
+                && str(d.file.name, 1, 200)
+                && inList(d.file.mimeType, ['image/png','image/jpeg','image/webp','application/pdf','text/plain','text/markdown'])
+                && d.file.sizeBytes is int && d.file.sizeBytes >= 0 && d.file.sizeBytes <= 12000000));
+    }
     function reminderOk(d, docId) {
       return baseOk(d, docId)
         && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','source','title','body','fireAtUtc','tz','state','weekly'])
@@ -151,6 +166,12 @@ service cloud.firestore {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid) && goalOk(request.resource.data, docId);
         allow update: if isOwner(uid) && goalOk(request.resource.data, docId) && immutableOk();
+        allow delete: if isOwner(uid) && canPurge();
+      }
+      match /vaultItems/{docId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && vaultOk(request.resource.data, docId, uid);
+        allow update: if isOwner(uid) && vaultOk(request.resource.data, docId, uid) && immutableOk();
         allow delete: if isOwner(uid) && canPurge();
       }
       match /reminders/{docId} {

@@ -147,3 +147,40 @@ describe('preferences, activity, devices', () => {
     await assertFails(setDoc(doc(alice(), 'users/alice/devices/dev2'), { ...d, id: 'dev2', platform: 'toaster' }));
   });
 });
+
+describe('knowledge vault', () => {
+  const note = { id: 'v1', ...base, kind: 'note', title: 'Exam tips', body: '# Tips', tags: ['exam'], courseId: null, file: null };
+  const file = { ...note, id: 'v2', kind: 'file', title: 'Syllabus', body: '', file: { path: 'alice/abc123-syllabus.pdf', name: 'syllabus.pdf', mimeType: 'application/pdf', sizeBytes: 2048 } };
+  const put = (db: ReturnType<typeof alice>, d: Record<string, unknown>) => setDoc(doc(db, `users/alice/vaultItems/${d.id}`), d);
+
+  it('owner can create notes and files; others cannot read or write', async () => {
+    await assertSucceeds(put(alice(), note));
+    await assertSucceeds(put(alice(), file));
+    await assertFails(getDoc(doc(bob(), 'users/alice/vaultItems/v1')));
+    await assertFails(put(bob(), { ...note, id: 'v9' }));
+    await assertFails(getDoc(doc(anon(), 'users/alice/vaultItems/v1')));
+  });
+  it('a file entry may only point into the owner’s own folder', async () => {
+    const withPath = (path: string) => ({ ...file, file: { ...file.file, path } });
+    await assertFails(put(alice(), withPath('bob/abc-secret.pdf')));            // someone else's object
+    await assertFails(put(alice(), withPath('alice/../bob/x.pdf')));           // traversal
+    await assertFails(put(alice(), withPath('alice/sub/x.pdf')));              // nested path
+    await assertFails(put(alice(), withPath('alice/')));                       // empty name
+    await assertFails(put(alice(), withPath('alice/a b.pdf')));                // unsafe characters
+  });
+  it('rejects wrong shapes and limits', async () => {
+    await assertFails(put(alice(), { ...note, file: file.file }));                                   // note with a file
+    await assertFails(put(alice(), { ...file, file: null }));                                        // file without a file
+    await assertFails(put(alice(), { ...file, file: { ...file.file, mimeType: 'application/x-msdownload' } }));
+    await assertFails(put(alice(), { ...file, file: { ...file.file, sizeBytes: 12_000_001 } }));
+    await assertFails(put(alice(), { ...note, body: 'x'.repeat(20001) }));
+    await assertFails(put(alice(), { ...note, tags: Array(21).fill('t') }));
+    await assertFails(put(alice(), { ...note, extra: 1 }));
+  });
+  it('hard delete requires a tombstone', async () => {
+    await put(alice(), note);
+    await assertFails(deleteDoc(doc(alice(), 'users/alice/vaultItems/v1')));
+    await updateDoc(doc(alice(), 'users/alice/vaultItems/v1'), { deletedAt: 5000, rev: 1 });
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/vaultItems/v1')));
+  });
+});
