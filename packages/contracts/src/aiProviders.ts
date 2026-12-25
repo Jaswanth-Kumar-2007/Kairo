@@ -1,5 +1,5 @@
 /** AI providers a user can bring their own key for. The server only ever talks to these fixed addresses (see api/_lib/ai.ts). */
-export const AI_PROVIDER_IDS = ['gemini', 'openai', 'anthropic', 'groq', 'openrouter'] as const;
+export const AI_PROVIDER_IDS = ['gemini', 'openai', 'anthropic', 'groq', 'openrouter', 'nvidia'] as const;
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number];
 
 export interface AiProviderInfo {
@@ -17,6 +17,7 @@ export const AI_PROVIDERS: AiProviderInfo[] = [
   { id: 'anthropic', label: 'Anthropic Claude', defaultModel: 'claude-haiku-5-5', models: ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6'], keyUrl: 'https://console.anthropic.com/settings/keys', canReadPdf: true },
   { id: 'groq', label: 'Groq', defaultModel: 'llama-3.3-70b-versatile', models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'], keyUrl: 'https://console.groq.com/keys', canReadPdf: false },
   { id: 'openrouter', label: 'OpenRouter', defaultModel: 'openrouter/auto', models: ['openrouter/auto', 'google/gemini-2.5-flash', 'meta-llama/llama-3.3-70b-instruct'], keyUrl: 'https://openrouter.ai/keys', canReadPdf: false },
+  { id: 'nvidia', label: 'NVIDIA (Nemotron, NIM)', defaultModel: 'nvidia/llama-3.3-nemotron-super-49b-v1.5', models: ['nvidia/llama-3.3-nemotron-super-49b-v1.5', 'nvidia/llama-3.1-nemotron-70b-instruct'], keyUrl: 'https://build.nvidia.com/settings/api-keys', canReadPdf: false },
 ];
 export const aiProvider = (id: string): AiProviderInfo => AI_PROVIDERS.find((p) => p.id === id) ?? AI_PROVIDERS[0]!;
 

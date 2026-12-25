@@ -1,4 +1,5 @@
 import '../core/models.dart';
+import '../core/semesters.dart';
 import '../core/time.dart';
 
 String _local(int ms, String tz) {
@@ -16,7 +17,7 @@ Set<String> _words(String s) => s.toLowerCase().split(RegExp(r'[^a-z0-9]+')).whe
 /// Files are never sent, only note text.
 Map<String, dynamic> buildAssistantContext({
   required List<Task> tasks, required List<Entry> entries, required List<AcademicEvent> events, required List<Goal> goals,
-  required List<VaultItem> vault, required List<Course> courses, required String tz, required int now, required String query,
+  required List<VaultItem> vault, required List<Course> courses, List<Semester> semesters = const [], required String tz, required int now, required String query,
 }) {
   String? courseName(String? id) {
     for (final c in courses) {
@@ -46,7 +47,7 @@ Map<String, dynamic> buildAssistantContext({
           'id': t.id, 'title': clip(t.title, 120), 'dueLocal': t.dueAt == null ? null : _local(t.dueAt!, tz), 'dueDay': t.dueAt == null ? null : _day(t.dueAt!, tz),
           'priority': t.priority, 'status': t.status, 'course': courseName(t.courseId),
         }).toList(),
-    'classes': entries.where((e) => e.kind != 'break').take(60).map((e) => {
+    'classes': classesInSession(entries, courses, semesters, now, tz).where((e) => e.kind != 'break').take(60).map((e) => {
           'day': weekdaysLong[e.weekday - 1], 'start': minToHHMM(e.startMin), 'end': minToHHMM(e.endMin), 'title': clip(e.title, 80), 'room': e.room,
         }).toList(),
     'events': evs.take(20).map((e) => {'title': clip(e.title, 100), 'kind': e.kind, 'startLocal': _local(e.startAt, tz)}).toList(),

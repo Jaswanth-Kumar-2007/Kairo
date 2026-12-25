@@ -21,6 +21,7 @@ async function docs(collection: string): Promise<Record<string, any>[]> {
     : 'arrayValue' in v ? (v.arrayValue.values ?? []).map(val) : 'mapValue' in v ? Object.fromEntries(Object.entries(v.mapValue.fields ?? {}).map(([k, x]) => [k, val(x)])) : v;
   return (j.documents ?? []).map((d: any) => Object.fromEntries(Object.entries(d.fields).map(([k, v]) => [k, val(v)])));
 }
+const dateOnly = (offsetDays: number) => { const d = new Date(Date.now() + offsetDays * 86400000); const p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const inMinutes = (m: number) => {
   const d = new Date(Date.now() + m * 60000);
   const p = (n: number) => String(n).padStart(2, '0');
@@ -145,8 +146,8 @@ test('academics: semester, course, timetable entry (with overlap guard), event',
   await p1.getByRole('button', { name: 'Courses' }).click();
   await p1.getByRole('button', { name: 'Semester' }).click();
   await p1.getByLabel('Semester name').fill('Semester 3');
-  await p1.getByLabel('Semester start').fill('2026-08-01');
-  await p1.getByLabel('Semester end').fill('2026-12-20');
+  await p1.getByLabel('Semester start').fill(dateOnly(-30));
+  await p1.getByLabel('Semester end').fill(dateOnly(120));
   await p1.getByRole('button', { name: 'Save' }).click();
   await p1.getByRole('button', { name: 'Course', exact: true }).click();
   await p1.getByLabel('Course code').fill('CS201');
@@ -189,6 +190,58 @@ test('academics: semester, course, timetable entry (with overlap guard), event',
   await p2.reload();
   await p2.getByRole('link', { name: 'Planner' }).first().click();
   await expect(p2.getByTestId('slot').filter({ hasText: 'Data Structures' })).toBeVisible();
+});
+
+test('semesters: validation, past terms stay out of the timetable and stop their reminders, dates drive "Current"', async () => {
+  await p1.getByRole('link', { name: 'Planner' }).first().click();
+  await p1.getByRole('button', { name: 'Courses' }).click();
+  // the semester made above is running today
+  await expect(p1.getByTestId('semester-phase').first()).toHaveText('Current');
+  // validation: end must be after start; names must be unique
+  await p1.getByRole('button', { name: 'Semester' }).click();
+  await p1.getByLabel('Semester name').fill('Old Term');
+  await p1.getByLabel('Semester start').fill(dateOnly(-400));
+  await p1.getByLabel('Semester end').fill(dateOnly(-400));
+  await p1.getByRole('button', { name: 'Save' }).click();
+  await expect(p1.getByRole('alert')).toContainText('after the start');
+  await p1.getByLabel('Semester end').fill(dateOnly(-300));
+  await p1.getByLabel('Semester name').fill('semester 3');
+  await p1.getByRole('button', { name: 'Save' }).click();
+  await expect(p1.getByRole('alert')).toContainText('already have a semester');
+  await p1.getByLabel('Semester name').fill('Old Term');
+  await p1.getByLabel(/Current semester/).uncheck();
+  await p1.getByRole('button', { name: 'Save' }).click();
+  await expect(p1.getByRole('heading', { name: /Old Term/ })).toContainText('Ended');
+
+  // a course in the ended term, with a class that wants to remind
+  await p1.getByRole('button', { name: 'Course', exact: true }).click();
+  await p1.getByLabel('Semester', { exact: true }).selectOption({ label: 'Old Term' });
+  await p1.getByLabel('Course code').fill('OLD101');
+  await p1.getByLabel('Course name').fill('Ancient History');
+  await p1.getByRole('button', { name: 'Save' }).click();
+  await p1.getByRole('button', { name: 'Week', exact: true }).click();
+  await p1.getByRole('button', { name: 'Class', exact: true }).click();
+  await p1.getByLabel('Course', { exact: true }).selectOption({ label: 'OLD101 · Ancient History' });
+  await p1.getByLabel('Day').selectOption('3');
+  await p1.getByLabel('Starts').fill('10:00');   // same slot as the running term's class: no clash across terms
+  await p1.getByLabel('Ends').fill('11:00');
+  await p1.getByRole('button', { name: 'Save' }).click();
+  await expect(p1.getByRole('alert')).toHaveCount(0);
+  // not on the timetable (it is last year's), but one click brings it back
+  await expect(p1.getByTestId('slot').filter({ hasText: 'Ancient History' })).toHaveCount(0);
+  await expect(p1.getByText('(1 hidden)')).toBeVisible();
+  await p1.getByLabel('Show classes of other semesters').check();
+  await expect(p1.getByTestId('slot').filter({ hasText: 'Ancient History' })).toBeVisible();
+  await p1.getByLabel('Show classes of other semesters').uncheck();
+  // it never rings: no live reminder exists for it, while the running term's class still has one
+  await expect.poll(async () => (await docs('reminders')).filter((r) => r.source?.type === 'class' && r.state === 'scheduled').length).toBe(1);
+  const old = (await docs('timetableEntries')).find((e) => e.title === 'Ancient History' || e.title === 'Ancient History');
+  expect(old).toBeTruthy();
+  expect((await docs('reminders')).filter((r) => r.source?.id === old!.id && r.state === 'scheduled')).toHaveLength(0);
+  // today's classes (dashboard) include only the running term
+  await p1.getByRole('link', { name: 'Home' }).first().click();
+  await expect(p1.getByTestId('up-next')).toBeVisible();
+  await expect(p1.getByTestId('up-next').getByText(/^(OLD101 )?Ancient History$/)).toHaveCount(0); // (the activity feed below may still mention it)
 });
 
 test('grades: scores, needed average, final grade, GPA, plan ahead, synced to a second device', async () => {
@@ -268,6 +321,10 @@ test('offline: create a task with no network, it syncs when back online', async 
 });
 
 test('settings: theme, timezone change re-plans class reminders, persists', async () => {
+  await p1.getByRole('link', { name: 'Settings' }).first().click();
+  await expect(p1.getByTestId('devices')).toContainText('This device');
+  await expect(p1.getByTestId('devices')).toContainText('Website in');
+  await p1.getByRole('link', { name: 'Home' }).first().click();
   await p1.getByRole('link', { name: 'Settings' }).first().click();
   await p1.getByRole('button', { name: 'Dark' }).click();
   await p1.getByLabel('Time zone').selectOption('America/New_York');

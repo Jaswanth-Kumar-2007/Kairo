@@ -108,3 +108,52 @@ test('own AI provider and model are sent first; when it fails the shared AI answ
   // the fake key is refused by OpenAI (or unreachable), so the shared AI answered and the note is shown
   await expect(page.getByTestId('ai-fallback')).toContainText('shared AI answered');
 });
+
+test('Settings: "Test key" and "Load my models" ask the chosen provider (NVIDIA Nemotron) and report a rejected key plainly', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New here? Create an account' }).click();
+  await page.getByLabel('Name').fill('Key Tester');
+  await page.getByLabel('Email').fill(`keyt${Date.now()}@example.com`);
+  await page.getByLabel('Password').fill('correct-horse-9');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /Key/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('link', { name: 'Settings' }).first().click();
+  await page.getByLabel('AI provider').selectOption('nvidia');
+  await expect(page.getByLabel('Model (optional)')).toHaveAttribute('placeholder', /nemotron/);
+  await page.getByRole('button', { name: 'Test key' }).click();
+  await expect(page.getByTestId('ai-status')).toContainText('Enter your API key first');
+  await page.getByLabel(/NVIDIA.*API key/).fill('nvapi-this-is-not-a-real-key-0000000000');
+  let url = '';
+  page.on('request', (r) => { if (r.url().includes('/api/ai/')) url = r.url(); });
+  await page.getByRole('button', { name: 'Test key' }).click();
+  await expect(page.getByTestId('ai-status')).toContainText(/rejected your key|did not respond|returned an error/, { timeout: 60_000 });
+  expect(url).toContain('/api/ai/test');
+  await page.getByRole('button', { name: 'Load my models' }).click();
+  // NVIDIA lists its models without checking the key (so the list can succeed); "Test key" is what proves a key works.
+  await expect(page.getByTestId('ai-status')).toContainText(/models listed by NVIDIA|rejected your key|did not respond|returned an error/, { timeout: 60_000 });
+  await expect(page.getByTestId('ai-status')).not.toContainText('Works');
+});
+
+test('assistant control: with "make changes without asking" on, the task is created at once, and the choice is remembered', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New here? Create an account' }).click();
+  await page.getByLabel('Name').fill('Auto Pilot');
+  await page.getByLabel('Email').fill(`auto${Date.now()}@example.com`);
+  await page.getByLabel('Password').fill('correct-horse-9');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /Auto/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('link', { name: 'Assistant' }).first().click();
+  await expect(page.getByLabel('Let the assistant make changes without asking')).not.toBeChecked();   // off by default
+  await page.getByLabel('Let the assistant make changes without asking').check();
+  await page.getByRole('button', { name: 'Quick add' }).click();
+  await page.getByLabel('Message').fill('submit the report Friday 5pm');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Done ✓')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirm' })).toHaveCount(0);
+  await expect(page.getByTestId('auto-applied')).toBeVisible();
+  await page.getByRole('link', { name: 'Tasks' }).first().click();
+  await expect(page.getByText('Submit the report')).toBeVisible();
+  await page.reload();
+  await page.getByRole('link', { name: 'Assistant' }).first().click();
+  await expect(page.getByLabel('Let the assistant make changes without asking')).toBeChecked();
+});

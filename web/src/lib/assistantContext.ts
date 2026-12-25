@@ -1,4 +1,4 @@
-import { goalProgress, zonedParts, type AssistantContext } from '@kairo/contracts';
+import { classesInSession, goalProgress, zonedParts, type AssistantContext } from '@kairo/contracts';
 import type { DataState } from '../data/types';
 import { minToHHMM, toInputDateTime, WEEKDAYS_LONG } from './format';
 
@@ -19,7 +19,7 @@ export function buildAssistantContext(state: DataState, now: number, query: stri
     .slice(0, 40)
     .map((t) => ({ id: t.id, title: t.title.slice(0, 120), dueLocal: t.dueAt ? toInputDateTime(t.dueAt, tz) : null, dueDay: t.dueAt ? dayName(t.dueAt, tz) : null, priority: t.priority, status: t.status, course: courseName(t.courseId) }));
 
-  const classes = state.entries.filter((e) => e.kind !== 'break').slice(0, 60)
+  const classes = classesInSession(state.entries, state.courses, state.semesters, now, tz).filter((e) => e.kind !== 'break').slice(0, 60)
     .map((e) => ({ day: WEEKDAYS_LONG[e.weekday - 1]!, start: minToHHMM(e.startMin), end: minToHHMM(e.endMin), title: e.title.slice(0, 80), room: e.room }));
 
   const events = state.events.filter((e) => e.startAt >= now - 86_400_000 && e.startAt <= now + 21 * 86_400_000).sort((a, b) => a.startAt - b.startAt).slice(0, 20)

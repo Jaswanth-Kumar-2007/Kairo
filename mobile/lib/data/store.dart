@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/models.dart';
 import '../core/native.dart';
+import '../core/semesters.dart';
 import '../core/time.dart';
 import 'api.dart';
 import '../core/focus.dart';
@@ -84,6 +85,8 @@ class AppStore extends ChangeNotifier {
       }));
     }
 
+    // Tell the account this phone is signed in (shown under Settings → Your devices on every app). Best effort.
+    _ref('devices', deviceId).set({'id': deviceId, 'platform': 'android', 'name': 'Android app', 'lastSeenAt': DateTime.now().millisecondsSinceEpoch, 'appVersion': '0.1.0'}).catchError((Object _) {});
     Query<Map<String, dynamic>> live(String n) => _col(n).where('deletedAt', isNull: true);
     listen('tasks', live('tasks'), (d) => tasks = d.map(Task.fromMap).toList());
     listen('goals', live('goals'), (d) => goals = d.map(Goal.fromMap).toList());
@@ -118,6 +121,7 @@ class AppStore extends ChangeNotifier {
     }));
     _tick = Timer.periodic(const Duration(seconds: 30), (_) {
       now = DateTime.now().millisecondsSinceEpoch;
+      tidyClassReminders();
       notifyListeners();
     });
   }
@@ -278,9 +282,28 @@ class AppStore extends ChangeNotifier {
     _commit(b, 'goal deletion');
   }
 
+  final _tidied = <String>{};
+  /// Once a semester has ended, its weekly class reminders are switched off (synced to every device). Writes only if something still rings.
+  void tidyClassReminders() {
+    if (!ready) return;
+    final t = DateTime.now().millisecondsSinceEpoch;
+    final b = _db.batch();
+    var n = 0;
+    for (final e in entries) {
+      final sem = entrySemester(e, courses, semesters);
+      if (sem == null || semesterPhase(sem, t, tz) != SemesterPhase.ended) continue;
+      for (final r in reminders.where((r) => r.sourceId == e.id && r.state != 'cancelled' && r.state != 'completed' && !_tidied.contains(r.id))) {
+        b.update(_ref('reminders', r.id), {'state': 'cancelled', ..._meta(t)});
+        _tidied.add(r.id);
+        n++;
+      }
+    }
+    if (n > 0) _commit(b, 'semester ended');
+  }
+
   void saveSemester(Semester? prev, Semester s) {
-    if (s.name.trim().isEmpty) throw ValidationError('Name the semester.');
-    if (s.endDate.compareTo(s.startDate) < 0) throw ValidationError('The end date must be after the start date.');
+    final problem = semesterProblem(s.name, s.startDate, s.endDate, semesters, selfId: prev?.id);
+    if (problem != null) throw ValidationError(problem);
     final now = DateTime.now().millisecondsSinceEpoch;
     final b = _db.batch();
     _upsert(b, 'semesters', s.id, prev?.editable(), s.editable(), now);

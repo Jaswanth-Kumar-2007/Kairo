@@ -2,7 +2,7 @@ import { pushTaskCreated } from '../lib/api';
 import { doc, increment, setDoc, writeBatch, type WriteBatch } from 'firebase/firestore';
 import {
   AcademicEventSchema, AssessmentSchema, FinalGradeSchema, CourseSchema, GoalSchema, SemesterSchema, TaskSchema, TimetableEntrySchema, VaultItemSchema, completeTask,
-  diffReminders, newId, planClassReminder, planEventReminders, planTaskReminders, reopenTask, SCHEMA_VERSION,
+  diffReminders, entrySemester, newId, planClassReminder, semesterPhase, semesterProblem, semesterWindow, planEventReminders, planTaskReminders, reopenTask, SCHEMA_VERSION,
   type AcademicEvent, type Activity, type Assessment, type FinalGrade, type Course, type Goal, type Reminder, type Semester, type Task, type TimetableEntry,
   type Preferences, PreferencesSchema, type VaultItem, FocusSessionSchema, focusDocId, type FinishedFocus,
 } from '@kairo/contracts';
@@ -173,8 +173,16 @@ export class Actions {
 
   saveSemester(prev: Semester | null, input: Pick<Semester, 'name' | 'startDate' | 'endDate' | 'isCurrent'>): void {
     const now = Date.now();
-    const full: Semester = prev ? { ...prev, ...input } : { id: newId('s'), ...this.stamp(now), ...input };
+    const problem = semesterProblem(input, this.s.semesters, prev?.id);
+    if (problem) throw new ValidationError(problem);
+    const full: Semester = prev ? { ...prev, ...input, name: input.name.trim() } : { id: newId('s'), ...this.stamp(now), ...input, name: input.name.trim() };
     const b = this.upsert('semesters', SemesterSchema, prev, full, ['name', 'startDate', 'endDate', 'isCurrent'], 'semester');
+    if (prev && (prev.startDate !== full.startDate || prev.endDate !== full.endDate)) {
+      // the classes of this term follow its new dates (judged with the new semester, not the stored one)
+      const ids = new Set(this.s.courses.filter((c) => c.semesterId === full.id).map((c) => c.id));
+      const w = semesterWindow(full, this.tz);
+      for (const e of this.s.entries) if (e.courseId && ids.has(e.courseId)) this.applyReminders(b, e.id, planClassReminder(e, this.courseLabel(e.courseId, e.title), now, this.c.deviceId, w), now);
+    }
     if (input.isCurrent) this.s.semesters.filter((s) => s.id !== full.id && s.isCurrent).forEach((s) => b.update(this.ref('semesters', s.id), { isCurrent: false, ...this.meta(now) }));
     this.commit(b, 'semester');
   }
@@ -190,6 +198,11 @@ export class Actions {
     const full: Course = prev ? { ...prev, ...input } : { id: newId('c'), ...this.stamp(now), ...input };
     const b = this.upsert('courses', CourseSchema, prev, full, ['semesterId', 'code', 'name', 'credits', 'faculty', 'color'], 'course');
     if (!prev) this.log(b, 'course_created', `Added course ${full.code ? full.code + ' ' : ''}${full.name}`, full.id, now);
+    if (prev && prev.semesterId !== full.semesterId) {
+      // moving a course to another semester moves its classes' reminder window with it
+      const sem = this.s.semesters.find((x) => x.id === full.semesterId && !x.deletedAt);
+      for (const e of this.s.entries.filter((x) => x.courseId === full.id)) this.applyReminders(b, e.id, planClassReminder(e, this.courseLabel(full.id, e.title), now, this.c.deviceId, sem ? semesterWindow(sem, this.tz) : null), now);
+    }
     this.commit(b, 'course');
   }
   private deleteCourseInto(b: WriteBatch, c: Course, now: number) {
@@ -264,7 +277,8 @@ export class Actions {
     for (const c of created) b.set(this.ref('courses', c.id), c);
     for (const { e, label } of entries) {
       b.set(this.ref('timetableEntries', e.id), e);
-      this.applyReminders(b, e.id, planClassReminder(e, label, now, this.c.deviceId), now);
+      const sem = this.s.semesters.find((x) => x.id === semesterId && !x.deletedAt);
+      this.applyReminders(b, e.id, planClassReminder(e, label, now, this.c.deviceId, sem ? semesterWindow(sem, this.tz) : null), now);
     }
     this.log(b, 'entry_created', `Imported ${entries.length} classes from a schedule`, null, now);
     this.commit(b, 'schedule import');
@@ -287,6 +301,25 @@ export class Actions {
     this.commit(b, 'vault deletion');
   }
 
+  /** A class's reminder only lives inside its semester: nothing before it starts, nothing after it ends. */
+  private classPlan(e: TimetableEntry, now: number, label = this.courseLabel(e.courseId, e.title)): Reminder[] {
+    const s = entrySemester(e, this.s.courses, this.s.semesters);
+    return planClassReminder(e, label, now, this.c.deviceId, s ? semesterWindow(s, this.tz) : null);
+  }
+  /**
+   * Once a semester has ended its weekly class reminders are switched off, on whichever device is open first (every device sees the
+   * change through sync). Safe to call often: it only writes when something is still ringing.
+   */
+  tidyClassReminders(): void {
+    const now = Date.now(); const b = writeBatch(db); let n = 0;
+    for (const e of this.s.entries) {
+      const s = entrySemester(e, this.s.courses, this.s.semesters);
+      if (!s || semesterPhase(s, now, this.tz) !== 'ended') continue;
+      for (const r of this.s.reminders.filter((x) => x.source.id === e.id && x.state !== 'cancelled' && x.state !== 'completed')) { b.update(this.ref('reminders', r.id), { state: 'cancelled', ...this.meta(now) }); n++; }
+    }
+    if (n) this.commit(b, 'semester ended');
+  }
+
   private courseLabel(courseId: string | null, fallback: string): string {
     const c = this.s.courses.find((x) => x.id === courseId);
     return c ? `${c.code ? c.code + ' ' : ''}${c.name}` : fallback;
@@ -296,7 +329,7 @@ export class Actions {
     const now = Date.now();
     const full: TimetableEntry = prev ? { ...prev, ...input, tz: this.tz } : { id: newId('e'), ...this.stamp(now), ...input, tz: this.tz };
     const b = this.upsert('timetableEntries', TimetableEntrySchema, prev, { ...full }, ['courseId', 'title', 'kind', 'weekday', 'startMin', 'endMin', 'room', 'faculty', 'remindBeforeMin', 'tz'], 'class');
-    this.applyReminders(b, full.id, planClassReminder(full, this.courseLabel(full.courseId, full.title), now, this.c.deviceId), now);
+    this.applyReminders(b, full.id, this.classPlan(full, now), now);
     if (!prev) this.log(b, 'entry_created', `Added class ${full.title}`, full.id, now);
     this.commit(b, 'class');
   }
@@ -355,7 +388,7 @@ export class Actions {
     for (const e of this.s.entries) {
       const moved: TimetableEntry = { ...e, tz };
       b.update(this.ref('timetableEntries', e.id), { tz, ...this.meta(now) });
-      this.applyReminders(b, e.id, planClassReminder(moved, this.courseLabel(e.courseId, e.title), now, this.c.deviceId), now);
+      this.applyReminders(b, e.id, this.classPlan(moved, now), now);
     }
     this.commit(b, 'timezone change');
   }

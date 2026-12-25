@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../core/models.dart';
@@ -8,8 +9,9 @@ import '../data/store.dart';
 import 'widgets.dart';
 
 class _Msg {
-  _Msg(this.mine, this.text, {this.actions = const [], this.warnings = const [], this.error = false, this.fallback});
+  _Msg(this.mine, this.text, {this.actions = const [], this.warnings = const [], this.error = false, this.fallback, this.auto = false});
   final String? fallback;
+  final bool auto;
   final bool mine, error;
   final String text;
   final List<AssistantAction> actions;
@@ -29,7 +31,13 @@ class _AssistantScreenState extends State<AssistantScreen> {
   final _msgs = <_Msg>[];
   final _text = TextEditingController();
   final _scroll = ScrollController();
-  bool _busy = false, _quickAdd = false;
+  bool _busy = false, _quickAdd = false, _auto = false;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) { if (mounted) setState(() => _auto = p.getBool('kairo.assistant.auto') ?? false); });
+  }
 
   @override
   void dispose() { _speech.cancel(); _text.dispose(); _scroll.dispose(); super.dispose(); }
@@ -43,9 +51,20 @@ class _AssistantScreenState extends State<AssistantScreen> {
     try {
       final r = await _api.ask(
         mode: mode, message: message, history: history,
-        context: buildAssistantContext(tasks: s.tasks, entries: s.entries, events: s.events, goals: s.goals, vault: s.vault, courses: s.courses, tz: s.tz, now: DateTime.now().millisecondsSinceEpoch, query: message),
+        context: buildAssistantContext(tasks: s.tasks, entries: s.entries, events: s.events, goals: s.goals, vault: s.vault, courses: s.courses, semesters: s.semesters, tz: s.tz, now: DateTime.now().millisecondsSinceEpoch, query: message),
       );
-      if (mounted) setState(() => _msgs.add(_Msg(false, r.reply, actions: r.actions, warnings: r.warnings, fallback: r.fallback)));
+      if (mounted) {
+        // "Apply without asking" is opt-in and per app. It runs the same validated writes as Confirm, and never deletes anything.
+        final m = _Msg(false, r.reply, actions: r.actions, warnings: [...r.warnings], fallback: r.fallback, auto: _auto && r.actions.isNotEmpty);
+        if (_auto) {
+          for (var i = 0; i < r.actions.length; i++) {
+            final err = _run(r.actions[i]);
+            m.done[i] = err == null ? 'done' : 'skipped';
+            if (err != null) m.warnings.add(err);
+          }
+        }
+        setState(() => _msgs.add(m));
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _msgs.add(_Msg(false, e.message, error: true)));
     } catch (_) {
@@ -109,7 +128,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
         Expanded(
           child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), children: [
             if (_msgs.isEmpty)
-              Empty('How can I help?', hint: 'Ask about your schedule, or switch to Quick add and type something to remember. Changes only happen when you confirm.', action: Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
+              Empty('How can I help?', hint: 'Ask about your schedule, or switch to Quick add and type something to remember. Changes only happen when you confirm (or turn on “Make changes without asking”).', action: Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
                 ActionChip(label: const Text('Plan my day'), onPressed: _busy ? null : () => _send('plan', 'Plan my day')),
                 ActionChip(label: const Text('What is due this week?'), onPressed: _busy ? null : () => _send('chat', 'What is due this week?')),
                 ActionChip(label: const Text('What is overdue?'), onPressed: _busy ? null : () => _send('chat', 'What is overdue?')),
@@ -138,6 +157,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                           ],
                         ]),
                       ),
+                    if (m.auto) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Applied automatically (you turned on “Make changes without asking”).', key: const Key('auto-applied'), style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: .6)))),
                     if (m.fallback != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(m.fallback!, key: const Key('ai-fallback'), style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: .6)))),
                     if (m.warnings.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(m.warnings.join(' '), style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: .6)))),
                   ]),
@@ -151,6 +171,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
             child: Column(children: [
+              SwitchListTile(
+                key: const Key('auto-apply'), dense: true, contentPadding: EdgeInsets.zero, title: const Text('Make changes without asking', style: TextStyle(fontSize: 13.5)),
+                subtitle: const Text('Adds, finishes and moves tasks and saves notes right away. It can never delete anything.', style: TextStyle(fontSize: 11.5)),
+                value: _auto, onChanged: (v) async { setState(() => _auto = v); (await SharedPreferences.getInstance()).setBool('kairo.assistant.auto', v); },
+              ),
               Row(children: [
                 SegmentedButton<bool>(
                   segments: const [ButtonSegment(value: false, label: Text('Ask')), ButtonSegment(value: true, label: Text('Quick add'))],
@@ -177,7 +202,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 IconButton.filled(tooltip: 'Send', onPressed: _busy ? null : _submit, icon: const Icon(Icons.send)),
               ]),
               if (_voiceNote != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(_voiceNote!, key: const Key('voice-note'), style: TextStyle(fontSize: 12, color: cs.error))),
-              Padding(padding: const EdgeInsets.only(top: 4), child: Text('Your open tasks, classes, events, goals and matching notes are sent to Google’s Gemini to answer. Kairo’s server stores nothing.', style: TextStyle(fontSize: 11.5, color: cs.onSurface.withValues(alpha: .55)))),
+              Padding(padding: const EdgeInsets.only(top: 4), child: Text('Your open tasks, classes, events, goals and matching notes are sent to the AI provider you chose in Settings (Kairo’s shared Gemini if none) to answer. Kairo’s server stores nothing.', style: TextStyle(fontSize: 11.5, color: cs.onSurface.withValues(alpha: .55)))),
             ]),
           ),
         ),

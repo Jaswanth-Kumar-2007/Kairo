@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { collection, getDocs, writeBatch } from 'firebase/firestore';
 import { deleteUser, EmailAuthProvider, reauthenticateWithCredential, signOut } from 'firebase/auth';
 import { AI_PROVIDERS, aiProvider, isValidTimeZone, type AiProviderId, type Preferences } from '@kairo/contracts';
-import { getPushFromHere, pushPurge, pushSend, setPushFromHere } from '../lib/api';
+import { aiModels, aiTest, getPushFromHere, pushPurge, pushSend, setPushFromHere } from '../lib/api';
 import { auth, db } from '../lib/firebase';
 import { useData } from '../data/store';
 import { lifecycle } from '../data/lifecycle';
@@ -14,6 +14,7 @@ import { clearAiConfig, getAiConfig, maskKey, setAiConfig } from '../lib/aiKey';
 
 import { getStyle, setStyle, type KaiStyle } from '../companion/Kai';
 import { isDesktop } from '../lib/platform';
+import { getDeviceId } from '../lib/device';
 import { getAnim, getAutostart, getReactions, setReactionsPref, getTrack, setTrackPref, applyWatch, getRoam, setRoamPref, mascotEnabled, setAnim, setAutostart, setMascotEnabled, setMascotVisible, type AnimLevel } from '../companion/bridge';
 const COLLECTIONS = ['tasks', 'goals', 'semesters', 'courses', 'assessments', 'finalGrades', 'timetableEntries', 'academicEvents', 'vaultItems', 'focusSessions', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
 
@@ -67,6 +68,7 @@ export function SettingsPage() {
             <Field label="From"><input className="input" type="time" value={minToHHMM(draft.quietHours.startMin)} onChange={(e) => e.target.value && set('quietHours', { ...draft.quietHours, startMin: hhmmToMin(e.target.value) })} /></Field>
             <Field label="Until"><input className="input" type="time" value={minToHHMM(draft.quietHours.endMin)} onChange={(e) => e.target.value && set('quietHours', { ...draft.quietHours, endMin: hhmmToMin(e.target.value) })} /></Field></div>}
         </section>
+        <DevicesSection />
         <PushSection />
         <AiKeySection />
         {isDesktop() && <DesktopSection />}
@@ -187,8 +189,22 @@ function AiKeySection() {
   const [model, setModel] = useState(current?.model ?? '');
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
+  const [listed, setListed] = useState<string[]>([]);
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState<'test' | 'models' | null>(null);
   const info = aiProvider(provider);
   const cur = current ? aiProvider(current.provider) : null;
+  // Use what is typed; when the box is empty, fall back to the saved key of the same provider so a saved key can be re-tested.
+  const keyToUse = value.trim() || (current && current.provider === provider ? current.key : '');
+  async function run(kind: 'test' | 'models') {
+    setStatus(null); setError('');
+    if (!keyToUse) return setStatus({ ok: false, text: 'Enter your API key first.' });
+    setBusy(kind);
+    try {
+      if (kind === 'test') { const r = await aiTest({ provider, model: model.trim(), key: keyToUse }); setStatus({ ok: true, text: `Works: ${aiProvider(r.provider).label}, model ${r.model}, answered in ${(r.ms / 1000).toFixed(1)} s.` }); }
+      else { const r = await aiModels({ provider, key: keyToUse }); setListed(r.models); setStatus({ ok: r.models.length > 0, text: r.models.length ? `${r.models.length} models listed by ${info.label}. Pick one in the Model box, then press Test key (some providers list models without checking the key).` : 'The provider returned no models for this key.' }); }
+    } catch (e) { setStatus({ ok: false, text: (e as Error).message }); } finally { setBusy(null); }
+  }
   return (
     <section className="stack"><h2>AI provider (optional)</h2>
       <div className="muted small">
@@ -197,18 +213,44 @@ function AiKeySection() {
         {' '}Your key is kept only on this device (each app, such as the website, the desktop app and Android, has its own). It is sent with your assistant and import requests so Kairo’s server can pass it to the provider for that one call. Kairo does not store or log it.
         {' '}<a href={info.keyUrl} target="_blank" rel="noreferrer">Get a {info.label} key</a>.
       </div>
-      <Field label="AI provider"><select className="input" value={provider} onChange={(e) => { setProvider(e.target.value as AiProviderId); setModel(''); setError(''); }}>
+      <Field label="AI provider"><select className="input" value={provider} onChange={(e) => { setProvider(e.target.value as AiProviderId); setModel(''); setError(''); setListed([]); setStatus(null); }}>
         {AI_PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
       </select></Field>
       <Field label="Model (optional)"><input className="input" list="ai-models" value={model} onChange={(e) => { setModel(e.target.value); setError(''); }} placeholder={info.defaultModel || 'Kairo’s default Gemini model'} spellCheck={false} autoComplete="off" /></Field>
-      <datalist id="ai-models">{info.models.map((m) => <option key={m} value={m} />)}</datalist>
+      <datalist id="ai-models">{[...new Set([...listed, ...info.models])].map((m) => <option key={m} value={m} />)}</datalist>
       {!info.canReadPdf && <div className="muted small">{info.label} cannot read PDF timetables here; for those, Kairo’s shared AI is used automatically.</div>}
       <Field label={`${info.label} API key`}><input className="input" type="password" autoComplete="off" spellCheck={false} value={value} onChange={(e) => { setValue(e.target.value); setError(''); }} placeholder={current ? 'Paste a new key to replace it' : 'Paste your key'} aria-label={`${info.label} API key`} /></Field>
       {error && <div role="alert" className="error">{error}</div>}
+      {status && <div role="status" data-testid="ai-status" className={status.ok ? 'muted small' : 'error'}>{status.text}</div>}
       <div className="row">
+        <button className="btn" disabled={busy !== null} onClick={() => void run('models')}>{busy === 'models' ? 'Loading…' : 'Load my models'}</button>
+        <button className="btn" disabled={busy !== null} onClick={() => void run('test')}>{busy === 'test' ? 'Testing…' : 'Test key'}</button>
         <button className="btn" disabled={!value.trim()} onClick={() => { try { setAiConfig({ provider, model, key: value }); setCurrent(getAiConfig()); setValue(''); } catch (e) { setError((e as Error).message); } }}>Save key</button>
         {current && <button className="btn" onClick={() => { clearAiConfig(); setCurrent(null); setModel(''); }}>Remove key</button>}
       </div>
+    </section>
+  );
+}
+
+/** Every app you are signed in on registers itself here, so you can see that they all share one account and one set of data. */
+function DevicesSection() {
+  const { uid } = useData();
+  const [list, setList] = useState<{ id: string; name: string; platform: string; lastSeenAt: number }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    getDocs(collection(db, `users/${uid}/devices`)).then((s) => { if (live) setList(s.docs.map((d) => d.data() as { id: string; name: string; platform: string; lastSeenAt: number }).sort((a, b) => b.lastSeenAt - a.lastSeenAt)); }).catch(() => { if (live) setList([]); });
+    return () => { live = false; };
+  }, [uid]);
+  const me = getDeviceId();
+  return (
+    <section className="stack"><h2>Your devices</h2>
+      <div className="muted small">Everything below is the same account on every app: tasks, semesters, grades, reminders and settings sync between them. Your AI key is the one exception: each app keeps its own.</div>
+      {list === null ? <div className="muted small">Loading…</div> : list.length === 0 ? <div className="muted small">No devices have checked in yet.</div> : (
+        <div className="list" data-testid="devices">{list.map((d) => (
+          <div className="row" key={d.id} style={{ justifyContent: 'space-between', padding: '4px 0' }}>
+            <span>{d.platform === 'android' ? 'Android app' : d.name}{d.id === me && <span className="tag" style={{ marginLeft: 8 }}>This device</span>}</span>
+            <span className="muted small">last seen {new Date(d.lastSeenAt).toLocaleString()}</span>
+          </div>))}</div>)}
     </section>
   );
 }

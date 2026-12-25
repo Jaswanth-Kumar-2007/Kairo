@@ -7,6 +7,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../core/models.dart';
 import '../core/native.dart';
 import '../data/ai_key.dart';
+import '../data/api.dart';
 import '../data/store.dart';
 import 'widgets.dart';
 
@@ -149,9 +150,32 @@ class AiKeyTile extends StatefulWidget {
 
 class _AiKeyTileState extends State<AiKeyTile> {
   final _ctl = TextEditingController(), _model = TextEditingController();
-  String? _current, _error;
+  String? _current, _error, _status;
+  bool _statusOk = false, _busy = false;
+  List<String> _listed = const [];
   String _provider = 'gemini', _savedProvider = 'gemini', _savedModel = '';
   bool _loaded = false;
+
+  /// What is typed, or the saved key of the same provider, so a saved key can be re-tested.
+  String get _keyToUse => _ctl.text.trim().isNotEmpty ? _ctl.text.trim() : (_current != null && _provider == _savedProvider ? _current! : '');
+  Future<void> _run(bool test) async {
+    if (_keyToUse.isEmpty) { setState(() { _status = 'Enter your API key first.'; _statusOk = false; }); return; }
+    setState(() { _busy = true; _status = null; });
+    try {
+      final api = Api();
+      if (test) {
+        final r = await api.aiTest(_provider, _keyToUse, _model.text.trim());
+        if (mounted) setState(() { _status = 'Works: ${aiProviderById(_provider).label}, model ${r.model}, answered in ${(r.ms / 1000).toStringAsFixed(1)} s.'; _statusOk = true; });
+      } else {
+        final m = await api.aiModels(_provider, _keyToUse);
+        if (mounted) setState(() { _listed = m; _statusOk = m.isNotEmpty; _status = m.isEmpty ? 'The provider returned no models for this key.' : '${m.length} models listed by ${aiProviderById(_provider).label}. Type or pick one in Model, then press Test key (some providers list models without checking the key).'; });
+      }
+    } on ApiException catch (e) {
+      if (mounted) setState(() { _status = e.message; _statusOk = false; });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   void initState() {
@@ -181,12 +205,12 @@ class _AiKeyTileState extends State<AiKeyTile> {
       DropdownButtonFormField<String>(
         key: const Key('ai-provider'), initialValue: _provider, decoration: const InputDecoration(labelText: 'AI provider'), isExpanded: true,
         items: [for (final p in aiProviders) DropdownMenuItem(value: p.id, child: Text(p.label))],
-        onChanged: (v) => setState(() { _provider = v ?? 'gemini'; _model.clear(); _error = null; }),
+        onChanged: (v) => setState(() { _provider = v ?? 'gemini'; _model.clear(); _error = null; _listed = const []; _status = null; }),
       ),
       const SizedBox(height: 8),
       Autocomplete<String>(
         key: ValueKey('model-$_provider'), initialValue: TextEditingValue(text: _model.text),
-        optionsBuilder: (v) => info.models.where((m) => m.contains(v.text.toLowerCase())),
+        optionsBuilder: (v) => {...info.models, ..._listed}.where((m) => m.toLowerCase().contains(v.text.toLowerCase())).take(40),
         onSelected: (v) => _model.text = v,
         fieldViewBuilder: (c, ctl, f, _) => TextField(key: const Key('ai-model'), controller: ctl, focusNode: f, autocorrect: false, enableSuggestions: false, onChanged: (v) => _model.text = v,
             decoration: InputDecoration(labelText: 'Model (optional)', hintText: info.defaultModel.isEmpty ? 'Kairo’s default Gemini model' : info.defaultModel)),
@@ -194,6 +218,12 @@ class _AiKeyTileState extends State<AiKeyTile> {
       if (!info.canReadPdf) Padding(padding: const EdgeInsets.only(top: 4), child: Text('${info.label} cannot read PDF timetables here; for those, Kairo’s shared AI is used automatically.', style: TextStyle(fontSize: 12.5, color: muted))),
       const SizedBox(height: 8),
       TextField(key: const Key('ai-key'), controller: _ctl, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: InputDecoration(labelText: '${info.label} API key', errorText: _error), onChanged: (_) => setState(() => _error = null)),
+      if (_status != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_status!, key: const Key('ai-status'), style: TextStyle(fontSize: 13, color: _statusOk ? muted : Theme.of(context).colorScheme.error))),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 4, children: [
+        OutlinedButton(key: const Key('ai-models'), onPressed: _busy ? null : () => _run(false), child: Text(_busy ? 'Working…' : 'Load my models')),
+        OutlinedButton(key: const Key('ai-test'), onPressed: _busy ? null : () => _run(true), child: const Text('Test key')),
+      ]),
       const SizedBox(height: 8),
       Row(children: [
         FilledButton(

@@ -7,6 +7,7 @@ import {
 } from '@kairo/contracts';
 import { db } from '../lib/firebase';
 import { getDeviceId } from '../lib/device';
+import { deviceName } from '../lib/platform';
 import { reportError } from '../lib/errors';
 import { lifecycle } from './lifecycle';
 import { Actions } from './actions';
@@ -101,10 +102,13 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
     [uid],
   );
 
+  // A finished semester switches its own weekly class reminders off (writes only if something is still ringing).
+  useEffect(() => { if (state.ready) actions.tidyClassReminders(); }, [state.ready, state.semesters, state.courses, state.entries, actions]);
+
   // Register this device (best effort, once per session).
   useEffect(() => {
     setDoc(doc(db, `users/${uid}/devices/${getDeviceId()}`), {
-      id: getDeviceId(), platform: 'web', name: navigator.userAgent.slice(0, 60), lastSeenAt: Date.now(), appVersion: '0.1.0',
+      id: getDeviceId(), platform: 'web', name: deviceName(), lastSeenAt: Date.now(), appVersion: '0.1.0',
     }).catch(() => {});
   }, [uid]);
 

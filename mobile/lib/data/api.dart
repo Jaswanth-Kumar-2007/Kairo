@@ -30,8 +30,8 @@ class Api {
   final Future<String?> Function() _token;
   final String _base;
 
-  Future<Map<String, dynamic>> call(String path, Map<String, dynamic> body, {Duration timeout = const Duration(seconds: 60), bool ai = false}) async {
-    final aiHeaders = ai ? await AiKey.headers() : const <String, String>{};
+  Future<Map<String, dynamic>> call(String path, Map<String, dynamic> body, {Duration timeout = const Duration(seconds: 60), bool ai = false, Map<String, String>? aiOverride}) async {
+    final aiHeaders = aiOverride ?? (ai ? await AiKey.headers() : const <String, String>{});
     final t = await _token();
     if (t == null) throw ApiException(401, 'Sign in again to use this.');
     http.Response res;
@@ -84,6 +84,19 @@ class Api {
 
   Future<String> vaultDownloadUrl(String path) async => (await call('/api/vault/download-url', {'path': path}))['url'] as String;
   Future<void> vaultRemove(String path) async => call('/api/vault/delete', {'path': path});
+
+  // ---- AI settings: try a key before saving it ----
+  static Map<String, String> _hdr(String provider, String key, String model) => {'x-ai-provider': provider, 'x-ai-key': key, if (model.isNotEmpty) 'x-ai-model': model};
+  /// One tiny real request to the chosen provider and model (no fallback). Throws [ApiException] with the provider's reason.
+  Future<({String model, int ms})> aiTest(String provider, String key, String model) async {
+    final j = await call('/api/ai/test', {}, timeout: const Duration(seconds: 70), aiOverride: _hdr(provider, key, model));
+    return (model: (j['model'] as String?) ?? model, ms: (j['ms'] as num?)?.toInt() ?? 0);
+  }
+  /// The models this key can use, as listed by the provider.
+  Future<List<String>> aiModels(String provider, String key) async {
+    final j = await call('/api/ai/models', {}, timeout: const Duration(seconds: 35), aiOverride: _hdr(provider, key, ''));
+    return (j['models'] as List? ?? const []).cast<String>();
+  }
 
   // ---- assistant ----
   Future<({String reply, List<AssistantAction> actions, List<String> warnings, String? fallback})> ask({required String mode, required String message, required List<Map<String, String>> history, required Map<String, dynamic> context}) async {

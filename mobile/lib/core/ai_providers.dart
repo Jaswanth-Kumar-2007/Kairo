@@ -12,5 +12,6 @@ const aiProviders = <AiProvider>[
   AiProvider('anthropic', 'Anthropic Claude', 'claude-haiku-5-5', ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6'], 'console.anthropic.com/settings/keys', true),
   AiProvider('groq', 'Groq', 'llama-3.3-70b-versatile', ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'], 'console.groq.com/keys', false),
   AiProvider('openrouter', 'OpenRouter', 'openrouter/auto', ['openrouter/auto', 'google/gemini-2.5-flash', 'meta-llama/llama-3.3-70b-instruct'], 'openrouter.ai/keys', false),
+  AiProvider('nvidia', 'NVIDIA (Nemotron, NIM)', 'nvidia/llama-3.3-nemotron-super-49b-v1.5', ['nvidia/llama-3.3-nemotron-super-49b-v1.5', 'nvidia/llama-3.1-nemotron-70b-instruct'], 'build.nvidia.com/settings/api-keys', false),
 ];
 AiProvider aiProviderById(String id) => aiProviders.firstWhere((p) => p.id == id, orElse: () => aiProviders.first);

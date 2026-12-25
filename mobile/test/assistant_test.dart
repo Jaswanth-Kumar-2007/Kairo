@@ -101,6 +101,22 @@ void main() {
       expect(r.fallback, contains('OpenAI rejected your key.'));
       expect(r.fallback, contains('shared AI answered'));
     });
+    test('"Test key" and "Load my models" use the typed key and provider without saving it, and report the provider\'s reason', () async {
+      await AiKey.clear();
+      final seen = <String, Map<String, String>>{};
+      final ok = api(MockClient((r) async {
+        seen[r.url.path] = r.headers;
+        return http.Response(jsonEncode(r.url.path == '/api/ai/test' ? {'ok': true, 'provider': 'nvidia', 'model': 'nvidia/llama-3.3-nemotron-super-49b-v1.5', 'ms': 1200} : {'provider': 'nvidia', 'models': ['nvidia/llama-3.3-nemotron-super-49b-v1.5', 'meta/llama-3.1-8b-instruct']}), 200);
+      }));
+      final t = await ok.aiTest('nvidia', 'nvapi-typed-key-0123456789', 'nvidia/llama-3.3-nemotron-super-49b-v1.5');
+      expect(t.ms, 1200);
+      expect(seen['/api/ai/test']!['x-ai-provider'], 'nvidia');
+      expect(seen['/api/ai/test']!['x-ai-key'], 'nvapi-typed-key-0123456789');
+      expect(await ok.aiModels('nvidia', 'nvapi-typed-key-0123456789'), contains('nvidia/llama-3.3-nemotron-super-49b-v1.5'));
+      expect(await AiKey.get(), isNull); // nothing was saved by testing
+      final bad = api(MockClient((_) async => http.Response(jsonEncode({'error': 'bad_key', 'message': 'NVIDIA rejected your key.'}), 400)));
+      await expectLater(bad.aiTest('nvidia', 'nvapi-typed-key-0123456789', ''), throwsA(isA<ApiException>().having((e) => e.message, 'message', 'NVIDIA rejected your key.')));
+    });
     test('a malformed key is refused locally', () async {
       await expectLater(AiKey.set('short'), throwsFormatException);
       expect(await AiKey.get(), isNull);

@@ -6,12 +6,15 @@ import { buildAssistantContext } from '../lib/assistantContext';
 import { fmtWhen, fromInputDateTime } from '../lib/format';
 import { Sparkle } from '../ui/Icons';
 
-interface Msg { id: number; role: 'user' | 'model'; text: string; actions?: AssistantAction[]; warnings?: string[]; ai?: AiMeta; done?: Record<number, 'done' | 'dismissed'>; error?: boolean }
+interface Msg { id: number; role: 'user' | 'model'; text: string; actions?: AssistantAction[]; warnings?: string[]; ai?: AiMeta; done?: Record<number, 'done' | 'dismissed'>; error?: boolean; auto?: boolean }
 const CHIPS: { label: string; mode: AssistantMode; text: string }[] = [
   { label: 'Plan my day', mode: 'plan', text: 'Plan my day' },
   { label: 'What is due this week?', mode: 'chat', text: 'What is due this week?' },
   { label: 'What is overdue?', mode: 'chat', text: 'What is overdue?' },
 ];
+
+const AUTO_KEY = 'kairo.assistant.auto';
+const getAuto = () => { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; } };
 
 export function AssistantPage() {
   const { state, actions, now } = useData();
@@ -20,6 +23,7 @@ export function AssistantPage() {
   const [text, setText] = useState('');
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [busy, setBusy] = useState(false);
+  const [auto, setAuto] = useState(getAuto);
   const seq = useRef(0);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }); }, [msgs, busy]);
@@ -31,7 +35,10 @@ export function AssistantPage() {
     setBusy(true);
     try {
       const r = await askAssistant({ mode: m, message, history, context: buildAssistantContext(state, now, message) });
-      setMsgs((p) => [...p, { id: ++seq.current, role: 'model', text: r.reply, actions: r.actions, warnings: r.warnings, ai: r.ai, done: {} }]);
+      // "Apply without asking" is opt-in and per app. It runs the same validated writes as Confirm, and never deletes anything.
+      const done: Record<number, 'done' | 'dismissed'> = {}; const warnings = [...r.warnings];
+      if (auto) r.actions.forEach((a, i) => { const err = run(a); done[i] = err ? 'dismissed' : 'done'; if (err) warnings.push(err); });
+      setMsgs((p) => [...p, { id: ++seq.current, role: 'model', text: r.reply, actions: r.actions, warnings, ai: r.ai, done, auto: auto && r.actions.length > 0 }]);
     } catch (e) {
       setMsgs((p) => [...p, { id: ++seq.current, role: 'model', error: true, text: e instanceof ApiError ? e.message : 'Something went wrong. Try again.' }]);
     } finally { setBusy(false); }
@@ -70,7 +77,7 @@ export function AssistantPage() {
 
   return (
     <>
-      <div className="page-head"><div><h1>Assistant</h1><div className="sub">Ask about your schedule, or type something to remember. Changes only happen when you confirm.</div></div></div>
+      <div className="page-head"><div><h1>Assistant</h1><div className="sub">Ask about your schedule, or type something to remember. {auto ? 'Changes are applied right away (you can switch that off below).' : 'Changes only happen when you confirm.'}</div></div></div>
       <div className="assistant" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div className="stack" role="log" aria-live="polite" aria-label="Conversation" style={{ gap: 10, minHeight: 200 }}>
           {msgs.length === 0 && (
@@ -96,6 +103,7 @@ export function AssistantPage() {
                         <button className="btn sm" onClick={() => setMsgs((p) => p.map((x) => (x.id === m.id ? { ...x, done: { ...x.done, [i]: 'dismissed' } } : x)))}>Skip</button></>}
                     </div>))}
                 </div>)}
+              {m.auto && <div className="sub" data-testid="auto-applied" style={{ marginTop: 6 }}>Applied automatically (you turned on “Let the assistant make changes without asking”).</div>}
               {m.ai?.fellBack && <div className="sub" data-testid="ai-fallback" style={{ marginTop: 6 }}>Your own AI did not work ({m.ai.reason ?? 'it failed'}), so Kairo’s shared AI answered. Check Settings → AI provider.</div>}
               {m.warnings && m.warnings.length > 0 && <div className="sub" style={{ marginTop: 6 }}>{m.warnings.join(' ')}</div>}
             </div>))}
@@ -111,7 +119,11 @@ export function AssistantPage() {
             placeholder={mode === 'chat' ? 'Ask about your tasks and schedule' : 'e.g. submit lab report Friday 5pm, call mom Sunday evening'} />
           <button className="btn primary" type="submit" disabled={busy || !text.trim()}>Send</button>
         </form>
-        <div className="sub">Your open tasks, this week’s classes, upcoming events, goals and any notes that match your question are sent to Google’s Gemini to answer. Kairo’s server stores nothing.</div>
+        <label className="row small" style={{ gap: 8 }}>
+          <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); try { localStorage.setItem(AUTO_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ } }} aria-label="Let the assistant make changes without asking" />
+          Let the assistant make changes without asking (add, finish and move tasks, save notes; it can never delete anything)
+        </label>
+        <div className="sub">Your open tasks, this week’s classes, upcoming events, goals and any notes that match your question are sent to the AI provider you chose in Settings (Kairo’s shared Gemini if you chose none) to answer. Kairo’s server stores nothing.</div>
       </div>
     </>
   );

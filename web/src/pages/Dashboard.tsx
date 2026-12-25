@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { isOpen, minutesSinceMidnight, startOfDay, taskStats, zonedParts, type Task } from '@kairo/contracts';
+import { classesInSession, isOpen, minutesSinceMidnight, startOfDay, taskStats, zonedParts, type Task } from '@kairo/contracts';
 import { useData } from '../data/store';
 import { fmtWhen, fromInputDateTime, greeting, longDate, minToHHMM, relTime } from '../lib/format';
 import { TaskEditor, TaskRow } from '../ui/TaskParts';
@@ -30,7 +30,7 @@ export function Dashboard() {
 
   const p = zonedParts(now, tz);
   const nowMin = minutesSinceMidnight(now, tz);
-  const classes = state.entries.filter((e) => e.weekday === p.isoWeekday && e.kind !== 'break').sort((a, b) => a.startMin - b.startMin);
+  const classes = classesInSession(state.entries, state.courses, state.semesters, now, tz).filter((e) => e.weekday === p.isoWeekday && e.kind !== 'break').sort((a, b) => a.startMin - b.startMin);
   const events = state.events.filter((e) => e.startAt >= now && e.startAt < now + 14 * 86400000).sort((a, b) => a.startAt - b.startAt).slice(0, 5);
   const reminders = state.reminders.filter((r) => (r.state === 'scheduled' || r.state === 'snoozed') && r.fireAtUtc > now)
     .sort((a, b) => a.fireAtUtc - b.fireAtUtc).slice(0, 5);
@@ -70,7 +70,7 @@ export function Dashboard() {
               : <div className="list">{pending.slice(0, 6).map((t) => <TaskRow key={t.id} task={t} onEdit={setEditing} />)}</div>}
           </div>
 
-          <div>
+          <div data-testid="up-next">
             <div className="section-head" style={{ marginTop: 0 }}><h2>Up next</h2><Link className="small muted" to="/planner">Planner</Link></div>
             {classes.length === 0 && events.length === 0 && reminders.length === 0
               ? <div className="muted small" style={{ padding: '6px 0 14px' }}>No classes, events or reminders coming up. Add your timetable in <Link to="/planner">Planner</Link>.</div> : null}

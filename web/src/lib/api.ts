@@ -11,7 +11,7 @@ export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
 }
 
-async function call<T>(path: string, init: RequestInit & { json?: unknown; origin?: string; timeoutMs?: number; ai?: boolean } = {}): Promise<T> {
+async function call<T>(path: string, init: RequestInit & { json?: unknown; origin?: string; timeoutMs?: number; ai?: boolean; aiOverride?: Record<string, string> } = {}): Promise<T> {
   const user = auth.currentUser;
   if (!user) throw new ApiError(401, 'unauthenticated', 'Sign in first.');
   const token = await user.getIdToken();
@@ -20,7 +20,7 @@ async function call<T>(path: string, init: RequestInit & { json?: unknown; origi
     res = await fetch(`${init.origin ?? base}${path}`, {
       signal: init.timeoutMs ? AbortSignal.timeout(init.timeoutMs) : undefined,
       method: init.method ?? 'GET',
-      headers: { authorization: `Bearer ${token}`, ...(init.ai ? aiHeaders() : {}), ...(init.json !== undefined ? { 'content-type': 'application/json' } : {}) },
+      headers: { authorization: `Bearer ${token}`, ...(init.aiOverride ?? (init.ai ? aiHeaders() : {})), ...(init.json !== undefined ? { 'content-type': 'application/json' } : {}) },
       body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
     });
   } catch {
@@ -110,3 +110,9 @@ export function pushTaskCreated(title: string): void {
 export async function pushPurge(): Promise<void> {
   try { await call('/api/push/register', { method: 'POST', json: { all: true, enabled: false }, timeoutMs: 15_000 }); } catch { /* best effort */ }
 }
+
+const headersFor = (c: { provider: string; model: string; key: string }) => ({ 'x-ai-provider': c.provider, 'x-ai-key': c.key, ...(c.model ? { 'x-ai-model': c.model } : {}) });
+/** "Test my key": one tiny real request to the chosen provider with the chosen model, no fallback. Works before the key is saved. */
+export const aiTest = (c: { provider: string; model: string; key: string }) => call<{ ok: true; provider: string; model: string; ms: number }>('/api/ai/test', { method: 'POST', aiOverride: headersFor(c), timeoutMs: 60_000 });
+/** The models this key can use, as reported by the provider. */
+export const aiModels = (c: { provider: string; key: string }) => call<{ provider: string; models: string[] }>('/api/ai/models', { method: 'POST', aiOverride: headersFor({ ...c, model: '' }), timeoutMs: 30_000 });

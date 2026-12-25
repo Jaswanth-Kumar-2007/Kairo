@@ -65,9 +65,11 @@ export function nextClassFire(entry: Pick<TimetableEntry, 'weekday' | 'startMin'
   return addDays(now, 7, tz);
 }
 
-export function planClassReminder(entry: TimetableEntry, courseLabel: string, now: number, deviceId: string): Reminder[] {
+/** `window` is the semester's span: no reminder before it starts (the first one is the first class of the term) and none once it has ended. */
+export function planClassReminder(entry: TimetableEntry, courseLabel: string, now: number, deviceId: string, window?: { startMs: number; endMs: number } | null): Reminder[] {
   if (entry.deletedAt || entry.remindBeforeMin == null || entry.kind === 'break') return [];
-  const fireAtUtc = nextClassFire(entry, entry.remindBeforeMin, entry.tz, now);
+  const fireAtUtc = nextClassFire(entry, entry.remindBeforeMin, entry.tz, window ? Math.max(now, window.startMs - 1) : now);
+  if (window && fireAtUtc >= window.endMs) return [];
   const hh = String(Math.floor(entry.startMin / 60)).padStart(2, '0');
   const mm = String(entry.startMin % 60).padStart(2, '0');
   return [{

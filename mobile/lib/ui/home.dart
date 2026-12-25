@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/models.dart';
+import '../core/semesters.dart';
 import '../core/time.dart';
 import 'tasks.dart';
 import 'widgets.dart';
@@ -35,7 +36,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final rate = live.isEmpty ? 0 : (completed / live.length * 100).round();
     final p = zonedParts(s.now, s.tz);
     final nowMin = p.hour * 60 + p.minute;
-    final classes = s.entries.where((e) => e.weekday == p.isoWeekday && e.kind != 'break').toList()..sort((a, b) => a.startMin.compareTo(b.startMin));
+    final classes = classesInSession(s.entries, s.courses, s.semesters, s.now, s.tz).where((e) => e.weekday == p.isoWeekday && e.kind != 'break').toList()..sort((a, b) => a.startMin.compareTo(b.startMin));
     final events = s.events.where((e) => e.startAt >= s.now && e.startAt < s.now + 14 * 86400000).toList()..sort((a, b) => a.startAt.compareTo(b.startAt));
     final reminders = s.reminders.where((r) => (r.state == 'scheduled' || r.state == 'snoozed') && r.fireAtUtc > s.now).toList()..sort((a, b) => a.fireAtUtc.compareTo(b.fireAtUtc));
     final name = s.prefs.displayName.split(' ').first;

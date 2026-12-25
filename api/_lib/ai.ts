@@ -14,6 +14,7 @@ export const PROVIDERS = {
   anthropic: { label: 'Anthropic Claude', defaultModel: 'claude-haiku-5-5', base: 'https://api.anthropic.com/v1' },
   groq: { label: 'Groq', defaultModel: 'llama-3.3-70b-versatile', base: 'https://api.groq.com/openai/v1' },
   openrouter: { label: 'OpenRouter', defaultModel: 'openrouter/auto', base: 'https://openrouter.ai/api/v1' },
+  nvidia: { label: 'NVIDIA (Nemotron, NIM)', defaultModel: 'nvidia/llama-3.3-nemotron-super-49b-v1.5', base: 'https://integrate.api.nvidia.com/v1' },
 } as const;
 export type ProviderId = keyof typeof PROVIDERS;
 export const isProvider = (v: unknown): v is ProviderId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(PROVIDERS, v);
@@ -94,7 +95,7 @@ async function callOpenAiCompatible(u: UserAi, r: LlmRequest, f: typeof fetch, t
     if (files.some((x) => x.mime === 'application/pdf')) throw new HttpError(422, `${PROVIDERS[u.provider].label} cannot read PDF files here.`, 'unsupported_file');
     messages.push({ role: t.role === 'model' ? 'assistant' : 'user', content: files.length ? [{ type: 'text', text: t.text }, ...files.map((x) => ({ type: 'image_url', image_url: { url: `data:${x.mime};base64,${x.data}` } }))] : t.text });
   }
-  const res = await post(f, `${base}/chat/completions`, { authorization: `Bearer ${u.apiKey}` }, { model: u.model, messages, temperature: r.temperature, response_format: { type: 'json_object' } }, timeoutMs);
+  const res = await post(f, `${base}/chat/completions`, { authorization: `Bearer ${u.apiKey}` }, { model: u.model, messages, temperature: r.temperature, ...(u.provider === 'nvidia' ? {} : { response_format: { type: 'json_object' } }) }, timeoutMs);
   if (!res.ok) throw mapStatus(u.provider, res.status);
   const j = (await res.json().catch(() => null)) as { choices?: { message?: { content?: string } }[] } | null;
   const text = j?.choices?.[0]?.message?.content;
@@ -141,4 +142,34 @@ export async function runLlm(setup: AiSetup, r: LlmRequest): Promise<{ data: unk
   const cfg: GeminiConfig = { apiKey: shared.apiKey, model: shared.model, fetchImpl: setup.fetchImpl, timeoutMs: setup.timeoutMs, retryDelayMs: setup.retryDelayMs };
   const data = await callGemini(cfg, geminiBody(r));
   return { data, meta: { via: 'shared', provider: 'gemini', model: shared.model, fellBack: reason !== undefined, ...(reason ? { reason } : {}) } };
+}
+
+const NOT_CHAT = /embed|whisper|tts|dall-e|moderation|imagen|image-|audio|realtime|guard|rerank|transcribe|speech|vision-preview/i;
+
+/** Asks the provider which models this key can use. Used by Settings to fill the model list. Nothing is stored. */
+export async function listModels(u: Pick<UserAi, 'provider' | 'apiKey'>, f: typeof fetch = fetch, timeoutMs = 15_000): Promise<string[]> {
+  let url: string, headers: Record<string, string>;
+  if (u.provider === 'gemini') { url = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200'; headers = { 'x-goog-api-key': u.apiKey }; }
+  else if (u.provider === 'anthropic') { url = `${PROVIDERS.anthropic.base}/models?limit=100`; headers = { 'x-api-key': u.apiKey, 'anthropic-version': '2023-06-01' }; }
+  else { url = `${(PROVIDERS[u.provider] as { base: string }).base}/models`; headers = { authorization: `Bearer ${u.apiKey}` }; }
+  let res: Response;
+  try { res = await f(url, { headers, signal: AbortSignal.timeout(timeoutMs) }); }
+  catch { throw new HttpError(504, `${PROVIDERS[u.provider].label} did not respond in time.`, 'upstream_timeout'); }
+  if (!res.ok) throw mapStatus(u.provider, res.status === 404 ? 502 : res.status);
+  const j = (await res.json().catch(() => null)) as { data?: { id?: string }[]; models?: { name?: string; supportedGenerationMethods?: string[] }[] } | null;
+  let ids: string[];
+  if (u.provider === 'gemini') ids = (j?.models ?? []).filter((m) => m.supportedGenerationMethods?.includes('generateContent')).map((m) => (m.name ?? '').replace(/^models\//, ''));
+  else ids = (j?.data ?? []).map((m) => m.id ?? '');
+  return [...new Set(ids.filter((id) => id && MODEL_OK.test(id) && !NOT_CHAT.test(id)))].sort((a, b) => a.localeCompare(b)).slice(0, 500);
+}
+
+/** One tiny real request with the user's own provider, model and key, and NO fallback, so the answer is about their setup only. */
+export async function testUserAi(u: UserAi, opts: Pick<AiSetup, 'fetchImpl' | 'timeoutMs' | 'retryDelayMs'> = {}): Promise<{ ms: number }> {
+  const t0 = Date.now();
+  const data = await callUser({ user: u, ...opts }, {
+    system: 'You are a connection test. Reply with JSON {"ok": true}.', turns: [{ role: 'user', text: 'ping' }],
+    schema: { type: 'OBJECT', properties: { ok: { type: 'BOOLEAN' } }, required: ['ok'] }, temperature: 0,
+  });
+  if (!data || typeof data !== 'object') throw new HttpError(502, 'The AI response could not be read.', 'bad_json');
+  return { ms: Date.now() - t0 };
 }

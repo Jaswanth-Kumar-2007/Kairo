@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/models.dart';
+import '../core/semesters.dart';
 import '../core/time.dart';
 import '../data/store.dart';
 import 'import.dart';
@@ -62,21 +63,33 @@ class _PlannerScreenState extends State<PlannerScreen> with SingleTickerProvider
     );
   }
 
+  bool _allTerms = false;
+  /// This semester's classes (plus classes with no semester); everything when the switch is on.
+  List<Entry> _entries(AppStore s) => _allTerms ? s.entries : classesInSession(s.entries, s.courses, s.semesters, s.now, s.tz);
+  Widget _termSwitch(AppStore s) {
+    final hidden = s.entries.length - classesInSession(s.entries, s.courses, s.semesters, s.now, s.tz).length;
+    if (hidden == 0 && !_allTerms) return const SizedBox.shrink();
+    return SwitchListTile(key: const ValueKey('all-terms'), dense: true, contentPadding: EdgeInsets.zero, title: Text('Show other semesters\' classes${!_allTerms ? ' ($hidden hidden)' : ''}'), value: _allTerms, onChanged: (v) => setState(() => _allTerms = v));
+  }
+
   Widget _week(AppStore s, int todayWd) {
+    final entries = _entries(s);
     if (s.entries.isEmpty) return const Empty('No classes yet', hint: 'Add your weekly timetable by hand. Each class can remind you before it starts.');
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
+      _termSwitch(s),
       for (var d = 1; d <= 7; d++) ...[
         Padding(padding: const EdgeInsets.fromLTRB(0, 14, 0, 6), child: Text(weekdaysLong[d - 1].toUpperCase() + (d == todayWd ? '  · TODAY' : ''), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .8, color: d == todayWd ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface.withValues(alpha: .5)))),
-        if (s.entries.where((e) => e.weekday == d).isEmpty) Text('No classes', style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .4)))
-        else for (final e in (s.entries.where((e) => e.weekday == d).toList()..sort((a, b) => a.startMin.compareTo(b.startMin)))) _slot(s, e),
+        if (entries.where((e) => e.weekday == d).isEmpty) Text('No classes', style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .4)))
+        else for (final e in (entries.where((e) => e.weekday == d).toList()..sort((a, b) => a.startMin.compareTo(b.startMin)))) _slot(s, e),
       ],
     ]);
   }
 
   Widget _dayView(AppStore s, int todayWd) {
     final nowMin = minutesSinceMidnight(s.now, s.tz);
-    final list = s.entries.where((e) => e.weekday == _day).toList()..sort((a, b) => a.startMin.compareTo(b.startMin));
+    final list = _entries(s).where((e) => e.weekday == _day).toList()..sort((a, b) => a.startMin.compareTo(b.startMin));
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
+      _termSwitch(s),
       Wrap(spacing: 6, children: [for (var d = 1; d <= 7; d++) ChoiceChip(label: Text('${weekdaysShort[d - 1]}${d == todayWd ? ' •' : ''}'), selected: _day == d, onSelected: (_) => setState(() => _day = d))]),
       const SizedBox(height: 12),
       Text(weekdaysLong[_day! - 1], style: Theme.of(context).textTheme.titleMedium),
@@ -115,7 +128,7 @@ class _PlannerScreenState extends State<PlannerScreen> with SingleTickerProvider
       Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => _semester(context, null), icon: const Icon(Icons.add), label: const Text('Semester'))),
       for (final g in groups) ...[
         Row(children: [
-          Expanded(child: Text('${g.$1?.name ?? 'No semester'}${g.$1?.isCurrent == true ? '  · Current' : ''}', style: Theme.of(context).textTheme.titleMedium)),
+          Expanded(child: Text('${g.$1?.name ?? 'No semester'}${g.$1 == null ? '' : _phaseLabel(s, g.$1!)}', style: Theme.of(context).textTheme.titleMedium)),
           if (g.$1 != null) TextButton(onPressed: () => _semester(context, g.$1), child: const Text('Edit')),
         ]),
         if (g.$2.isEmpty) const Padding(padding: EdgeInsets.only(bottom: 10), child: Text('No courses in this semester.')),
@@ -140,6 +153,11 @@ class _PlannerScreenState extends State<PlannerScreen> with SingleTickerProvider
   void _entry(BuildContext c, Entry? e, int weekday) => _sheet(c, () => _EntryForm(entry: e, weekday: weekday));
   void _event(BuildContext c, AcademicEvent? e) => _sheet(c, () => _EventForm(event: e));
   void _course(BuildContext c, Course? e) => _sheet(c, () => _CourseForm(course: e));
+  String _phaseLabel(AppStore s, Semester x) {
+    final ph = semesterPhase(x, s.now, s.tz);
+    final running = activeSemester(s.semesters, s.now, s.tz)?.id == x.id;
+    return '  · ${running ? (ph == SemesterPhase.active ? 'Current' : 'Current (break)') : ph == SemesterPhase.ended ? 'Ended' : ph == SemesterPhase.upcoming ? 'Upcoming' : 'Running'}';
+  }
   void _semester(BuildContext c, Semester? e) => _sheet(c, () => _SemesterForm(semester: e));
 }
 
@@ -282,7 +300,7 @@ class _CourseFormState extends State<_CourseForm> {
   @override
   Widget build(BuildContext context) {
     final s = StoreScope.of(context);
-    _sem ??= widget.course == null ? s.semesters.where((x) => x.isCurrent).map((x) => x.id).firstOrNull : null;
+    _sem ??= widget.course == null ? activeSemester(s.semesters, s.now, s.tz)?.id : null;
     return _sheetBody(context, widget.course == null ? 'New course' : 'Edit course', [
       Row(children: [
         Expanded(child: TextField(controller: _code, decoration: const InputDecoration(labelText: 'Course code'))),

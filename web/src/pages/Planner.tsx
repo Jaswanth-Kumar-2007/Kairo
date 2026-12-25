@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ENTRY_KINDS, EVENT_KINDS, minutesSinceMidnight, zonedParts, type AcademicEvent, type Course, type Semester, type TimetableEntry } from '@kairo/contracts';
+import { ENTRY_KINDS, EVENT_KINDS, activeSemester, classesInSession, entrySemester, minutesSinceMidnight, semesterOverlap, semesterPhase, semesterProblem, zonedParts, type AcademicEvent, type Course, type Semester, type TimetableEntry } from '@kairo/contracts';
 import { useData } from '../data/store';
 import { ValidationError } from '../data/actions';
 import { fmtWhen, fromInputDateTime, hhmmToMin, minToHHMM, toInputDateTime, WEEKDAYS, WEEKDAYS_LONG } from '../lib/format';
@@ -22,6 +22,8 @@ export function PlannerPage() {
   const tz = state.prefs.timezone;
   const todayWd = zonedParts(now, tz).isoWeekday;
   const [dayWd, setDayWd] = useState(todayWd);
+  const [allTerms, setAllTerms] = useState(false);
+  const hidden = state.entries.length - classesInSession(state.entries, state.courses, state.semesters, now, tz).length;
 
   return (
     <>
@@ -36,10 +38,15 @@ export function PlannerPage() {
       <div className="segmented" role="group" aria-label="Planner view" style={{ marginBottom: 20 }}>
         {([['week', 'Week'], ['day', 'Day'], ['events', 'Events'], ['courses', 'Courses']] as [Tab, string][]).map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       </div>
+      {(tab === 'week' || tab === 'day') && state.ready && (hidden > 0 || allTerms) && (
+        <label className="row muted small" style={{ marginBottom: 12 }}>
+          <input type="checkbox" checked={allTerms} onChange={(e) => setAllTerms(e.target.checked)} aria-label="Show classes of other semesters" /> Also show classes of past and future semesters{!allTerms && hidden > 0 ? ` (${hidden} hidden)` : ''}
+        </label>
+      )}
       {!state.ready ? <Skeleton rows={6} /> : (
         <>
-          {tab === 'week' && <Week onEdit={(e) => setEntry({ e })} todayWd={todayWd} />}
-          {tab === 'day' && <Day wd={dayWd} setWd={setDayWd} todayWd={todayWd} onEdit={(e) => setEntry({ e })} />}
+          {tab === 'week' && <Week all={allTerms} onEdit={(e) => setEntry({ e })} todayWd={todayWd} />}
+          {tab === 'day' && <Day all={allTerms} wd={dayWd} setWd={setDayWd} todayWd={todayWd} onEdit={(e) => setEntry({ e })} />}
           {tab === 'events' && <Events onEdit={setEvent} />}
           {tab === 'courses' && <Courses onCourse={setCourse} onSemester={setSemester} />}
         </>
@@ -72,25 +79,33 @@ function Slot({ e, onEdit }: { e: TimetableEntry; onEdit: (e: TimetableEntry) =>
   );
 }
 
-function Week({ onEdit, todayWd }: { onEdit: (e: TimetableEntry) => void; todayWd: number }) {
+/** The classes on the timetable: this semester's (plus ones with no semester), or everything when asked. */
+function useEntries(all: boolean): TimetableEntry[] {
+  const { state, now } = useData();
+  return all ? state.entries : classesInSession(state.entries, state.courses, state.semesters, now, state.prefs.timezone);
+}
+
+function Week({ all, onEdit, todayWd }: { all: boolean; onEdit: (e: TimetableEntry) => void; todayWd: number }) {
   const { state } = useData();
+  const entries = useEntries(all);
   if (state.entries.length === 0) return <Empty title="No classes yet" hint="Add your weekly timetable by hand. Each class can remind you before it starts." />;
   return (
     <div className="week">
       {WEEKDAYS.map((d, i) => (
         <div key={d} className={`daycol ${todayWd === i + 1 ? 'today' : ''}`}>
           <h3>{d}</h3>
-          {state.entries.filter((e) => e.weekday === i + 1).sort((a, b) => a.startMin - b.startMin).map((e) => <Slot key={e.id} e={e} onEdit={onEdit} />)}
+          {entries.filter((e) => e.weekday === i + 1).sort((a, b) => a.startMin - b.startMin).map((e) => <Slot key={e.id} e={e} onEdit={onEdit} />)}
         </div>
       ))}
     </div>
   );
 }
 
-function Day({ wd, setWd, todayWd, onEdit }: { wd: number; setWd: (n: number) => void; todayWd: number; onEdit: (e: TimetableEntry) => void }) {
+function Day({ all, wd, setWd, todayWd, onEdit }: { all: boolean; wd: number; setWd: (n: number) => void; todayWd: number; onEdit: (e: TimetableEntry) => void }) {
   const { state, now } = useData();
   const nowMin = minutesSinceMidnight(now, state.prefs.timezone);
-  const list = state.entries.filter((e) => e.weekday === wd).sort((a, b) => a.startMin - b.startMin);
+  const entries = useEntries(all);
+  const list = entries.filter((e) => e.weekday === wd).sort((a, b) => a.startMin - b.startMin);
   return (
     <>
       <div className="chips" style={{ marginBottom: 14 }}>{WEEKDAYS.map((d, i) => <button key={d} className="chip" aria-pressed={wd === i + 1} onClick={() => setWd(i + 1)}>{d}{todayWd === i + 1 ? ' •' : ''}</button>)}</div>
@@ -118,6 +133,14 @@ function Events({ onEdit }: { onEdit: (e: AcademicEvent) => void }) {
   })}</div>;
 }
 
+function PhaseTag({ s }: { s: Semester }) {
+  const { state, now } = useData();
+  const tz = state.prefs.timezone;
+  const ph = semesterPhase(s, now, tz);
+  const running = activeSemester(state.semesters, now, tz)?.id === s.id;
+  return <span className="tag" data-testid="semester-phase" style={{ marginLeft: 8 }}>{running ? (ph === 'active' ? 'Current' : 'Current (break)') : ph === 'ended' ? 'Ended' : ph === 'upcoming' ? 'Upcoming' : 'Running'}</span>;
+}
+
 function Courses({ onCourse, onSemester }: { onCourse: (c: Course) => void; onSemester: (s: Semester) => void }) {
   const { state } = useData();
   if (!state.semesters.length && !state.courses.length) return <Empty title="No courses yet" hint="Add a semester, then the courses you are taking." />;
@@ -125,7 +148,7 @@ function Courses({ onCourse, onSemester }: { onCourse: (c: Course) => void; onSe
     { s: null as Semester | null, courses: state.courses.filter((c) => !c.semesterId || !state.semesters.some((s) => s.id === c.semesterId)) }].filter((g) => g.s || g.courses.length);
   return <div className="stack" style={{ maxWidth: 720, gap: 22 }}>{groups.map((g) => (
     <section key={g.s?.id ?? 'none'}>
-      <div className="section-head"><h2>{g.s ? g.s.name : 'No semester'}{g.s?.isCurrent && <span className="tag" style={{ marginLeft: 8 }}>Current</span>}</h2>
+      <div className="section-head"><h2>{g.s ? g.s.name : 'No semester'}{g.s && <PhaseTag s={g.s} />}</h2>
         {g.s && <button className="btn ghost sm" onClick={() => onSemester(g.s!)}>Edit</button>}</div>
       {g.courses.length === 0 ? <div className="muted small">No courses in this semester.</div> : <div className="list">{g.courses.map((c) => (
         <div className="task" key={c.id} onClick={() => onCourse(c)} data-testid="course-row"><span className="course-dot" style={{ background: c.color }} />
@@ -153,7 +176,10 @@ function EntryEditor({ entry, weekday, onClose }: { entry: TimetableEntry | null
     if (!t) return setError('Pick a course or enter a title.');
     const s = hhmmToMin(start), en = hhmmToMin(end);
     if (!(en > s)) return setError('End time must be after the start time.');
-    const overlap = state.entries.find((x) => x.id !== entry?.id && x.weekday === wd && x.kind !== 'break' && kind !== 'break' && s < x.endMin && en > x.startMin);
+    const mySem = entrySemester({ courseId: courseId || null }, state.courses, state.semesters);
+    // classes of different semesters never meet; a class with no semester belongs to every term, so it can clash with any
+    const sameTerm = (a: Semester | null, b: Semester | null) => !a || !b || a.id === b.id;
+    const overlap = state.entries.find((x) => x.id !== entry?.id && sameTerm(entrySemester(x, state.courses, state.semesters), mySem) && x.weekday === wd && x.kind !== 'break' && kind !== 'break' && s < x.endMin && en > x.startMin);
     if (overlap) return setError(`Overlaps with “${overlap.title}” (${minToHHMM(overlap.startMin)}–${minToHHMM(overlap.endMin)}).`);
     try {
       actions.saveEntry(entry, { courseId: courseId || null, title: t, kind, weekday: wd, startMin: s, endMin: en, room: room.trim(), faculty: faculty.trim(), remindBeforeMin: lead === 'null' ? null : Number(lead) });
@@ -240,7 +266,7 @@ function CourseEditor({ course, onClose }: { course: Course | null; onClose: () 
   const [name, setName] = useState(course?.name ?? '');
   const [credits, setCredits] = useState(course?.credits != null ? String(course.credits) : '');
   const [faculty, setFaculty] = useState(course?.faculty ?? '');
-  const [semesterId, setSemesterId] = useState(course?.semesterId ?? state.semesters.find((s) => s.isCurrent)?.id ?? '');
+  const [semesterId, setSemesterId] = useState(course?.semesterId ?? activeSemester(state.semesters, Date.now(), state.prefs.timezone)?.id ?? '');
   const [color, setColor] = useState(course?.color ?? COLORS[state.courses.length % COLORS.length]);
   const [error, setError] = useState('');
   function submit(e: FormEvent) {
@@ -274,7 +300,7 @@ function CourseEditor({ course, onClose }: { course: Course | null; onClose: () 
 }
 
 function SemesterEditor({ semester, onClose }: { semester: Semester | null; onClose: () => void }) {
-  const { actions } = useData();
+  const { actions, state } = useData();
   const [name, setName] = useState(semester?.name ?? '');
   const [start, setStart] = useState(semester?.startDate ?? '');
   const [end, setEnd] = useState(semester?.endDate ?? '');
@@ -282,9 +308,8 @@ function SemesterEditor({ semester, onClose }: { semester: Semester | null; onCl
   const [error, setError] = useState('');
   function submit(e: FormEvent) {
     e.preventDefault(); setError('');
-    if (!name.trim()) return setError('Name the semester.');
-    if (!start || !end) return setError('Choose start and end dates.');
-    if (end < start) return setError('The end date must be after the start date.');
+    const problem = semesterProblem({ name, startDate: start, endDate: end }, state.semesters, semester?.id);
+    if (problem) return setError(problem);
     try { actions.saveSemester(semester, { name: name.trim(), startDate: start, endDate: end, isCurrent: current }); onClose(); }
     catch (err) { setError(err instanceof ValidationError ? err.message : 'Could not save the semester.'); }
   }
@@ -298,6 +323,9 @@ function SemesterEditor({ semester, onClose }: { semester: Semester | null; onCl
           <Field label="Starts"><input className="input" type="date" value={start} onChange={(e) => setStart(e.target.value)} aria-label="Semester start" /></Field>
           <Field label="Ends"><input className="input" type="date" value={end} onChange={(e) => setEnd(e.target.value)} aria-label="Semester end" /></Field>
         </div>
+        {start && end && end > start && semesterOverlap({ startDate: start, endDate: end }, state.semesters, semester?.id).length > 0 && (
+          <div className="muted small" role="note">These dates overlap with {semesterOverlap({ startDate: start, endDate: end }, state.semesters, semester?.id).map((o) => o.name).join(', ')}. That is allowed; both terms' classes will show while they overlap.</div>
+        )}
         <label className="row"><input type="checkbox" checked={current} onChange={(e) => setCurrent(e.target.checked)} /> Current semester</label>
         {semester && <div className="muted small">Deleting a semester also removes its courses, classes and events.</div>}
         {error && <div className="err" role="alert">{error}</div>}
