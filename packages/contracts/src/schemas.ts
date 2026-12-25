@@ -85,6 +85,29 @@ export const CourseSchema = z.object({
 });
 export type Course = z.infer<typeof CourseSchema>;
 
+export const ASSESSMENT_KINDS = ['quiz', 'assignment', 'midterm', 'final', 'lab', 'project', 'other'] as const;
+/** One graded piece of a course (a quiz, the midterm...). `weight` is its share of the course in percent; `score` is null until it is graded. */
+export const AssessmentSchema = z.object({
+  id, ...baseFields,
+  courseId: id,
+  title: shortText(120).min(1),
+  kind: z.enum(ASSESSMENT_KINDS),
+  weight: z.number().min(0).max(100),
+  score: z.number().min(0).max(100000).nullable(),
+  maxScore: z.number().gt(0).max(100000),
+});
+export type Assessment = z.infer<typeof AssessmentSchema>;
+
+/** The grade a course ended with. The document id is the course id, so a course has at most one. `points` is on a scale topping out at `scaleMax` (10 or 4). */
+export const FinalGradeSchema = z.object({
+  id, ...baseFields,
+  courseId: id,
+  label: shortText(4),
+  points: z.number().min(0).max(10),
+  scaleMax: z.union([z.literal(10), z.literal(4)]),
+});
+export type FinalGrade = z.infer<typeof FinalGradeSchema>;
+
 export const TimetableEntrySchema = z.object({
   id, ...baseFields,
   courseId: id.nullable(),

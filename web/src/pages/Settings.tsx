@@ -15,7 +15,7 @@ import { clearAiKey, getAiKey, maskKey, setAiKey } from '../lib/aiKey';
 import { getStyle, setStyle, type KaiStyle } from '../companion/Kai';
 import { isDesktop } from '../lib/platform';
 import { getAnim, getAutostart, getReactions, setReactionsPref, getTrack, setTrackPref, applyWatch, getRoam, setRoamPref, mascotEnabled, setAnim, setAutostart, setMascotEnabled, setMascotVisible, type AnimLevel } from '../companion/bridge';
-const COLLECTIONS = ['tasks', 'goals', 'semesters', 'courses', 'timetableEntries', 'academicEvents', 'vaultItems', 'focusSessions', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
+const COLLECTIONS = ['tasks', 'goals', 'semesters', 'courses', 'assessments', 'finalGrades', 'timetableEntries', 'academicEvents', 'vaultItems', 'focusSessions', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
 
 export function SettingsPage() {
   const { state, actions, uid, email } = useData();

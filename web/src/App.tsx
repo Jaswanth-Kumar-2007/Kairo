@@ -11,6 +11,7 @@ import { PlannerPage } from './pages/Planner';
 import { VaultPage } from './pages/Vault';
 import { AssistantPage } from './pages/Assistant';
 import { GoalsPage } from './pages/Goals';
+import { GradesPage } from './pages/Grades';
 import { SettingsPage } from './pages/Settings';
 import { Skeleton } from './ui/common';
 import { FocusPage } from './pages/Focus';
@@ -47,6 +48,7 @@ function Main() {
             <Route path="tasks" element={<TasksPage />} />
             <Route path="planner" element={<PlannerPage />} />
             <Route path="goals" element={<GoalsPage />} />
+            <Route path="grades" element={<GradesPage />} />
             <Route path="focus" element={<FocusPage />} />
             <Route path="vault" element={<VaultPage />} />
             <Route path="assistant" element={<AssistantPage />} />

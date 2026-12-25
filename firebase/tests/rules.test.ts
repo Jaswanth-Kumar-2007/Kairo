@@ -214,3 +214,34 @@ describe('focus sessions', () => {
     await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/focusSessions/f1')));
   });
 });
+
+describe('grades and push tokens', () => {
+  const as = { id: 'as1', ...base, courseId: 'c1', title: 'Quiz 1', kind: 'quiz', weight: 20, score: 18, maxScore: 20 };
+  const fg = { id: 'fg1', ...base, courseId: 'c1', label: 'A', points: 10, scaleMax: 10 };
+  it('accepts valid assessments and final grades, ungraded items too', async () => {
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/assessments/as1'), as));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/assessments/as2'), { ...as, id: 'as2', score: null }));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/finalGrades/fg1'), fg));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/finalGrades/fg2'), { ...fg, id: 'fg2', points: 3.7, scaleMax: 4, label: 'A-' }));
+  });
+  it('rejects bad weights, kinds, max scores, scales and stray fields', async () => {
+    for (const [i, bad] of [{ weight: 101 }, { weight: -1 }, { kind: 'bonus' }, { maxScore: 0 }, { score: -2 }, { extra: 1 }].entries())
+      await assertFails(setDoc(doc(alice(), `users/alice/assessments/x${i}`), { ...as, id: `x${i}`, ...bad }));
+    for (const [i, bad] of [{ scaleMax: 5 }, { points: 11 }, { label: 'ABCDE' }].entries())
+      await assertFails(setDoc(doc(alice(), `users/alice/finalGrades/y${i}`), { ...fg, id: `y${i}`, ...bad }));
+  });
+  it('keeps grades private and delete only after a tombstone', async () => {
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/assessments/as1'), as));
+    await assertFails(getDoc(doc(bob(), 'users/alice/assessments/as1')));
+    await assertFails(setDoc(doc(bob(), 'users/alice/finalGrades/fg1'), fg));
+    await assertFails(deleteDoc(doc(alice(), 'users/alice/assessments/as1')));
+    await assertSucceeds(updateDoc(doc(alice(), 'users/alice/assessments/as1'), { deletedAt: 5, updatedAt: 5 }));
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/assessments/as1')));
+  });
+  it('push tokens are never reachable by clients (only the server, with admin rights, touches them)', async () => {
+    await assertFails(setDoc(doc(alice(), 'users/alice/pushTokens/t1'), { token: 'x'.repeat(40) }));
+    await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'users/alice/pushTokens/t1'), { token: 'x'.repeat(40) }); });
+    await assertFails(getDoc(doc(alice(), 'users/alice/pushTokens/t1')));
+    await assertFails(getDocs(collection(alice(), 'users/alice/pushTokens')));
+  });
+});

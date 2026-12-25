@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { collection, doc, limit, onSnapshot, orderBy, query, setDoc, where, type DocumentData, type Query } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import {
-  DEFAULT_PREFERENCES, PreferencesSchema, type AcademicEvent, type Activity, type Course, type Goal, type Preferences,
+  DEFAULT_PREFERENCES, PreferencesSchema, type AcademicEvent, type Activity, type Assessment, type FinalGrade, type Course, type Goal, type Preferences,
   type FocusSession, type Reminder, type Semester, type Task, type TimetableEntry, type VaultItem,
 } from '@kairo/contracts';
 import { db } from '../lib/firebase';
@@ -29,7 +29,7 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
   const uid = user.uid;
   const [now, setNow] = useState(Date.now());
   const [parts, setParts] = useState({
-    tasks: [] as Task[], goals: [] as Goal[], semesters: [] as Semester[], courses: [] as Course[],
+    tasks: [] as Task[], goals: [] as Goal[], semesters: [] as Semester[], courses: [] as Course[], assessments: [] as Assessment[], finalGrades: [] as FinalGrade[],
     entries: [] as TimetableEntry[], events: [] as AcademicEvent[], reminders: [] as Reminder[], activity: [] as Activity[], vault: [] as VaultItem[], focusSessions: [] as FocusSession[],
   });
   const [prefs, setPrefs] = useState<Preferences>(() => DEFAULT_PREFERENCES(browserTz(), user.displayName ?? ''));
@@ -61,6 +61,8 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
     listen('goals', LIVE('goals', uid));
     listen('semesters', LIVE('semesters', uid));
     listen('courses', LIVE('courses', uid));
+    listen('assessments', LIVE('assessments', uid));
+    listen('finalGrades', LIVE('finalGrades', uid));
     listen('entries', LIVE('timetableEntries', uid));
     listen('events', LIVE('academicEvents', uid));
     listen('vault', LIVE('vaultItems', uid));
@@ -88,7 +90,7 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
   const stateRef = useRef<DataState>(null as unknown as DataState);
   const state: DataState = useMemo(() => ({
     ...parts, prefs,
-    ready: ['tasks', 'goals', 'semesters', 'courses', 'entries', 'events', 'vault', 'focusSessions', 'reminders', 'activity', 'prefs'].every((k) => loaded[k]),
+    ready: ['tasks', 'goals', 'semesters', 'courses', 'assessments', 'finalGrades', 'entries', 'events', 'vault', 'focusSessions', 'reminders', 'activity', 'prefs'].every((k) => loaded[k]),
     fromCache: Object.values(cacheFlags).some(Boolean),
     pendingWrites: Object.values(pending).some(Boolean),
   }), [parts, prefs, loaded, cacheFlags, pending]);

@@ -56,6 +56,21 @@ service cloud.firestore {
         && (d.credits == null || (d.credits is number && d.credits >= 0 && d.credits <= 40))
         && d.color is string && d.color.matches('^#[0-9a-fA-F]{6}$');
     }
+    function assessmentOk(d, docId) {
+      return baseOk(d, docId)
+        && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','courseId','title','kind','weight','score','maxScore'])
+        && idLike(d.courseId) && str(d.title, 1, 120)
+        && inList(d.kind, ['quiz','assignment','midterm','final','lab','project','other'])
+        && d.weight is number && d.weight >= 0 && d.weight <= 100
+        && (d.score == null || (d.score is number && d.score >= 0 && d.score <= 100000))
+        && d.maxScore is number && d.maxScore > 0 && d.maxScore <= 100000;
+    }
+    function finalGradeOk(d, docId) {
+      return baseOk(d, docId)
+        && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','courseId','label','points','scaleMax'])
+        && idLike(d.courseId) && str(d.label, 0, 4)
+        && d.points is number && d.points >= 0 && d.points <= 10 && (d.scaleMax == 10 || d.scaleMax == 4);
+    }
     function entryOk(d, docId) {
       return baseOk(d, docId)
         && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','courseId','title','kind','weekday','startMin','endMin','room','faculty','remindBeforeMin','tz'])
@@ -155,6 +170,18 @@ service cloud.firestore {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid) && courseOk(request.resource.data, docId);
         allow update: if isOwner(uid) && courseOk(request.resource.data, docId) && immutableOk();
+        allow delete: if isOwner(uid) && canPurge();
+      }
+      match /assessments/{docId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && assessmentOk(request.resource.data, docId);
+        allow update: if isOwner(uid) && assessmentOk(request.resource.data, docId) && immutableOk();
+        allow delete: if isOwner(uid) && canPurge();
+      }
+      match /finalGrades/{docId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && finalGradeOk(request.resource.data, docId);
+        allow update: if isOwner(uid) && finalGradeOk(request.resource.data, docId) && immutableOk();
         allow delete: if isOwner(uid) && canPurge();
       }
       match /timetableEntries/{docId} {

@@ -1,5 +1,5 @@
 import type {
-  AcademicEvent, Activity, Course, FocusSession, Goal, Preferences, Reminder, Semester, Task, TimetableEntry, VaultItem,
+  AcademicEvent, Activity, Assessment, FinalGrade, Course, FocusSession, Goal, Preferences, Reminder, Semester, Task, TimetableEntry, VaultItem,
 } from '@kairo/contracts';
 
 export interface DataState {
@@ -7,6 +7,8 @@ export interface DataState {
   goals: Goal[];
   semesters: Semester[];
   courses: Course[];
+  assessments: Assessment[];
+  finalGrades: FinalGrade[];
   entries: TimetableEntry[];
   events: AcademicEvent[];
   reminders: Reminder[];

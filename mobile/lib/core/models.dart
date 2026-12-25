@@ -137,6 +137,29 @@ class Course {
   String get label => code.isEmpty ? name : '$code $name';
 }
 
+class Assessment {
+  Assessment({required this.id, required this.courseId, required this.title, this.kind = 'quiz', required this.weight, this.score, this.maxScore = 100});
+  final String id;
+  String courseId, title, kind;
+  double weight, maxScore;
+  double? score;
+  factory Assessment.fromMap(Map<String, dynamic> m) => Assessment(
+      id: m['id'], courseId: m['courseId'] ?? '', title: m['title'] ?? '', kind: m['kind'] ?? 'other', weight: (m['weight'] as num?)?.toDouble() ?? 0,
+      score: (m['score'] as num?)?.toDouble(), maxScore: (m['maxScore'] as num?)?.toDouble() ?? 100);
+  Map<String, dynamic> editable() => {'courseId': courseId, 'title': title, 'kind': kind, 'weight': weight, 'score': score, 'maxScore': maxScore};
+}
+
+class FinalGrade {
+  FinalGrade({required this.id, required this.courseId, required this.label, required this.points, required this.scaleMax});
+  final String id;
+  String courseId, label;
+  double points;
+  int scaleMax;
+  factory FinalGrade.fromMap(Map<String, dynamic> m) => FinalGrade(
+      id: m['id'], courseId: m['courseId'] ?? '', label: m['label'] ?? '', points: (m['points'] as num?)?.toDouble() ?? 0, scaleMax: (m['scaleMax'] as num?)?.toInt() ?? 10);
+  Map<String, dynamic> editable() => {'courseId': courseId, 'label': label, 'points': points, 'scaleMax': scaleMax};
+}
+
 class Entry {
   Entry({required this.id, this.courseId, required this.title, this.kind = 'lecture', required this.weekday, required this.startMin, required this.endMin, this.room = '', this.faculty = '', this.remindBeforeMin, this.tz = 'UTC'});
   final String id;

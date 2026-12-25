@@ -8,3 +8,4 @@ export * from './schedule';
 export * from './assistant';
 export * from './focus';
 export * from './companion';
+export * from './grades';

@@ -15,3 +15,4 @@ export const Repeat = (p: SVGProps<SVGSVGElement>) => <svg {...base({ width: 13,
 export const Bell = (p: SVGProps<SVGSVGElement>) => <svg {...base({ width: 13, height: 13, ...p })}><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0" /></svg>;
 export const Logo = ({ size = 26 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--text)" /><circle cx="16" cy="16" r="7.5" fill="none" stroke="var(--accent)" strokeWidth="3" /><circle cx="16" cy="8.5" r="2.2" fill="var(--bg)" /></svg>;
 export const Timer = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><circle cx="12" cy="13.5" r="7.5" /><path d="M12 9.5v4l2.5 1.5M9.5 3h5" /></svg>;
+export const GradeCap = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M2 9l10-5 10 5-10 5zM6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5M22 9v6" /></svg>;

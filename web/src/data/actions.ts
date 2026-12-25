@@ -1,9 +1,9 @@
 import { pushTaskCreated } from '../lib/api';
 import { doc, increment, setDoc, writeBatch, type WriteBatch } from 'firebase/firestore';
 import {
-  AcademicEventSchema, CourseSchema, GoalSchema, SemesterSchema, TaskSchema, TimetableEntrySchema, VaultItemSchema, completeTask,
+  AcademicEventSchema, AssessmentSchema, FinalGradeSchema, CourseSchema, GoalSchema, SemesterSchema, TaskSchema, TimetableEntrySchema, VaultItemSchema, completeTask,
   diffReminders, newId, planClassReminder, planEventReminders, planTaskReminders, reopenTask, SCHEMA_VERSION,
-  type AcademicEvent, type Activity, type Course, type Goal, type Reminder, type Semester, type Task, type TimetableEntry,
+  type AcademicEvent, type Activity, type Assessment, type FinalGrade, type Course, type Goal, type Reminder, type Semester, type Task, type TimetableEntry,
   type Preferences, PreferencesSchema, type VaultItem, FocusSessionSchema, focusDocId, type FinishedFocus,
 } from '@kairo/contracts';
 import { db } from '../lib/firebase';
@@ -197,6 +197,32 @@ export class Actions {
     this.s.entries.filter((e) => e.courseId === c.id).forEach((e) => this.deleteEntryInto(b, e, now));
     this.s.events.filter((e) => e.courseId === c.id).forEach((e) => this.deleteEventInto(b, e, now));
     this.s.tasks.filter((t) => t.courseId === c.id).forEach((t) => b.update(this.ref('tasks', t.id), { courseId: null, ...this.meta(now) }));
+    this.s.assessments.filter((a) => a.courseId === c.id).forEach((a) => b.update(this.ref('assessments', a.id), { deletedAt: now, ...this.meta(now) }));
+    this.s.finalGrades.filter((g) => g.courseId === c.id).forEach((g) => b.update(this.ref('finalGrades', g.id), { deletedAt: now, ...this.meta(now) }));
+  }
+
+  // ---- grades ----
+  saveAssessment(prev: Assessment | null, input: Pick<Assessment, 'courseId' | 'title' | 'kind' | 'weight' | 'score' | 'maxScore'>): void {
+    const now = Date.now();
+    const full: Assessment = prev ? { ...prev, ...input } : { id: newId('as'), ...this.stamp(now), ...input };
+    const b = this.upsert('assessments', AssessmentSchema, prev, full, ['title', 'kind', 'weight', 'score', 'maxScore'], 'assessment');
+    this.commit(b, 'assessment');
+  }
+  deleteAssessment(a: Assessment): void {
+    const now = Date.now(); const b = writeBatch(db);
+    b.update(this.ref('assessments', a.id), { deletedAt: now, ...this.meta(now) });
+    this.commit(b, 'assessment deletion');
+  }
+  /** Sets (or, with null, clears) the grade a course ended with. A course has at most one live final grade. */
+  setFinalGrade(courseId: string, grade: { label: string; points: number; scaleMax: 10 | 4 } | null): void {
+    const now = Date.now();
+    const prev = this.s.finalGrades.find((g) => g.courseId === courseId) ?? null;
+    if (!grade) {
+      if (!prev) return;
+      const b = writeBatch(db); b.update(this.ref('finalGrades', prev.id), { deletedAt: now, ...this.meta(now) }); this.commit(b, 'grade'); return;
+    }
+    const full: FinalGrade = prev ? { ...prev, ...grade } : { id: newId('fg'), ...this.stamp(now), courseId, ...grade };
+    this.commit(this.upsert('finalGrades', FinalGradeSchema, prev, full, ['label', 'points', 'scaleMax'], 'final grade'), 'grade');
   }
   deleteCourse(c: Course): void {
     const now = Date.now(); const b = writeBatch(db);

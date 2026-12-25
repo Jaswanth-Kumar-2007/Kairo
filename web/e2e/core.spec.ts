@@ -191,6 +191,42 @@ test('academics: semester, course, timetable entry (with overlap guard), event',
   await expect(p2.getByTestId('slot').filter({ hasText: 'Data Structures' })).toBeVisible();
 });
 
+test('grades: scores, needed average, final grade, GPA, plan ahead, synced to a second device', async () => {
+  await p1.getByRole('link', { name: 'Grades' }).first().click();
+  await expect(p1.getByTestId('cgpa')).toHaveText('-');
+  const card = p1.getByTestId('course-grade').filter({ hasText: 'Data Structures' });
+  await card.getByRole('button', { name: /Scores/ }).click();
+  await card.getByLabel('Item').fill('Quiz 1');
+  await card.getByLabel('Weight (%)').fill('20');
+  await card.getByLabel('Score', { exact: true }).fill('18');
+  await card.getByLabel('Out of').fill('20');
+  await card.getByRole('button', { name: 'Add' }).click();
+  await expect(card.getByTestId('course-percent')).toHaveText('90%');
+  // a bad weight is refused, nothing saved
+  await card.getByLabel('Item').fill('Bad');
+  await card.getByLabel('Weight (%)').fill('150');
+  await card.getByRole('button', { name: 'Add' }).click();
+  await expect(card.getByRole('alert')).toBeVisible();
+  await card.getByLabel('Item').fill('');
+  // needed average: 18 of 100 secured, 80% left, wants 80 -> 77.5%
+  await card.getByLabel('I want to finish with (%)').fill('80');
+  await expect(card.getByTestId('need')).toContainText('77.5%');
+  // final grade -> GPA (scale 10 point A=10)
+  await card.getByLabel('Final grade for Data Structures').selectOption('A-');
+  await expect(p1.getByTestId('cgpa')).toHaveText('9');
+  await expect(p1.getByTestId('sgpa')).toContainText('Semester 3: 9');
+  await p1.getByLabel('Target GPA').fill('9.5');
+  await p1.getByLabel('Credits next term').fill('4');
+  await expect(p1.getByTestId('plan-result')).toContainText('10');
+  // second device sees the same
+  await p2.reload();
+  await p2.getByRole('link', { name: 'Grades' }).first().click();
+  await expect(p2.getByTestId('cgpa')).toHaveText('9');
+  // clearing the grade removes it from GPA
+  await card.getByLabel('Final grade for Data Structures').selectOption('');
+  await expect(p1.getByTestId('cgpa')).toHaveText('-');
+});
+
 test('goals: create, link task, progress derived from tasks', async () => {
   await p1.getByRole('link', { name: 'Goals' }).first().click();
   await p1.getByRole('button', { name: 'New goal' }).first().click();

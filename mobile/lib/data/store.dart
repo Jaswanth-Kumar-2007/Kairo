@@ -34,6 +34,8 @@ class AppStore extends ChangeNotifier {
   List<Goal> goals = [];
   List<Semester> semesters = [];
   List<Course> courses = [];
+  List<Assessment> assessments = [];
+  List<FinalGrade> finalGrades = [];
   List<Entry> entries = [];
   List<AcademicEvent> events = [];
   List<Reminder> reminders = [];
@@ -48,7 +50,7 @@ class AppStore extends ChangeNotifier {
   final errors = StreamController<String>.broadcast();
   int now = DateTime.now().millisecondsSinceEpoch;
 
-  static const _keys = ['tasks', 'goals', 'semesters', 'courses', 'entries', 'events', 'reminders', 'activity', 'vault', 'focus', 'prefs'];
+  static const _keys = ['tasks', 'goals', 'semesters', 'courses', 'assessments', 'finalGrades', 'entries', 'events', 'reminders', 'activity', 'vault', 'focus', 'prefs'];
   bool get ready => _keys.every(_loaded.contains);
   String get tz => prefs.timezone;
 
@@ -87,6 +89,8 @@ class AppStore extends ChangeNotifier {
     listen('goals', live('goals'), (d) => goals = d.map(Goal.fromMap).toList());
     listen('semesters', live('semesters'), (d) => semesters = d.map(Semester.fromMap).toList());
     listen('courses', live('courses'), (d) => courses = d.map(Course.fromMap).toList());
+    listen('assessments', live('assessments'), (d) => assessments = d.map(Assessment.fromMap).toList());
+    listen('finalGrades', live('finalGrades'), (d) => finalGrades = d.map(FinalGrade.fromMap).toList());
     listen('entries', live('timetableEntries'), (d) => entries = d.map(Entry.fromMap).toList());
     listen('events', live('academicEvents'), (d) => events = d.map(AcademicEvent.fromMap).toList());
     listen('reminders', _col('reminders').where('fireAtUtc', isGreaterThanOrEqualTo: DateTime.now().millisecondsSinceEpoch - 7 * 86400000), (d) {
@@ -318,6 +322,50 @@ class AppStore extends ChangeNotifier {
     for (final t in tasks.where((t) => t.courseId == c.id)) {
       b.update(_ref('tasks', t.id), {'courseId': null, ..._meta(now)});
     }
+    for (final a in assessments.where((a) => a.courseId == c.id)) {
+      b.update(_ref('assessments', a.id), {'deletedAt': now, ..._meta(now)});
+    }
+    for (final g in finalGrades.where((g) => g.courseId == c.id)) {
+      b.update(_ref('finalGrades', g.id), {'deletedAt': now, ..._meta(now)});
+    }
+  }
+
+  // ---------------------------------------------------------------- grades
+
+  void saveAssessment(Assessment? prev, Assessment a) {
+    if (a.title.trim().isEmpty) throw ValidationError('Give the item a name.');
+    if (a.weight < 0 || a.weight > 100) throw ValidationError('Weight must be between 0 and 100.');
+    if (a.maxScore <= 0) throw ValidationError('"Out of" must be above 0.');
+    if (a.score != null && a.score! < 0) throw ValidationError('Score cannot be negative.');
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final b = _db.batch();
+    _upsert(b, 'assessments', a.id, prev?.editable(), a.editable(), now);
+    _commit(b, 'assessment');
+  }
+
+  void deleteAssessment(Assessment a) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final b = _db.batch();
+    b.update(_ref('assessments', a.id), {'deletedAt': now, ..._meta(now)});
+    _commit(b, 'assessment deletion');
+  }
+
+  /// Sets, or with null clears, the grade a course ended with (at most one live grade per course).
+  void setFinalGrade(String courseId, String? label, double? points, int scaleMax) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final prev = finalGrades.where((g) => g.courseId == courseId).firstOrNull;
+    final b = _db.batch();
+    if (label == null || points == null) {
+      if (prev == null) return;
+      b.update(_ref('finalGrades', prev.id), {'deletedAt': now, ..._meta(now)});
+    } else if (prev == null) {
+      final g = FinalGrade(id: newId('fg'), courseId: courseId, label: label, points: points, scaleMax: scaleMax);
+      _upsert(b, 'finalGrades', g.id, null, g.editable(), now);
+    } else {
+      final next = FinalGrade(id: prev.id, courseId: courseId, label: label, points: points, scaleMax: scaleMax);
+      _upsert(b, 'finalGrades', prev.id, prev.editable(), next.editable(), now);
+    }
+    _commit(b, 'grade');
   }
 
   void deleteCourse(Course c) {
@@ -512,7 +560,7 @@ class AppStore extends ChangeNotifier {
 
   /// Deletes every document of the account (tombstone first where rules require it), then the caller deletes the user.
   Future<void> purgeAllData() async {
-    const names = ['vaultItems', 'focusSessions', 'tasks', 'goals', 'semesters', 'courses', 'timetableEntries', 'academicEvents', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
+    const names = ['vaultItems', 'focusSessions', 'tasks', 'goals', 'semesters', 'courses', 'assessments', 'finalGrades', 'timetableEntries', 'academicEvents', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
     // Stored files first: if this fails the account is left intact and the user can retry.
     final api = Api();
     for (final d in (await _col('vaultItems').get()).docs) {

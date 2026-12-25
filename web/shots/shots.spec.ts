@@ -58,6 +58,38 @@ test('capture README screenshots', async ({ browser }) => {
   await page.getByLabel('Manual progress').fill('60');
   await page.getByRole('button', { name: 'Save' }).click();
 
+  // grades: a semester and course with credits, a few scores and a final grade (invented)
+  await page.getByRole('link', { name: 'Planner' }).first().click();
+  await page.getByRole('button', { name: 'Courses' }).click();
+  await page.getByRole('button', { name: 'Semester' }).click();
+  await page.getByLabel('Semester name').fill('Semester 3');
+  await page.getByLabel('Semester start').fill('2026-08-01');
+  await page.getByLabel('Semester end').fill('2026-12-20');
+  await page.getByRole('button', { name: 'Save' }).click();
+  for (const [code, name, cr] of [['CS201', 'Data Structures', '4'], ['PH101', 'Physics', '3']]) {
+    await page.getByRole('button', { name: 'Course', exact: true }).click();
+    await page.getByLabel('Course code').fill(code!);
+    await page.getByLabel('Course name').fill(name!);
+    await page.getByLabel('Credits').fill(cr!);
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByTestId('course-row').filter({ hasText: name! })).toBeVisible();
+  }
+  await page.getByRole('link', { name: 'Grades' }).first().click();
+  const ds = page.getByTestId('course-grade').filter({ hasText: 'Data Structures' });
+  await ds.getByRole('button', { name: /Scores/ }).click();
+  for (const [t, w, sc, mx] of [['Quiz 1', '10', '18', '20'], ['Midterm', '30', '64', '80'], ['Assignment 1', '10', '9', '10']]) {
+    await ds.getByLabel('Item').fill(t!); await ds.getByLabel('Weight (%)').fill(w!); await ds.getByLabel('Score', { exact: true }).fill(sc!); await ds.getByLabel('Out of').fill(mx!);
+    await ds.getByRole('button', { name: 'Add' }).click();
+    await expect(ds.getByRole('cell', { name: t!, exact: true })).toBeVisible();
+  }
+  await ds.getByLabel('I want to finish with (%)').fill('85');
+  await ds.getByLabel('Final grade for Data Structures').selectOption('A-');
+  await page.getByTestId('course-grade').filter({ hasText: 'Physics' }).getByLabel('Final grade for Physics').selectOption('B');
+  await page.getByLabel('Target GPA').fill('8.5');
+  await page.getByLabel('Credits next term').fill('20');
+  await page.waitForTimeout(400);
+  await shot(page, 'grades');
+
   // vault note
   await page.getByRole('link', { name: 'Vault' }).first().click();
   await page.getByRole('button', { name: 'Note', exact: true }).click();

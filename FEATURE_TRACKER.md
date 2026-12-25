@@ -101,7 +101,9 @@ Last updated: 2026-12-25 (night). Test evidence lives in `docs/08-implementation
 | Desktop private app-time log | Verified | Program name + seconds/day, local, off by default, deletable |
 | Focus page redesign (borders, ring timer) | Verified (e2e 19 pass, screenshots) | |
 | Voice capture (Android, speech_to_text into the Assistant box) | Built; emulator checked up to the recognizer starting and the no-speech message. Real dictation not tested (no microphone on the emulator) | Audio handled by Android's recognizer; Kairo stores none |
-| Push notifications (FCM), Gmail | Not Started | Gmail needs a Google OAuth app (test-mode 7-day tokens) |
+| Push notifications (FCM via /api, service account in Vercel env) | Verified (emulator + live server, app open and backgrounded; off/on re-registration; 7 API tests) | Android receives only; browser/desktop receiving is Not Started |
+| Grades: assessments, final grades, semester/cumulative GPA, needed-average, plan ahead | Web Tested (e2e + 55 contract tests + 4 rules tests); Android Built (logic tests, screen not run) | Rules not yet deployed to the live project |
+| Gmail | Not Started | Gmail needs a Google OAuth app (test-mode 7-day tokens) |
 | Gmail integration (Worker OAuth, tokens in D1) | Not Started | 7-day token expiry in test mode |
 | AI assistant (web): Ask, Quick add, Plan my day, confirm-before-apply proposals | Tested (unit, e2e with scripted Gemini) + live-checked | `/api/assistant/chat` on Vercel (401 without a token verified live). Real Gemini (`gemini-3.5-flash-lite`) run 2026-12-25 on invented data: plan, capture with real dates, complete + reschedule offers, an injected instruction ignored, an unknown fact not invented. Flat required-array schema was needed: the first loose schema produced garbled titles. Retries once on a 503. **Never used with a real account on the live site; not on Android/extension** |
 | Blob storage (Supabase Storage) | Verified (real bucket, via the API handlers) | Private bucket `kairo-files`; upload, download, delete, other-user refusal. Free tier pauses after 7 idle days: see the keep-alive row |

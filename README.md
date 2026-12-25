@@ -82,6 +82,24 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 | Goals with progress derived from linked tasks | Tested | Built | |
 | Light and dark theme, phone-width layout | Tested | Built | |
 
+### Grades and GPA
+<p align="center"><img src="docs/images/grades.png" alt="Grades page: GPA, plan ahead and per-course scores" width="640"></p>
+
+| Feature | Web | Android | Notes |
+|---|---|---|---|
+| Scores per course (quiz, midterm, lab...) with weights; running percentage over what is graded; "what average do I need on the rest to finish with X%" | Tested (browser e2e, 20 unit tests in the shared logic) | Built, logic unit-tested (same cases as the web). **Screen not yet run on a device**: it needs the new Firestore rules on the live project, see below | Items without a score yet are fine; the page warns when weights do not add to 100% |
+| Final grade per course from a grade scale (10-point A/A-/B..., 10-point O/A+/A..., 4.0 with plus/minus); semester GPA and cumulative GPA, weighted by credits; courses without credits or a grade are left out | Tested (e2e incl. a second device) | Built, same note | Universities differ, so the scale is your choice; the grade is stored as plain points so it means the same on every device |
+| **Plan ahead**: "to reach GPA X over N credits next term I need an average of Y" (says when it is not reachable) | Tested | Built | Plain arithmetic, not a prediction |
+| Rules | Firestore rules for `assessments` and `finalGrades` pass 4 new rule tests (bad weights, kinds, scales, other users, delete only after tombstone) | | **The rules must be deployed to the live project before grades save there** (a deploy of rules was not done yet) |
+
+### Push notifications (to your other devices)
+| Feature | Status | Notes |
+|---|---|---|
+| Android receives a push sent from the website (or another phone): Settings → "Push to my phone" on the web, "Messages from my other devices" on Android | **Verified end to end on the emulator against the live server**: a real FCM message sent through `/api/push/send` arrived, both with the app open and in the background | Free on Spark. The server signs in with a service-account key held only in Vercel's environment (never in the repo). Tokens are stored under `users/{uid}/pushTokens`, which no client can read |
+| Switch off removes this phone from the server; sign-out and account deletion do too | **Verified** (device count went 1 → 0 → 1 on the live server) | A phone that was force-stopped from Settings cannot receive pushes (Android rule) until the app is opened once |
+| The website can tell your phone when you add a task there (off by default); a "send a test" button on both | Test buttons **verified** (Android → "Sent to 1 device"); web test button built, not clicked on the live site | Reminders do not use push: they come from alarms on the phone itself, so they work without internet |
+| Browser/desktop receiving push | **Not built** | Needs a web push key pair from the Firebase console |
+
 ### Focus
 <p align="center"><img src="docs/images/focus.png" alt="Focus page" width="520"> <img src="docs/images/android-focus-guard-apps.png" alt="Android focus guard app picker" width="150"> <img src="docs/images/android-screen-time.png" alt="Android screen time" width="150"></p>
 
@@ -159,7 +177,7 @@ Settings → **AI key (optional)** on each app (web, desktop, Android): paste yo
 | CI (typecheck, tests, builds, Flutter, Gradle) | Green on GitHub |
 
 ### Not built yet
-(Android focus guard, Android screen time and the desktop app-time log are now built; see Focus and Desktop above.) Gmail integration · reminders from the extension while closed (the desktop mascot only reminds while Kairo is running) · push notifications · real-account walkthrough on every client.
+(Android focus guard, Android screen time and the desktop app-time log are now built; see Focus and Desktop above.) Gmail integration (needs a Google OAuth client that only you can create) · reminders from the extension while closed (the desktop mascot only reminds while Kairo is running) · push notifications · real-account walkthrough on every client.
 
 ## Ideas welcome
 
