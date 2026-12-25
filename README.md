@@ -1,24 +1,104 @@
-# Kairo
+<p align="center"><img src="docs/images/banner.svg" alt="Kairo: the right moment, every day" width="100%"></p>
 
-*Kairos (καιρός): the right moment.* A personal operating system for academics, tasks, knowledge, focus and goals, shared across Android, web, a browser extension and a Windows/Linux desktop app.
+<p align="center">
+  <a href="https://kairo-pi-sepia.vercel.app"><b>Open the web app</b></a> ·
+  <a href="FEATURE_TRACKER.md">Feature tracker</a> ·
+  <a href="docs/08-implementation-report.md">Implementation report</a> ·
+  <a href="https://github.com/Jaswanth-Kumar-2007/Kairo/releases">Releases</a>
+</p>
 
-**Free-tier only:** no Firebase billing (Spark), no paid services. Hosting/backends on Vercel, Render and Supabase free tiers are planned (docs/09).
-
-Kairo is independent of Orbive: its own Firebase project, package id, data and codebase.
+*Kairos (καιρός): the right moment.* Kairo is a personal operating system for academics, tasks, knowledge, focus and goals, shared across the web, Android, a browser extension and a Windows/Linux desktop app.
 
 **Philosophy:** Capture → Organize → Understand → Schedule → Execute → Track → Improve.
 
-## Status
+**Free-tier only.** Firebase Spark, Vercel Hobby, Render free and Supabase free. Nothing paid is enabled, and `npm run guard:spark` fails the build if a paid Firebase feature sneaks into the config. Kairo is independent of Orbive: its own Firebase project, package id, data and codebase.
 
-Phase 0 (architecture) is written, and the **core milestone is built**: accounts, dashboard, tasks with deadlines and recurrence, a native Android reminder engine, academics (semesters, courses, timetable, events), goals and settings, on Android (Flutter + Kotlin) and the web (React). Sync runs through Firestore on the Spark plan; nothing paid is enabled.
+## Screenshots
 
-What is and is not verified is in [FEATURE_TRACKER.md](FEATURE_TRACKER.md) and [docs/08-implementation-report.md](docs/08-implementation-report.md). Live: web app + API on Vercel, OCR worker on Render, files on Supabase Storage (all free tiers). Release `v0.1.0` (draft) holds Windows/Linux installers, the extension zip and an Android APK. Also built: the Knowledge Vault (web), a Manifest V3 browser extension (popup, tested in Edge) and a Tauri desktop app wrapping the web build (Windows `app.exe` runs; installers come from the release workflow, untested). Firestore rules are deployed to the real Firebase project; real sign-in is not yet tested.
+All pictures below were taken from a local build running against the Firebase emulators with **invented data**. The assistant picture uses a scripted stand-in for Gemini, so it shows the flow (propose, then confirm), not model quality.
 
-Not built yet: AI, OCR, vault, Gmail, focus/usage tracking, desktop/extension background reminders, voice. Hosting, OCR worker and file storage are planned on free tiers in [docs/09](docs/09-free-platform-plan.md).
+| | |
+|---|---|
+| ![Dashboard](docs/images/dashboard.png) **Dashboard**: today, up next, reminders, progress, quick add | ![Tasks](docs/images/tasks.png) **Tasks**: deadlines, priority, recurrence, filters |
+| ![Planner](docs/images/planner.png) **Planner**: weekly timetable, courses, events | ![Import review](docs/images/import-review.png) **Schedule import**: read a timetable, review every row, then confirm |
+| ![Goals](docs/images/goals.png) **Goals**: progress derived from linked tasks | ![Vault](docs/images/vault.png) **Knowledge Vault**: notes and files, tags, search |
+| ![Assistant](docs/images/assistant.png) **Assistant**: proposes changes, nothing happens until you confirm | ![Dark mode](docs/images/dashboard-dark.png) **Dark theme** |
 
-### Run it
+<p align="center"><img src="docs/images/dashboard-mobile.png" alt="Dashboard on a phone-width screen" width="280"><br><sub>Phone-width layout</sub></p>
 
-Prerequisites: Node 20+, JDK 17, Flutter, Android SDK. Nothing needs a real Firebase project for development.
+## Every feature, and how far it really is
+
+Statuses: **Verified** = exercised end to end on the real target · **Tested** = automated tests pass · **Built** = code exists and compiles, not exercised · **Planned** = not started. The detail and evidence for each row is in [FEATURE_TRACKER.md](FEATURE_TRACKER.md).
+
+### Capture and organise
+| Feature | Web | Android | Notes |
+|---|---|---|---|
+| Accounts: email and password, sign out, delete account (removes files too) | Tested | Verified (emulator) | Google sign-in is built but hidden until the provider is enabled |
+| Tasks: create, edit, delete, complete, search, filter, sort | Tested | Built | Quick add from the dashboard |
+| Recurring tasks (daily, weekly, monthly, custom) | Tested | Built | Next-occurrence logic is golden-tested in TypeScript, Kotlin and Dart |
+| Categories, priorities, tags, estimates, links to courses and goals | Tested | Built | |
+| Knowledge Vault: notes and files (PNG, JPEG, WebP, PDF, text), tags, course link, search | Tested | Planned | Files in a private Supabase bucket via signed URLs, 12 MB per file, 50 MB per user |
+| Offline create, sync on reconnect | Tested | Planned | Firestore offline cache |
+
+### Academics
+| Feature | Web | Android | Notes |
+|---|---|---|---|
+| Semesters, courses, weekly timetable, exams and events, overlap guard | Tested | Built | |
+| **Schedule import**: photo, PDF or pasted text → review → one atomic save | Tested (fake Gemini) and tried on real Gemini | Planned | 5/5 rows on pasted text, 8/8 on a drawn grid. Not yet tried on messy, handwritten or scanned timetables. Big files go to the Render worker |
+| Weekly class reminders that advance themselves | Tested (unit) | Tested (unit) | No real class-time delivery run yet |
+
+### Execute
+| Feature | Web | Android | Notes |
+|---|---|---|---|
+| Reminders at the right moment | Tested | **Verified (emulator)** | Native alarm engine. Fires with the app killed, survives reboot, notification actions Complete / Snooze / Tomorrow work |
+| Dashboard: today, up next, pending, progress, activity | Tested | Verified (emulator) | |
+| Goals with progress derived from linked tasks | Tested | Built | |
+| Light and dark theme, phone-width layout | Tested | Built | |
+
+### Understand: the assistant
+| Feature | Web | Notes |
+|---|---|---|
+| **Ask**: "what is due this week?", "what is overdue?" | Tested | Answers only from your own data; says so when it does not know |
+| **Quick add**: "submit lab report Friday 5pm, call mom Sunday evening" → tasks with real dates | Tested | One short sentence in, up to six task proposals out |
+| **Plan my day**: ordered plan around your classes and deadlines | Tested | |
+| Complete or reschedule a task, save a note, by asking | Tested | Every change is a card with **Confirm** and **Skip**. Nothing is written until you press Confirm |
+| Safety | Tested | The model can only name task ids that exist, dates must be real, text in your notes is treated as data and not as instructions, 40 requests per hour per user |
+
+The assistant sends your open tasks, this week's classes, near events, goals and notes that match your question to Google Gemini (`gemini-3.5-flash-lite`). Kairo's server keeps none of it. Live quality was checked on 2026-12-25 against the real API with invented data (planning, capture, reschedule, an injected "ignore previous instructions" note, an unanswerable question). It has not been tried by real users on their own data.
+
+### Everywhere
+| Surface | Status | Notes |
+|---|---|---|
+| **Web** (React) on Vercel | Live | https://kairo-pi-sepia.vercel.app |
+| **Android** (Flutter + Kotlin) | Release APK builds, installs and launches on an emulator | No physical phone tried. No import, vault or assistant screen yet. Signed with the debug key, so not Play-ready |
+| **Browser extension** (Edge / Chrome, MV3) | Tested (Edge) | Popup: sign in, quick add, today, upcoming, complete. No background reminders or badge yet |
+| **Desktop** (Tauri 2, Windows and Linux) | Windows `app.exe` runs; installers built by CI | Installers were never installed. Linux was never run. Unsigned, so SmartScreen will warn |
+| **Release `v0.1.0`** (draft) | Installers, extension zip and APK attached | |
+
+### Platform
+| Piece | Status |
+|---|---|
+| `/api` on Vercel: schedule extraction, vault URLs, assistant | Live. Every route refuses requests without a valid Firebase token |
+| OCR worker on Render for big PDFs and photos | Live (wakes in about a minute after 15 idle minutes) |
+| Files on Supabase Storage | Verified against the real bucket |
+| **Supabase keep-alive**: Vercel Cron calls a protected endpoint every 3 days so the free project is never paused for inactivity | Deployed. The first scheduled run has not happened yet; see below |
+| Firestore security rules (deny by default, tombstones, owner only) | Tested (20 rules tests) and deployed |
+| CI (typecheck, tests, builds, Flutter, Gradle) | Green on GitHub |
+
+### Not built yet
+Gmail integration · focus mode and app-usage tracking (Android) · voice capture · reminders from the desktop app and the extension while closed · assistant, import and vault on Android · push notifications · real-account walkthrough on every client.
+
+## Ideas welcome
+
+This README is the full list on purpose, so you can see the gaps. Good next candidates: a morning digest, assistant on Android, "what changed" weekly review, study-session timer tied to a course, grade tracker and CGPA calculator, calendar (ICS) export and import, share a read-only timetable link, Gmail deadline extraction, widgets.
+
+## How the keep-alive works
+
+Supabase pauses a free project after 7 idle days. `vercel.json` registers a cron (`0 6 */3 * *`) that calls `GET /api/cron/keepalive`. Vercel adds `Authorization: Bearer $CRON_SECRET`, the endpoint refuses anything else, and it makes one authenticated read of the storage bucket (a query on the project database, which counts as activity). If Supabase fails, the function returns 502 so the miss shows in Vercel's cron log. To check it: Vercel dashboard → project → Settings → Cron Jobs.
+
+## Run it
+
+Prerequisites: Node 24, JDK 17, Flutter 3.41.9, Android SDK. Development needs no real Firebase project.
 
 ```
 npm install
@@ -35,7 +115,9 @@ cd mobile && flutter test && flutter build apk --debug
 cd mobile/android && ./gradlew :app:testDebugUnitTest
 ```
 
-The debug APK talks to the emulators at `10.0.2.2`. Cleartext HTTP is allowed in debug builds only. Real Firebase config (`web/.env.production.local`, `google-services.json`) is git-ignored and never committed; development does not need it.
+Regenerate the screenshots (emulators plus local data, nothing live): `npx firebase-tools@14 emulators:exec --only auth,firestore --project demo-kairo "npm run shots -w @kairo/web"`.
+
+The debug APK talks to the emulators at `10.0.2.2`. Real Firebase config (`web/.env.production.local`, `google-services.json`) and every secret are git-ignored; see [docs/10](docs/10-env-and-accounts.md).
 
 ## Documents
 
@@ -49,8 +131,8 @@ The debug APK talks to the emulators at `10.0.2.2`. Cleartext HTTP is allowed in
 | 05 | [Tech decisions (ADRs)](docs/05-decisions.md) | Why each dependency was chosen |
 | 06 | [Roadmap, risks, open decisions](docs/06-roadmap-risks.md) | Phases, complexity, blockers |
 | 07 | [Spark-first vs Blaze](docs/07-spark-first-decision.md) | Quotas, cost analysis, billing risks, migration path |
-| 08 | [Implementation report](docs/08-implementation-report.md) | What was built, tests run and their results, known bugs, not built |
-| 09 | [Free-platform plan](docs/09-free-platform-plan.md) | Vercel, Render, Supabase, Firebase, GitHub: limits, one-login design, build order |
+| 08 | [Implementation report](docs/08-implementation-report.md) | What was built, tests run and their results, known bugs |
+| 09 | [Free-platform plan](docs/09-free-platform-plan.md) | Vercel, Render, Supabase, Firebase, GitHub: limits, build order |
 | 10 | [Env vars and accounts](docs/10-env-and-accounts.md) | Which variable goes in `.env`, Vercel, Render, GitHub |
 | - | [Feature tracker](FEATURE_TRACKER.md) | Status of every feature |
 
@@ -58,14 +140,14 @@ The debug APK talks to the emulators at `10.0.2.2`. Cleartext HTTP is allowed in
 
 ```
 kairo/
-  docs/
-  packages/contracts/   shared TypeScript schemas (zod) + generated JSON Schema
-  api/                  Vercel serverless functions (/api): token verification, schedule extraction
+  docs/                 design docs and docs/images (banner, screenshots)
+  packages/contracts/   shared TypeScript schemas (zod), recurrence, reminder planner, assistant contract
+  api/                  Vercel functions: schedule extraction, vault URLs, assistant, keep-alive cron
   worker/               Render OCR/PDF worker (big files), see render.yaml
   web/                  React + TypeScript (Vite)
   mobile/               Flutter app + Kotlin native reminder engine (Room, AlarmManager, WorkManager)
-  extension/            Chrome/Edge MV3 popup (reuses web data layer)
+  extension/            Chrome/Edge MV3 popup (reuses the web data layer)
   desktop/              Tauri 2 app wrapping the web build
   .github/workflows/    CI and tag-triggered release builds
-  firebase/             rules, indexes, emulator config (Spark: Auth, Firestore, Hosting, FCM only)
+  firebase/             rules, indexes, emulator config (Spark: Auth and Firestore only)
 ```

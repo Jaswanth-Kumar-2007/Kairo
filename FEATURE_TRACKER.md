@@ -4,7 +4,7 @@ Statuses: Not Started · In Progress · Implemented (code exists, compiles) · T
 
 "Verified (emulator)" means it was run on a Google Play Android 16 emulator (API 36.1) against the local Firebase emulators. **No physical Android device has been used yet**, so OEM battery managers, real Doze and vendor notification behaviour are unverified.
 
-Last updated: 2026-12-25 (evening). Test evidence lives in `docs/08-implementation-report.md`.
+Last updated: 2026-12-25 (night). Test evidence lives in `docs/08-implementation-report.md`.
 
 ## Foundation
 
@@ -85,14 +85,14 @@ Last updated: 2026-12-25 (evening). Test evidence lives in `docs/08-implementati
 | Android on the real Firebase project | Implemented | Release APK (52.7 MB, signed with the debug key, not Play-ready) builds with real config; installed on the emulator, launched with no crash, shows sign-in. **Sign-in/sync against the live project not tried**. No schedule import and no vault screen on Android yet |
 | Schedule import: review-then-confirm screen (web Planner → Import schedule) | Tested (e2e, fake Gemini) | Photo/PDF or pasted text → editable review → one atomic batch (courses + classes + reminders); overlaps with existing classes unticked. Real Gemini (`gemini-3.5-flash-lite`) verified 2026-12-25 on a pasted-text timetable (5/5 rows correct) and a drawn grid image (8/8 correct incl. lunch breaks). **Not yet tried on real, messy or handwritten timetables or on a scanned PDF** |
 | Schedule import on Android / extension / desktop | Not Started | Web only |
-| Knowledge Vault | Not Started | |
 | Knowledge Vault (web): notes and files, tags, course link, search, open, delete | Tested (e2e with a fake storage + real-bucket API check) | Files in Supabase Storage through signed URLs (type/size/quota enforced server-side, path-traversal and cross-user paths refused, Firestore rules also pin the path to the owner's folder). Notes in Firestore. Account deletion removes stored files first. **Not on Android, extension or desktop UI parity beyond the shared web app; not yet clicked through on the live site with a real account** |
 | Android usage stats, focus mode | Not Started | |
 | Gmail integration (Worker OAuth, tokens in D1) | Not Started | 7-day token expiry in test mode |
-| AI assistant (Worker, free-tier Gemini) | Not Started | |
-| Blob storage (Supabase Storage) | Verified (real bucket, via the API handlers) | Private bucket `kairo-files`; upload, download, delete, other-user refusal. Free tier pauses after 7 idle days (no keep-alive built yet) |
-| Vercel deploy of the web app and `/api` | Not Started | Needs user's Vercel account; see docs/10 |
-| Render OCR worker (large PDFs), Supabase storage | Not Started | Need user accounts; see doc 09 |
+| AI assistant (web): Ask, Quick add, Plan my day, confirm-before-apply proposals | Tested (unit, e2e with scripted Gemini) + live-checked | `/api/assistant/chat` on Vercel (401 without a token verified live). Real Gemini (`gemini-3.5-flash-lite`) run 2026-12-25 on invented data: plan, capture with real dates, complete + reschedule offers, an injected instruction ignored, an unknown fact not invented. Flat required-array schema was needed: the first loose schema produced garbled titles. Retries once on a 503. **Never used with a real account on the live site; not on Android/extension** |
+| Blob storage (Supabase Storage) | Verified (real bucket, via the API handlers) | Private bucket `kairo-files`; upload, download, delete, other-user refusal. Free tier pauses after 7 idle days: see the keep-alive row |
+| Vercel deploy of the web app and `/api` | Verified (live) | https://kairo-pi-sepia.vercel.app, auto-deploys from `main`. `/api/health` reports Firebase, Gemini and Supabase configured; protected routes return 401 without a token |
+| Supabase keep-alive (Vercel Cron every 3 days → `/api/cron/keepalive`) | Tested (unit + real bucket call) | Endpoint needs `CRON_SECRET` (set on Vercel) and refuses everything else (401 verified live). **The first scheduled run has not happened yet**: confirm in Vercel → Settings → Cron Jobs / logs after 2026-12-28 |
+| Render OCR worker (large PDFs), Supabase storage | Verified (live health) | Worker `/health` 200, unauthenticated 401. A real large-file import through the worker has not been done |
 
 ## Docs
 

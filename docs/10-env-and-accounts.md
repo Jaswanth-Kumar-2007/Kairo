@@ -12,6 +12,7 @@ Rule: **public identifiers may be in client builds; secrets only on the server (
 | `GEMINI_MODEL` | No | root `.env`, Vercel, Render (`gemini-3.5-flash-lite`) | model name |
 | `SUPABASE_URL`, `SUPABASE_BUCKET` | No | root `.env`, Vercel | vault file storage |
 | `SUPABASE_SECRET_KEY` | **Yes** (full storage access; the new `sb_secret_...` key, replacing the legacy service-role key. The legacy name `SUPABASE_SERVICE_ROLE_KEY` is still accepted) | root `.env`, Vercel (sensitive) | vault file storage |
+| `CRON_SECRET` | Vercel only (sensitive, 16+ chars; already set) | Vercel | protects `/api/cron/keepalive`, which Vercel Cron calls every 3 days to keep the free Supabase project from pausing. Without it the endpoint refuses everyone |
 | `VITE_OCR_WORKER_URL` | No | Vercel, `web/.env.production.local` | web: files over 3 MB go to the Render worker |
 | `VITE_API_BASE` | No | `web/.env.production.local` for the **extension and desktop** builds (the Vercel URL). Empty for the web app (same origin) | extension, desktop |
 | `VITE_WEB_URL` | No | `web/.env.production.local` | extension "Open app" |

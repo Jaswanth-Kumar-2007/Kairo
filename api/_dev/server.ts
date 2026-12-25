@@ -12,6 +12,12 @@ import { fakeStorage } from './fake-supabase';
 
 if (existsSync('../.env')) process.loadEnvFile('../.env');
 
+function nextFridayLocal(): string {
+  const d = new Date(); d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7 || 7)); d.setHours(17, 0, 0, 0);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T17:00`;
+}
+
 // KAIRO_FAKE_GEMINI=1 answers Gemini calls locally so the whole flow can be tested without a key or quota.
 if (process.env.KAIRO_FAKE_GEMINI === '1') {
   process.env.GEMINI_API_KEY ||= 'fake';
@@ -22,7 +28,7 @@ if (process.env.KAIRO_FAKE_GEMINI === '1') {
       if (body.generationConfig?.responseSchema?.properties?.newTasks) {
         const last = String(body.contents?.at(-1)?.parts?.[0]?.text ?? '');
         const out = /submit the report/i.test(last)
-          ? { reply: 'I can add that: confirm below.', newTasks: [{ title: 'Submit the report', dueLocal: '2030-01-04T17:00', priority: 'high', notes: '' }], completeTasks: [], rescheduleTasks: [], newNotes: [] }
+          ? { reply: 'I can add that: confirm below.', newTasks: [{ title: 'Submit the report', dueLocal: nextFridayLocal(), priority: 'high', notes: '' }], completeTasks: [], rescheduleTasks: [], newNotes: [] }
           : { reply: `You asked: ${last.slice(0, 80)}`, newTasks: [], completeTasks: [], rescheduleTasks: [], newNotes: [] };
         return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }), { status: 200 });
       }
