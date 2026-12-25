@@ -21,12 +21,13 @@ describe('model list and key test', () => {
     expect(url).not.toContain(KEY); expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe(KEY);
   });
   it('lists NVIDIA Nemotron and OpenAI-style models, drops embedding and audio models, sorts, de-duplicates', async () => {
-    const f = vi.fn(async () => reply({ data: [{ id: 'nvidia/llama-3.3-nemotron-super-49b-v1.5' }, { id: 'nvidia/nv-embedqa-e5-v5' }, { id: 'meta/llama-3.1-8b-instruct' }, { id: 'meta/llama-3.1-8b-instruct' }, { id: 'whisper-1' }] }));
+    const f = vi.fn(async () => reply({ data: [{ id: 'nvidia/nemotron-3.5-lightning-30b-a3b' }, { id: 'nvidia/nv-embedqa-e5-v5' }, { id: 'meta/llama-3.1-8b-instruct' }, { id: 'meta/llama-3.1-8b-instruct' }, { id: 'whisper-1' }, { id: 'gemini-2.5-flash-image' }, { id: 'nvidia/llama-3.1-nemotron-safety-guard-8b-v3' }] }));
     const out = await listModels({ provider: 'nvidia', apiKey: KEY }, f as never);
-    expect(out).toEqual(['meta/llama-3.1-8b-instruct', 'nvidia/llama-3.3-nemotron-super-49b-v1.5']);
+    expect(out).toEqual(['meta/llama-3.1-8b-instruct', 'nvidia/nemotron-3.5-lightning-30b-a3b']);
     expect((f.mock.calls[0] as unknown as [string])[0]).toBe('https://integrate.api.nvidia.com/v1/models');
   });
-  it('maps a rejected key and a missing key to clear errors', async () => {
+  it('maps a rejected key, a retired model (HTTP 410) and a missing key to clear errors', async () => {
+    await expect(listModels({ provider: 'nvidia', apiKey: KEY }, (async () => reply({}, 410)) as never)).rejects.toMatchObject({ code: 'model_unavailable' });
     await expect(listModels({ provider: 'openai', apiKey: KEY }, (async () => reply({}, 401)) as never)).rejects.toMatchObject({ code: 'bad_key' });
     vi.stubGlobal('fetch', vi.fn());
     const r = await call(models, {});
@@ -42,9 +43,9 @@ describe('model list and key test', () => {
     const f = vi.fn(async () => reply({ choices: [{ message: { content: '{"ok":true}' } }] }));
     vi.stubGlobal('fetch', f);
     vi.stubEnv('GEMINI_API_KEY', 'shared-key-value-123456');
-    const ok = await call(test, { 'x-ai-provider': 'nvidia', 'x-ai-model': 'nvidia/llama-3.3-nemotron-super-49b-v1.5', 'x-ai-key': KEY });
+    const ok = await call(test, { 'x-ai-provider': 'nvidia', 'x-ai-model': 'nvidia/nemotron-3.5-lightning-30b-a3b', 'x-ai-key': KEY });
     const body = await ok.json();
-    expect(body).toMatchObject({ ok: true, provider: 'nvidia', model: 'nvidia/llama-3.3-nemotron-super-49b-v1.5' });
+    expect(body).toMatchObject({ ok: true, provider: 'nvidia', model: 'nvidia/nemotron-3.5-lightning-30b-a3b' });
     expect(String((f.mock.calls[0] as unknown as [string])[0])).toContain('integrate.api.nvidia.com');
     f.mockImplementation(async () => reply({}, 401));
     const bad = await call(test, { 'x-ai-provider': 'openai', 'x-ai-key': KEY });

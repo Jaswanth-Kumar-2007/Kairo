@@ -14,7 +14,7 @@ export const PROVIDERS = {
   anthropic: { label: 'Anthropic Claude', defaultModel: 'claude-haiku-5-5', base: 'https://api.anthropic.com/v1' },
   groq: { label: 'Groq', defaultModel: 'llama-3.3-70b-versatile', base: 'https://api.groq.com/openai/v1' },
   openrouter: { label: 'OpenRouter', defaultModel: 'openrouter/auto', base: 'https://openrouter.ai/api/v1' },
-  nvidia: { label: 'NVIDIA (Nemotron, NIM)', defaultModel: 'nvidia/llama-3.3-nemotron-super-49b-v1.5', base: 'https://integrate.api.nvidia.com/v1' },
+  nvidia: { label: 'NVIDIA (Nemotron, NIM)', defaultModel: 'nvidia/nemotron-3.5-lightning-30b-a3b', base: 'https://integrate.api.nvidia.com/v1' },
 } as const;
 export type ProviderId = keyof typeof PROVIDERS;
 export const isProvider = (v: unknown): v is ProviderId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(PROVIDERS, v);
@@ -76,7 +76,7 @@ function mapStatus(provider: ProviderId, status: number): HttpError {
   const name = PROVIDERS[provider].label;
   if (status === 401 || status === 403) return new HttpError(400, `${name} rejected your key.`, 'bad_key');
   if (status === 429) return new HttpError(429, `Your ${name} key has no quota or hit its rate limit.`, 'quota');
-  if (status === 404) return new HttpError(502, `${name} does not know that model.`, 'model_unavailable');
+  if (status === 404 || status === 410) return new HttpError(502, `${name} does not offer that model (any more).`, 'model_unavailable');
   if (status === 408 || status === 504) return new HttpError(504, `${name} did not respond in time.`, 'upstream_timeout');
   if (status === 503 || status === 529) return new HttpError(503, `${name} is busy right now.`, 'busy');
   return new HttpError(502, `${name} returned an error.`, 'upstream_error');
@@ -144,7 +144,7 @@ export async function runLlm(setup: AiSetup, r: LlmRequest): Promise<{ data: unk
   return { data, meta: { via: 'shared', provider: 'gemini', model: shared.model, fellBack: reason !== undefined, ...(reason ? { reason } : {}) } };
 }
 
-const NOT_CHAT = /embed|whisper|tts|dall-e|moderation|imagen|image-|audio|realtime|guard|rerank|transcribe|speech|vision-preview/i;
+const NOT_CHAT = /embed|whisper|tts|dall-e|moderation|imagen|image|audio|realtime|guard|rerank|transcribe|speech|vision-preview|lyria|robotics|computer-use|nano-banana|deep-research|antigravity|customtools|retriever|nvclip|detector|gliner|calibration|riva|topic-control|cosmos|decision/i;
 
 /** Asks the provider which models this key can use. Used by Settings to fill the model list. Nothing is stored. */
 export async function listModels(u: Pick<UserAi, 'provider' | 'apiKey'>, f: typeof fetch = fetch, timeoutMs = 15_000): Promise<string[]> {

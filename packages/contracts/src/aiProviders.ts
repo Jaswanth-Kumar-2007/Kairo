@@ -12,12 +12,12 @@ export interface AiProviderInfo {
 }
 
 export const AI_PROVIDERS: AiProviderInfo[] = [
-  { id: 'gemini', label: 'Google Gemini', defaultModel: '', models: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'], keyUrl: 'https://aistudio.google.com/apikey', canReadPdf: true },
+  { id: 'gemini', label: 'Google Gemini', defaultModel: '', models: ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.5-pro'], keyUrl: 'https://aistudio.google.com/apikey', canReadPdf: true },
   { id: 'openai', label: 'OpenAI', defaultModel: 'gpt-4o-mini', models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini'], keyUrl: 'https://platform.openai.com/api-keys', canReadPdf: false },
   { id: 'anthropic', label: 'Anthropic Claude', defaultModel: 'claude-haiku-5-5', models: ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6'], keyUrl: 'https://console.anthropic.com/settings/keys', canReadPdf: true },
   { id: 'groq', label: 'Groq', defaultModel: 'llama-3.3-70b-versatile', models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'], keyUrl: 'https://console.groq.com/keys', canReadPdf: false },
   { id: 'openrouter', label: 'OpenRouter', defaultModel: 'openrouter/auto', models: ['openrouter/auto', 'google/gemini-2.5-flash', 'meta-llama/llama-3.3-70b-instruct'], keyUrl: 'https://openrouter.ai/keys', canReadPdf: false },
-  { id: 'nvidia', label: 'NVIDIA (Nemotron, NIM)', defaultModel: 'nvidia/llama-3.3-nemotron-super-49b-v1.5', models: ['nvidia/llama-3.3-nemotron-super-49b-v1.5', 'nvidia/llama-3.1-nemotron-70b-instruct'], keyUrl: 'https://build.nvidia.com/settings/api-keys', canReadPdf: false },
+  { id: 'nvidia', label: 'NVIDIA (Nemotron, NIM)', defaultModel: 'nvidia/nemotron-3.5-lightning-30b-a3b', models: ['nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'], keyUrl: 'https://build.nvidia.com/settings/api-keys', canReadPdf: false },
 ];
 export const aiProvider = (id: string): AiProviderInfo => AI_PROVIDERS.find((p) => p.id === id) ?? AI_PROVIDERS[0]!;
 
