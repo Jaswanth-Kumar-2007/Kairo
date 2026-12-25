@@ -7,7 +7,7 @@ import { zonedParts, zonedToEpoch, minutesSinceMidnight } from './time';
  * Decision logic for the desktop companion (the mascot). Pure: everything is derived from data already
  * cached on the device, so reminders keep appearing offline. No OS notifications are involved.
  */
-export const MASCOT_MOODS = ['idle', 'focused', 'working', 'upcoming', 'overdue', 'class', 'break', 'completed', 'celebrating', 'offline', 'sleeping', 'watching', 'listening', 'reading', 'laptop', 'angry', 'nudge'] as const;
+export const MASCOT_MOODS = ['idle', 'focused', 'working', 'upcoming', 'overdue', 'class', 'break', 'completed', 'celebrating', 'offline', 'sleeping', 'watching', 'listening', 'reading', 'laptop', 'angry', 'nudge', 'carried', 'waking', 'love', 'dizzy'] as const;
 export type MascotMood = (typeof MASCOT_MOODS)[number];
 
 /** What the foreground program says you are doing. Derived from the program's name only, never from window titles or content. */
@@ -109,6 +109,8 @@ export function chooseMood(input: {
   activity?: ActivityKind | null;
   /** Optional: the kind of site open in the browser (from the extension) and whether the extension has a focus session running. */
   site?: SiteKind | null; siteFocusing?: boolean;
+  /** The user clicked Kai to wake it: skip the sleeping face (night time, quiet hours) for now. */
+  awake?: boolean;
 }): MascotMood {
   const { now, shown, focus } = input;
   if (input.justCompletedAt && now - input.justCompletedAt < 6000) return 'celebrating';
@@ -123,7 +125,7 @@ export function chooseMood(input: {
   const doing = input.site === 'video' ? 'video' : input.site === 'music' ? 'music' : input.site === 'reading' ? 'reading' : input.site === 'work' ? 'working' : input.activity;
   if (doing && !input.quiet) return ACTIVITY_MOOD[doing];
   if (!input.online) return 'offline';
-  if (input.quiet || input.hourLocal >= 23 || input.hourLocal < 6) return 'sleeping';
+  if (!input.awake && (input.quiet || input.hourLocal >= 23 || input.hourLocal < 6)) return 'sleeping';
   if (!input.hasWork) return 'completed';
   return input.dueSoon ? 'working' : 'idle';
 }

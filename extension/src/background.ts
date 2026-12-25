@@ -75,6 +75,12 @@ chrome.runtime.onStartup.addListener(() => { chrome.alarms.create('tick', { peri
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'tick') void tick(); });
 
 chrome.notifications.onButtonClicked.addListener(async (id, button) => {
+  if (id.startsWith('kairo-focus-site:')) {   // from the "you opened a distracting site" notification
+    const [, host, tab] = id.split(':');
+    if (button === 0 && Number(tab) > 0) { try { await chrome.tabs.remove(Number(tab)); } catch { /* already closed */ } }
+    else if (button === 1 && host) { const cur = await get<Record<string, number>>(K.pause, {}); await set(K.pause, { ...cur, [host]: Date.now() + 5 * 60_000 }); }
+    chrome.notifications.clear(id); return;
+  }
   const st = await loadAlertState(); const snap = await get<Snapshot | null>(K.snapshot, null); const now = Date.now();
   if (button === 0) st.snoozed[id] = now + (snap?.snoozeMin ?? 10) * 60_000; else st.dismissed[id] = now;
   st.notified[id] = st.notified[id] ?? now;
@@ -99,16 +105,33 @@ async function tellMascot(msg: string, force = false) {
   lastSent = msg;
   try { await fetch(MASCOT_URL, { method: 'POST', mode: 'no-cors', cache: 'no-store', headers: { 'content-type': 'text/plain' }, body: msg }); } catch { /* desktop app not running */ }
 }
-async function siteSeen(host: string, here: boolean) {
+const NOTE_EVERY_MS = 3 * 60_000;
+const noted = new Map<string, number>();
+async function siteSeen(host: string, here: boolean, tabId?: number) {
   const run = await loadFocus();
   const focusing = !!run && run.phase === 'focus' && run.phaseEnd > Date.now();
-  await tellMascot(here ? encodeSiteMessage(classifySite(host), focusing) : 'clear', here);   // a heartbeat refreshes the mascot's memory
+  const kind = classifySite(host);
+  await tellMascot(here ? encodeSiteMessage(kind, focusing) : 'clear', here);   // a heartbeat refreshes the mascot's memory
+  // Opened a time-sink site you chose while a focus block is running: a desktop notification (at most one per site every 3 minutes, and not while snoozed).
+  if (here && focusing && run && (kind === 'social' || kind === 'video')) {
+    const pause = await get<Record<string, number>>(K.pause, {});
+    const now = Date.now();
+    if ((pause[host] ?? 0) > now || now - (noted.get(host) ?? 0) < NOTE_EVERY_MS) return;
+    noted.set(host, now);
+    const left = Math.max(1, Math.ceil(remainingMs(run, now) / 60_000));
+    await chrome.notifications.create(`kairo-focus-site:${host}:${tabId ?? 0}`, {
+      type: 'basic', iconUrl: 'icons/icon128.png', priority: 2, requireInteraction: false,
+      title: run.label ? `Focus on: ${run.label}` : 'You are in a focus session',
+      message: `You opened ${host}. ${left} min left in this block. Get back to it!`,
+      buttons: [{ title: 'Close this tab' }, { title: 'Allow 5 minutes' }],
+    });
+  }
 }
 
 // ---- messages from the popup ----
 chrome.runtime.onMessage.addListener((msg: { type?: string; host?: string; text?: unknown; here?: boolean }, sender, reply) => {
   (async () => {
-    if (msg.type === 'kairo-site') { if (sender.id === chrome.runtime.id && typeof msg.host === 'string' && msg.host.length < 200) await siteSeen(msg.host.replace(/^www\./, ''), msg.here === true); reply({ ok: true }); return; }
+    if (msg.type === 'kairo-site') { if (sender.id === chrome.runtime.id && typeof msg.host === 'string' && msg.host.length < 200) await siteSeen(msg.host.replace(/^www\./, ''), msg.here === true, sender.tab?.id); reply({ ok: true }); return; }
     if (msg.type === 'kairo-tick') { await releaseSnoozed(Date.now()); await tick(); reply({ ok: true }); }
     else if (msg.type === 'kairo-refresh') { await refreshIfStale(true); await tick(); reply({ ok: true }); }
     else if (msg.type === 'kairo-capture' && sender.id === chrome.runtime.id && !!sender.url?.startsWith(chrome.runtime.getURL(''))) { reply({ ok: await capture((msg as { text?: unknown }).text) }); }

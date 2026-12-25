@@ -1,7 +1,7 @@
 import type { MascotMood } from '@kairo/contracts';
 
 import { MOOD_LABEL } from './Mascot';
-import { ActivityDecor } from './ActivityDecor';
+import { ActivityDecor, SPECIAL_EYES, SpecialEyesFor } from './ActivityDecor';
 
 /**
  * Kai, the companion. One SVG, state shown by swapping eyes, mouth and accessories; motion is CSS only
@@ -36,7 +36,7 @@ export function MascotOrange({ mood, size = 132, label, facing = 1, walking = fa
 
           {/* eyes */}
           <g className="kai-eyes">
-            {eyesClosed ? (
+            {SPECIAL_EYES.has(mood) ? <SpecialEyesFor mood={mood} cx1={45} cx2={75} cy={62} ink="var(--kai-ink)" /> : eyesClosed ? (
               <>
                 <path d="M38 64 Q45 69 52 64" stroke="var(--kai-ink)" strokeWidth="3" fill="none" strokeLinecap="round" />
                 <path d="M68 64 Q75 69 82 64" stroke="var(--kai-ink)" strokeWidth="3" fill="none" strokeLinecap="round" />
@@ -48,8 +48,8 @@ export function MascotOrange({ mood, size = 132, label, facing = 1, walking = fa
               </>
             ) : (
               <>
-                <g className="kai-eye"><ellipse cx={45 + look} cy={62 + lookY} rx={mood === 'overdue' || mood === 'upcoming' || mood === 'class' ? 6.4 : 5.4} ry={mood === 'overdue' ? 8 : 7} fill="var(--kai-ink)" /><circle cx={46.6 + look} cy={59.4 + lookY} r="2" fill="#fff" /></g>
-                <g className="kai-eye"><ellipse cx={75 + look} cy={62 + lookY} rx={mood === 'overdue' || mood === 'upcoming' || mood === 'class' ? 6.4 : 5.4} ry={mood === 'overdue' ? 8 : 7} fill="var(--kai-ink)" /><circle cx={76.6 + look} cy={59.4 + lookY} r="2" fill="#fff" /></g>
+                <g className="kai-eye"><ellipse cx={45 + look} cy={62 + lookY} rx={mood === 'overdue' || mood === 'upcoming' || mood === 'class' || mood === 'carried' ? 6.4 : 5.4} ry={mood === 'overdue' ? 8 : 7} fill="var(--kai-ink)" /><circle cx={46.6 + look} cy={59.4 + lookY} r="2" fill="#fff" /></g>
+                <g className="kai-eye"><ellipse cx={75 + look} cy={62 + lookY} rx={mood === 'overdue' || mood === 'upcoming' || mood === 'class' || mood === 'carried' ? 6.4 : 5.4} ry={mood === 'overdue' ? 8 : 7} fill="var(--kai-ink)" /><circle cx={76.6 + look} cy={59.4 + lookY} r="2" fill="#fff" /></g>
               </>
             )}
           </g>
@@ -62,7 +62,9 @@ export function MascotOrange({ mood, size = 132, label, facing = 1, walking = fa
             : angry ? <path d="M49 88 Q60 77 71 88" stroke="var(--kai-ink)" strokeWidth="3.4" fill="none" strokeLinecap="round" />
             : mood === 'nudge' ? <path d="M51 84 L69 84" stroke="var(--kai-ink)" strokeWidth="3" strokeLinecap="round" />
             : worried ? <path d="M51 86 Q60 79 69 86" stroke="var(--kai-ink)" strokeWidth="3" fill="none" strokeLinecap="round" />
-            : mood === 'upcoming' || mood === 'class' ? <ellipse cx="60" cy="83" rx="4" ry="5" fill="var(--kai-ink)" />
+            : mood === 'upcoming' || mood === 'class' || mood === 'carried' ? <ellipse cx="60" cy="83" rx="4" ry="5" fill="var(--kai-ink)" />
+            : mood === 'waking' ? <ellipse className="kai-yawn" cx="60" cy="84" rx="6" ry="8" fill="var(--kai-ink)" />
+            : mood === 'dizzy' ? <path d="M50 84 q3 -5 5 0 t5 0 t5 0 t5 0" stroke="var(--kai-ink)" strokeWidth="3" fill="none" strokeLinecap="round" />
             : mood === 'offline' ? <path d="M51 84 L69 84" stroke="var(--kai-ink)" strokeWidth="3" strokeLinecap="round" />
             : sleepy ? <ellipse cx="60" cy="83" rx="3.4" ry="2.6" fill="var(--kai-ink)" />
             : <path d="M51 80 Q60 88 69 80" stroke="var(--kai-ink)" strokeWidth="3" fill="none" strokeLinecap="round" />}

@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ACTIVITY_KINDS, activeAlerts, decodeSiteMessage, chooseMood, inQuietHours, isOpen, pruneAlertState, progress, remainingMs, visibleAlerts, zonedParts,
-  type ActivityKind, type AlertState, type CompanionAlert, type SiteKind,
+  type ActivityKind, type MascotMood, type AlertState, type CompanionAlert, type SiteKind,
 } from '@kairo/contracts';
 import { useData } from '../data/store';
 import { focusStore, useFocusPlan, useFocusRun } from '../data/focusStore';
 import { fmtClock, useFocusTicker } from '../data/useFocusTicker';
 import { focusSource } from '../lib/platform';
 import { MOOD_LABEL } from './Mascot';
-import { IDLE_ACTS, Kai, getStyle, type KaiAct, type KaiStyle } from './Kai';
+import { IDLE_ACTS, Kai, getStyle, isFaceAct, type KaiAct, type KaiStyle } from './Kai';
 import { applyWatch, fitCompanion, getAnim, getRoam, savePositions, setRoamState, listenTauri, markPlaced, mascotEnabled, openMain, placeCompanionDefault, setMascotEnabled, setMascotVisible, wasPlaced, type AnimLevel } from './bridge';
 import './companion.css';
 
@@ -36,6 +36,13 @@ export function Companion() {
   const [shy, setShy] = useState(false);
   const [glance, setGlance] = useState(0);
   const [act, setAct] = useState<KaiAct | null>(null);
+  // feelings: being carried, waking up when clicked, being petted (love) or poked too much (dizzy)
+  const [held, setHeld] = useState(false);
+  const [feel, setFeel] = useState<{ mood: MascotMood; until: number } | null>(null);
+  const [awakeUntil, setAwakeUntil] = useState(0);
+  const pressed = useRef(false);
+  const heldT = useRef<ReturnType<typeof setTimeout>>();
+  const clicks = useRef<number[]>([]);
   const [doing, setDoing] = useState<ActivityKind | null>(null);
   const [site, setSite] = useState<{ kind: SiteKind; focusing: boolean; at: number } | null>(null);
   const [say, setSay] = useState<{ text: string; until: number; tone: 'angry' | 'nudge' } | null>(null);
@@ -80,9 +87,17 @@ export function Companion() {
     // From the browser extension: the kind of site open (never its address) and whether its focus session is running.
     let un6 = () => {};
     listenTauri<string>('kairo-site', (m) => { const d = decodeSiteMessage(m); setSite(d ? { ...d, at: Date.now() } : null); }).then((u) => { un6 = u; });
+    // The window moved: if the pointer is down on Kai it is being carried (the roaming walk also moves it, but then nothing is pressed).
+    let un7 = () => {};
+    listenTauri<unknown>('kairo-moved', () => {
+      if (!pressed.current) return;
+      setHeld(true);
+      clearTimeout(heldT.current);
+      heldT.current = setTimeout(() => { pressed.current = false; setHeld(false); }, 700);
+    }).then((u) => { un7 = u; });
     let un2 = () => {};
     listenTauri<{ moving: boolean; dir: number }>('kairo-roam', (r) => setRoam({ moving: r.moving, dir: r.dir < 0 ? -1 : 1 })).then((u) => { un2 = u; });
-    return () => { un(); un2(); un3(); un4(); un5(); un6(); };
+    return () => { un(); un2(); un3(); un4(); un5(); un6(); un7(); };
   }, []);
 
   const tz = state.prefs.timezone;
@@ -94,7 +109,8 @@ export function Companion() {
   const dueSoon = state.tasks.some((t) => isOpen(t) && t.dueAt != null && t.dueAt < clock + 24 * 3600_000);
   // the extension re-sends every 30 s while the site is in front; silence for 90 s means it has gone
   const siteLive = site && clock - site.at < 90_000 ? site : null;
-  const mood = chooseMood({ now: clock, online, quiet, focus: run, shown, hasWork, dueSoon, justCompletedAt: celebrateAt, hourLocal: zonedParts(clock, tz).hour, activity: doing, site: siteLive?.kind ?? null, siteFocusing: siteLive?.focusing ?? false });
+  const baseMood = chooseMood({ now: clock, online, quiet, focus: run, shown, hasWork, dueSoon, justCompletedAt: celebrateAt, hourLocal: zonedParts(clock, tz).hour, activity: doing, site: siteLive?.kind ?? null, siteFocusing: siteLive?.focusing ?? false, awake: awakeUntil > clock });
+  const mood: MascotMood = held ? 'carried' : feel && feel.until > clock ? feel.mood : baseMood;
 
   // A short scolding or nudge when Kai first notices, then it just keeps the face. Not more than once every 2 minutes.
   const goal = state.goals.find((g) => g.status === 'active')?.title;
@@ -119,7 +135,7 @@ export function Companion() {
     if (anim === 'off') return;
     setAct(a);
     if (a === 'look') { setGlance(5); setTimeout(() => setGlance(-5), 500); setTimeout(() => setGlance(0), 1000); }
-    setTimeout(() => setAct((cur) => (cur === a ? null : cur)), a === 'spin' ? 1300 : a === 'look' ? 1100 : 1500);
+    setTimeout(() => setAct((cur) => (cur === a ? null : cur)), a === 'spin' ? 1300 : a === 'look' ? 1100 : isFaceAct(a) ? 3000 : 1500);
   }, [anim]);
   useEffect(() => {
     if (!idleEnough || anim === 'off') return;
@@ -165,6 +181,18 @@ export function Companion() {
     return () => { removeEventListener('pointerup', up); clearTimeout(t); };
   }, []);
 
+  // A click wakes a sleeping Kai (and keeps it awake for 10 minutes); a few quick clicks are petting, many are too much.
+  const onKaiClick = () => {
+    const now = Date.now();
+    clicks.current = [...clicks.current.filter((t) => now - t < 3000), now];
+    if (mood === 'sleeping') { setAwakeUntil(now + 10 * 60_000); setFeel({ mood: 'waking', until: now + 2800 }); play('stretch'); setClock(now); return; }
+    if (clicks.current.length >= 7) { setFeel({ mood: 'dizzy', until: now + 4000 }); clicks.current = []; setClock(now); return; }
+    if (clicks.current.length >= 3) { setFeel({ mood: 'love', until: now + 4000 }); play('poke'); setClock(now); return; }
+    play('poke'); setMenu((m) => !m);
+  };
+  useEffect(() => { if (!feel) return; const t = setTimeout(() => { setFeel(null); setClock(Date.now()); }, Math.max(0, feel.until - Date.now()) + 50); return () => clearTimeout(t); }, [feel]);
+  useEffect(() => () => clearTimeout(heldT.current), []);
+
   const stopFocus = () => { const f = focusStore.stop(); if (f) actions.saveFocusSession(f, focusSource()); };
 
   return (
@@ -197,7 +225,7 @@ export function Companion() {
       )}
       <div className="stage">
         {run && <span className="chip-timer" data-testid="mascot-timer" aria-label={run.phase === 'focus' ? 'Focus time left' : 'Break time left'}>{fmtClock(remainingMs(run, clock))}</span>}
-        <button className="kai-btn" data-tauri-drag-region aria-label="Kairo companion: drag to move, press Enter for the menu" aria-expanded={menu} onPointerDown={() => setDragging(true)} onClick={() => { play('poke'); setMenu((m) => !m); }} title={MOOD_LABEL[mood]}>
+        <button className="kai-btn" data-tauri-drag-region aria-label="Kairo companion: drag to move, press Enter for the menu" aria-expanded={menu} onPointerDown={() => { setDragging(true); pressed.current = true; setTimeout(() => { if (!held) pressed.current = false; }, 3000); }} onClick={onKaiClick} title={MOOD_LABEL[mood]}>
           <span data-tauri-drag-region style={{ display: 'block', pointerEvents: 'none' }}><Kai style={style} mood={mood} progress={run ? progress(run, clock) : null} facing={roam.dir} walking={roam.moving && idleEnough} shy={shy} glance={glance} act={act} /></span>
         </button>
       </div>

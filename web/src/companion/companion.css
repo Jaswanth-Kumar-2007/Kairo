@@ -66,6 +66,23 @@ html.companion-root, html.companion-root body, html.companion-root #root { backg
 .kai-angry .kai-puff2 { animation-delay: .35s; }
 .kai-nudge .kai-float { animation-duration: 6s; }
 .kai-nudge .kai-book { animation: kai-page 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
+.kai-carried .kai-float { animation: kai-dangle .5s ease-in-out infinite; transform-origin: 60px 20px; }
+.kai-waking .kai-float { animation: act-stretch 1.4s ease-in-out infinite; }
+.kai-waking .kai-yawn { animation: kai-yawn 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.kai-love .kai-float { animation: kai-laugh .9s ease-in-out infinite; }
+.kai-dizzy .kai-float { animation: act-wiggle .5s ease-in-out infinite; }
+.kai-dizzy .kai-orbit { animation: kai-orbit 1.6s linear infinite; transform-origin: 60px 12px; }
+.kai-dizzy .kai-spiral-eyes { animation: act-spin 1.2s linear infinite; transform-box: fill-box; transform-origin: center; }
+.kai-face-think .kai-think { animation: kai-pop 3s ease-out 1 both; }
+.kai-face-shades .kai-shades { animation: kai-drop-in .5s ease-out 1 both; }
+.kai-face-sparkle .kai-sparkles path { animation: kai-twinkle .8s ease-in-out 3; transform-box: fill-box; transform-origin: center; }
+.kai-face-blush .kai-blushes { animation: kai-pop 2.4s ease-out 1 both; }
+@keyframes kai-dangle { 0%,100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+@keyframes kai-yawn { 0%,100% { transform: scale(.6); } 50% { transform: scale(1.15); } }
+@keyframes kai-orbit { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+@keyframes kai-pop { 0% { opacity: 0; transform: scale(.6); } 15%,85% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
+@keyframes kai-drop-in { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes kai-twinkle { 0%,100% { transform: scale(.4); opacity: .3; } 50% { transform: scale(1.2); opacity: 1; } }
 @keyframes kai-laugh { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-4px) rotate(2deg); } }
 @keyframes kai-note { 0% { transform: translateY(6px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
 @keyframes kai-page { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-1.5px) scaleY(1.03); } }

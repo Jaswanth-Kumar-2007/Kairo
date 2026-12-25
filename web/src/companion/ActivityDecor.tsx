@@ -1,5 +1,19 @@
 import type { MascotMood } from '@kairo/contracts';
 
+/** Moods that draw their own eyes (so the normal round eyes are skipped). */
+export const SPECIAL_EYES: ReadonlySet<MascotMood> = new Set<MascotMood>(['love', 'dizzy', 'waking']);
+
+const heart = (cx: number, cy: number, r: number) => `M${cx} ${cy + r} C ${cx - r * 1.6} ${cy - r * 0.1}, ${cx - r * 0.7} ${cy - r * 1.3}, ${cx} ${cy - r * 0.35} C ${cx + r * 0.7} ${cy - r * 1.3}, ${cx + r * 1.6} ${cy - r * 0.1}, ${cx} ${cy + r} Z`;
+const spiral = (cx: number, cy: number) => `M${cx} ${cy} m0 -1.5 a1.5 1.5 0 1 1 -1.5 1.5 a3.2 3.2 0 1 1 3.2 3.2 a5 5 0 1 1 -5 -5`;
+
+/** Eyes for love (hearts), dizzy (spirals) and waking (heavy lids). cx1/cx2/cy are the style's normal eye positions. */
+export function SpecialEyesFor({ mood, cx1, cx2, cy, ink }: { mood: MascotMood; cx1: number; cx2: number; cy: number; ink: string }) {
+  if (mood === 'love') return <g className="kai-heart-eyes">{[cx1, cx2].map((x) => <path key={x} d={heart(x, cy, 7)} fill="#ff5d7a" stroke={ink} strokeWidth="1" />)}</g>;
+  if (mood === 'dizzy') return <g className="kai-spiral-eyes" fill="none" stroke={ink} strokeWidth="2.2" strokeLinecap="round">{[cx1, cx2].map((x) => <path key={x} d={spiral(x, cy)} />)}</g>;
+  if (mood === 'waking') return <g stroke={ink} strokeWidth="3.4" fill="none" strokeLinecap="round">{[cx1, cx2].map((x) => <path key={x} d={`M${x - 7} ${cy + 1} Q${x} ${cy + 5} ${x + 7} ${cy + 1}`} />)}<g fill={ink}>{[cx1, cx2].map((x) => <ellipse key={x} cx={x} cy={cy + 2} rx="3.4" ry="1.6" />)}</g></g>;
+  return null;
+}
+
 /**
  * Props for the four "what you are doing on the computer" moods, shared by both mascot styles.
  * `ink` is the outline/dark colour and `paper` the light fill of the style being drawn.
@@ -40,6 +54,18 @@ export function ActivityDecor({ mood, ink, paper, variant }: { mood: MascotMood;
       </g>
     );
   }
+  if (mood === 'carried') {
+    return <g className="kai-sweatdrop"><path d="M96 34 C 96 34, 90 43, 96 47 C 102 43, 96 34, 96 34 Z" fill="#7cc4f2" stroke={ink} strokeWidth="1.2" /></g>;
+  }
+  if (mood === 'waking') {
+    return <g fill={ink} stroke={paper} strokeWidth=".8" fontFamily="system-ui,sans-serif" fontWeight="800"><text className="kai-note" x="92" y="30" fontSize="14">z</text><text className="kai-note kai-note2" x="102" y="20" fontSize="10">z</text></g>;
+  }
+  if (mood === 'love') {
+    return <g fill="#ff5d7a">{[[16, 40], [100, 34], [58, 8]].map(([x, y], i) => <path key={i} className="kai-note" style={{ animationDelay: `${i * 0.5}s` }} d={heart(x, y, 5)} />)}</g>;
+  }
+  if (mood === 'dizzy') {
+    return <g className="kai-orbit" fill="#f0b429" stroke={ink} strokeWidth=".8">{[[30, 14], [60, 6], [90, 14]].map(([x, y], i) => <path key={i} d={`M${x} ${y - 5} L${x + 1.6} ${y - 1.6} L${x + 5} ${y - 1.4} L${x + 2.4} ${y + 0.9} L${x + 3.2} ${y + 4.4} L${x} ${y + 2.4} L${x - 3.2} ${y + 4.4} L${x - 2.4} ${y + 0.9} L${x - 5} ${y - 1.4} L${x - 1.6} ${y - 1.6} Z`} />)}</g>;
+  }
   if (mood === 'angry') {
     return (
       <g>
@@ -78,4 +104,29 @@ export function ActivityDecor({ mood, ink, paper, variant }: { mood: MascotMood;
     );
   }
   return null;
+}
+
+
+/** One-off expressions drawn over the face (idle flourishes). Positions follow each style's eyes. */
+export type FaceAct = 'shades' | 'think' | 'sparkle' | 'blush';
+export const FACE_ACTS: FaceAct[] = ['shades', 'think', 'sparkle', 'blush'];
+export function ActOverlay({ act, variant, size }: { act: FaceAct; variant: 'ring' | 'orange'; size: number }) {
+  const eyeY = variant === 'ring' ? 60 : 62, x1 = variant === 'ring' ? 47 : 45, x2 = variant === 'ring' ? 73 : 75;
+  return (
+    <svg className={`kai-face-act kai-face-${act}`} width={size} height={size} viewBox="0 0 120 120" aria-hidden="true" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+      {act === 'shades' && (
+        <g className="kai-shades"><rect x={x1 - 11} y={eyeY - 8} width="22" height="15" rx="6" fill="#23232a" stroke="#fff" strokeWidth="1.6" /><rect x={x2 - 11} y={eyeY - 8} width="22" height="15" rx="6" fill="#23232a" stroke="#fff" strokeWidth="1.6" />
+          <path d={`M${x1 + 11} ${eyeY - 3} H${x2 - 11}`} stroke="#fff" strokeWidth="3" /><path d={`M${x1 - 6} ${eyeY - 5} l5 0`} stroke="#fff" strokeWidth="1.6" strokeLinecap="round" opacity=".6" /><path d={`M${x2 - 6} ${eyeY - 5} l5 0`} stroke="#fff" strokeWidth="1.6" strokeLinecap="round" opacity=".6" /></g>
+      )}
+      {act === 'think' && (
+        <g className="kai-think" fill="#fff" stroke="#222" strokeWidth="1.4"><circle cx="92" cy="40" r="2.2" /><circle cx="99" cy="31" r="3.4" /><ellipse cx="106" cy="16" rx="11" ry="8.5" /><text x="106" y="20" fontSize="12" fontWeight="800" textAnchor="middle" fill="#222" stroke="none" fontFamily="system-ui,sans-serif">?</text></g>
+      )}
+      {act === 'sparkle' && (
+        <g className="kai-sparkles" fill="#f0b429" stroke="#222" strokeWidth=".7">{[[20, 28, 6], [100, 22, 7], [104, 62, 4.5], [14, 66, 4]].map(([x, y, r], i) => <path key={i} style={{ animationDelay: `${i * 0.18}s` }} d={`M${x} ${y - r} L${x + r * 0.3} ${y - r * 0.3} L${x + r} ${y} L${x + r * 0.3} ${y + r * 0.3} L${x} ${y + r} L${x - r * 0.3} ${y + r * 0.3} L${x - r} ${y} L${x - r * 0.3} ${y - r * 0.3} Z`} />)}</g>
+      )}
+      {act === 'blush' && (
+        <g className="kai-blushes" fill="#ff7a9a"><ellipse cx={x1 - 8} cy={eyeY + 15} rx="8" ry="5" opacity=".7" /><ellipse cx={x2 + 8} cy={eyeY + 15} rx="8" ry="5" opacity=".7" /><path d="M58 18 c-3 -4 -9 -1 -6 4 l6 6 l6 -6 c3 -5 -3 -8 -6 -4 z" /></g>
+      )}
+    </svg>
+  );
 }

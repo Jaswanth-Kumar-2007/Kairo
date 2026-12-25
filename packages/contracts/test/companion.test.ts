@@ -109,4 +109,11 @@ describe('mascot mood', () => {
     expect(m({ site: 'social', focus: advance(f, 26 * 60_000).run })).toBe('break');   // on a break, scrolling is allowed
     expect(m({ site: 'social', shown: [alert({ overdue: true })] })).toBe('overdue');
   });
+
+  it('a click wakes Kai from the sleeping face', () => {
+    expect(m({ hourLocal: 2 })).toBe('sleeping');
+    expect(m({ hourLocal: 2, awake: true })).toBe('working');
+    expect(m({ quiet: true, awake: true, dueSoon: false })).toBe('idle');
+    expect(m({ hourLocal: 2, awake: true, shown: [alert({})] })).toBe('upcoming');
+  });
 });

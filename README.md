@@ -179,8 +179,8 @@ Get the files from the [latest release](https://github.com/Jaswanth-Kumar-2007/K
 |---|---|---|---|
 | 1 | Try it with nothing to install | [kairo-pi-sepia.vercel.app](https://kairo-pi-sepia.vercel.app) | - |
 | 2 | Use it on my Android phone | `Kairo-Android.apk` | ~59 MB |
-| 3 | Use it on Windows | `Kairo_3.0.0_x64-setup.exe` (or the `.msi` for managed installs) | ~2.4 MB |
-| 4 | Use it on Ubuntu or Debian | `Kairo_3.0.0_amd64.deb` (or the `.AppImage`) | ~5 MB |
+| 3 | Use it on Windows | `Kairo_3.1.0_x64-setup.exe` (or the `.msi` for managed installs) | ~2.4 MB |
+| 4 | Use it on Ubuntu or Debian | `Kairo_3.1.0_amd64.deb` (or the `.AppImage`) | ~5 MB |
 | 5 | Add tasks while browsing in Edge or Chrome | `kairo-extension.zip` | ~0.3 MB |
 
 > Builds are unsigned previews. Windows SmartScreen says *Windows protected your PC*: click **More info → Run anyway**. Android Play Protect may say the app is unrecognised (it uses a debug key): choose **Install anyway**.
@@ -207,23 +207,23 @@ The only client that rings reminders when it is closed (system alarms). It also 
 4. Allow, and why: **Notifications** (reminders, push), **Alarms & reminders** (exact times), **Microphone** (voice typing). Optional: **Usage access** (screen time, focus guard), **Do not disturb access** (silence during Focus), battery **Unrestricted**, and *Autostart* on vivo, Xiaomi and Oppo phones.
 5. To update, install the newer APK over the old one; your data lives in your account.
 
-### 3. Windows (`Kairo_3.0.0_x64-setup.exe`)
+### 3. Windows (`Kairo_3.1.0_x64-setup.exe`)
 The desktop app with the mascot companion (reminder bubbles, focus timer, tray icon), the full planner, grades and assistant, and the private app-time log. Windows 10 or 11, 64-bit (WebView2 is installed automatically if missing).
 1. Double-click the file, then **More info → Run anyway** if SmartScreen appears.
 2. Choose *Install for the current user* (no administrator needed) and finish.
 3. Start **Kairo** from the Start menu and sign in.
 4. Remove it in *Settings → Apps → Installed apps → Kairo*.
 
-Silent install of the `.msi`: `msiexec /i Kairo_3.0.0_x64_en-US.msi /qn`
+Silent install of the `.msi`: `msiexec /i Kairo_3.1.0_x64_en-US.msi /qn`
 
-### 4. Linux (`Kairo_3.0.0_amd64.deb`)
+### 4. Linux (`Kairo_3.1.0_amd64.deb`)
 Ubuntu 22.04 or newer and other Debian-based systems on X11. Built in Docker and started under a virtual display; not used on a real Linux desktop, and Wayland tracking is not claimed.
 ```bash
-sudo apt install ./Kairo_3.0.0_amd64.deb     # pulls WebKitGTK and other libraries
+sudo apt install ./Kairo_3.1.0_amd64.deb     # pulls WebKitGTK and other libraries
 kairo                                          # or open Kairo from the applications menu
 sudo apt remove kairo                          # uninstall
 ```
-Or make it executable and run the AppImage: `chmod +x Kairo_3.0.0_amd64.AppImage && ./Kairo_3.0.0_amd64.AppImage`.
+Or make it executable and run the AppImage: `chmod +x Kairo_3.1.0_amd64.AppImage && ./Kairo_3.1.0_amd64.AppImage`.
 
 ### 5. Browser extension (`kairo-extension.zip`)
 A toolbar popup with today's tasks, quick add, focus mode, a reminder badge, nudges on sites you choose, and a right-click **Add to Kairo** for selected text. Works while the browser is running.
@@ -240,7 +240,7 @@ cd mobile && flutter build apk --release           # Android APK
 docker build --secret id=webenv,src=web/.env.production.local \
   -f docker/linux-test.Dockerfile -t kairo-linux-test .   # Linux .deb in Docker, then smoke-tested
 ```
-To publish a release: `git tag v3.0.0 && git push origin v3.0.0`. The *Release* workflow builds everything and publishes the release page. Optional secret `GOOGLE_SERVICES_JSON` adds push to the CI-built APK.
+To publish a release: `git tag v3.1.0 && git push origin v3.1.0`. The *Release* workflow builds everything and publishes the release page. Optional secret `GOOGLE_SERVICES_JSON` adds push to the CI-built APK.
 
 **The logo** is a black disc with an orange ring and a white dot that circles it. It is the app icon on every platform and the favicon, and it animates on the sign-in screen (left panel on web and desktop), the loading screen and Android's opening screen. It stands still if the device asks for reduced motion.
 
@@ -282,7 +282,7 @@ All pictures below were taken from a local build running against the Firebase em
 
 Two Kai styles (the ring one and the classic orange one) can be switched in Settings → Desktop.
 
-![The mascot states (the four newest, watching, listening, reading and laptop, are in the live /mascot gallery)](docs/images/mascot-states.png)
+![All 21 mascot states in both styles, plus the idle expressions: sunglasses, thought bubble, sparkles and blush](docs/images/mascot-states.png)
 
 ![Focus page in the desktop app](docs/images/desktop-focus.png)
 
@@ -399,7 +399,7 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 ### Desktop companion (Windows)
 | Feature | Status | Notes |
 |---|---|---|
-| **Kai**, built from the Kairo ring icon with eyes and expressions: an animated SVG with 17 states. Four follow the program in front (laughing at a video, chilling to music, reading, working on the laptop; the Windows app reads only the program name, never titles or pages). Two follow the site open in your browser through the extension: **angry** ("focus on your goal") when a focus session is running and you open a social or video site you chose, and a **reading nudge** when you scroll social media outside focus. The extension sends the desktop app only a site *kind* and a focus flag over a local-only connection (127.0.0.1), never an address or title: idle, focused, working, upcoming reminder, overdue, class, break, completed, celebrating, offline, sleeping. The dot on the ring counts your focus block, and Kai rolls when walking | **Verified** in `app.exe` (states seen: reminder, celebrating, focused; all eleven seen in the gallery page) | Motion is CSS only. Settings → Animation: full, calm or off; the system "reduce motion" setting is respected |
+| **Kai**, built from the Kairo ring icon with eyes and expressions: an animated SVG with 21 states plus idle expressions (sunglasses, a thought bubble, sparkles, a blush). Click Kai while it sleeps and it wakes up and stays awake for ten minutes; it makes a surprised face while you carry it, and clicking it a few times gets hearts (many times, dizziness). Four follow the program in front (laughing at a video, chilling to music, reading, working on the laptop; the Windows app reads only the program name, never titles or pages). Two follow the site open in your browser through the extension: **angry** ("focus on your goal") when a focus session is running and you open a social or video site you chose, and a **reading nudge** when you scroll social media outside focus. The extension sends the desktop app only a site *kind* and a focus flag over a local-only connection (127.0.0.1), never an address or title: idle, focused, working, upcoming reminder, overdue, class, break, completed, celebrating, offline, sleeping. The dot on the ring counts your focus block, and Kai rolls when walking | **Verified** in `app.exe` (states seen: reminder, celebrating, focused; all eleven seen in the gallery page) | Motion is CSS only. Settings → Animation: full, calm or off; the system "reduce motion" setting is respected |
 | **Wanders across the screen** when nothing needs you (no bubble, no focus, not asleep, not being dragged); switch off in Settings | **Verified** (window moved to 3 different spots in 40 s in `app.exe`) | Horizontal walk at the height where you left it; faces the way it walks |
 | Transparent, frameless, always-on-top, draggable window; stays out of the taskbar | **Verified** (Windows 11, screenshot and window rectangle) | The window is only as tall as Kai plus any bubbles, so it hides almost nothing |
 | Position is remembered, also after the app is killed | **Verified** (moved the window, hard-killed the app, relaunched: same spot) | First run places it at the bottom right |
@@ -462,7 +462,7 @@ Web, desktop, Android and the extension sign in to the same Firebase account and
 | **Android** (Flutter + Kotlin) | Assistant, import, Vault and Focus verified on an emulator; the release APK signed in to the **live** project and used live Gemini, Firestore and the focus alarm | No physical phone tried. Earlier screen checks used local emulators; the live run covered sign-in, assistant quick add, two confirmed tasks and a focus session. Files over 3 MB cannot be imported on Android yet (web only). Signed with the debug key, so not Play-ready |
 | **Browser extension** (Edge / Chrome, MV3) | Tested in Edge with the real built extension and a real service worker | Popup plus right-click **Add to Kairo** on selected text (kept on this computer as words only, no page address; becomes a task only when you press Add in the popup) plus **background reminders**: toolbar badge (red when overdue), one notification per reminder, snooze and dismiss, focus mode with a minutes-left badge, and focus nudges on sites you choose. Not tried on Chrome, not tried against the live project, not on any store. The right-click entry is registered and the save/confirm path is tested; the browser's native menu itself cannot be clicked by the test tool |
 | **Desktop** (Tauri 2, Windows and Linux) | Windows `app.exe` run, signed in to the live project, mascot, reminders, focus, tray behaviour exercised | The MSI and setup.exe were built locally but never installed. Linux built and started in Docker only (see Desktop). Unsigned, so SmartScreen will warn |
-| **Release `v3.0.0`** | Windows `.exe` and `.msi`, Linux `.deb`, `.AppImage` and `.rpm`, the Android APK and the extension zip, built and published by the Release workflow when the tag is pushed | The 2.0.0 release was published this way and its files listed |
+| **Release `v3.1.0`** | Windows `.exe` and `.msi`, Linux `.deb`, `.AppImage` and `.rpm`, the Android APK and the extension zip, built and published by the Release workflow when the tag is pushed | The 2.0.0 release was published this way and its files listed |
 
 ### Platform
 | Piece | Status |

@@ -72,12 +72,25 @@ fn start_roaming(app: AppHandle, state: RoamState) {
   });
 }
 
+const MAIN_W: f64 = 1180.0;
+const MAIN_H: f64 = 780.0;
+const MAIN_MIN_W: f64 = 900.0;
+const MAIN_MIN_H: f64 = 600.0;
+
 /// Shows the main window and asks it to open `path` (a route such as "/tasks").
 #[tauri::command]
 fn open_main(app: AppHandle, path: Option<String>) {
   if let Some(w) = app.get_webview_window("main") {
     let _ = w.show();
     let _ = w.unminimize();
+    // A hidden or minimized window can be remembered at a collapsed size (a small box showing only the menu). Never open smaller than the app is meant to be.
+    let sf = w.scale_factor().unwrap_or(1.0);
+    if let Ok(size) = w.inner_size() {
+      if (size.width as f64) < MAIN_MIN_W * sf || (size.height as f64) < MAIN_MIN_H * sf {
+        let _ = w.set_size(tauri::LogicalSize::new(MAIN_W, MAIN_H));
+        let _ = w.center();
+      }
+    }
     let _ = w.set_focus();
     if let Some(p) = path {
       let _ = app.emit_to("main", "kairo-navigate", p);
@@ -153,6 +166,8 @@ pub fn run() {
     .plugin(
       tauri_plugin_window_state::Builder::default()
         .with_state_flags(StateFlags::all() - StateFlags::VISIBLE)
+        // Only the mascot's position is remembered. The main window always opens at its normal size: remembering it while hidden or minimized is what produced the tiny window.
+        .with_denylist(&["main"])
         .build(),
     )
     .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
@@ -214,6 +229,10 @@ pub fn run() {
     // Closing a window only hides it: the main window leaves Kairo (and the mascot) running in the tray, and an
     // accidental Alt+F4 on the mascot hides it instead of destroying it. "Quit Kairo" in the tray menu exits.
     .on_window_event(|window, event| {
+      // The mascot page shows a "being carried" face while the window is moved by hand.
+      if let WindowEvent::Moved(_) = event {
+        if window.label() == "companion" { let _ = window.app_handle().emit_to("companion", "kairo-moved", ()); }
+      }
       if let WindowEvent::CloseRequested { api, .. } = event {
         api.prevent_close();
         let _ = window.hide();

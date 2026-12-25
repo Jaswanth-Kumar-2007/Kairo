@@ -48,7 +48,9 @@ test('mascot: reminder bubble appears at its lead time, snooze and dismiss are r
   await page.getByRole('alert').getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(mood(page)).toHaveAttribute('data-mood', 'celebrating');
-  await expect(mood(page)).toHaveAttribute('data-mood', 'working', { timeout: 20_000 });  // the unsnoozed task is still due within a day
+  // Between 23:00 and 06:00 Kai rests by design, so this check cannot expect 'working' at night.
+  const night = new Date().getHours() >= 23 || new Date().getHours() < 6;
+  await expect(mood(page)).toHaveAttribute('data-mood', night ? 'sleeping' : 'working', { timeout: 20_000 });  // the unsnoozed task is still due within a day
 
   await page.goto('/tasks');
   await page.getByRole('button', { name: /Completed/ }).first().click().catch(() => {});
@@ -63,6 +65,8 @@ test('mascot: dismiss never comes back, menu starts and stops focus, timer shown
   await page.reload();
   await expect(page.getByRole('alert')).toHaveCount(0);
 
+  // At night Kai is asleep and the first click only wakes it (by design); the next click opens the menu.
+  if (new Date().getHours() >= 23 || new Date().getHours() < 6) { await page.getByRole('button', { name: /Kairo companion/ }).click(); await page.waitForTimeout(3000); }
   await page.getByRole('button', { name: /Kairo companion/ }).click();
   await page.getByRole('menuitem', { name: /Focus 25 min/ }).click();
   await expect(mood(page)).toHaveAttribute('data-mood', 'focused');
