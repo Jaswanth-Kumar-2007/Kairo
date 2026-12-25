@@ -68,17 +68,30 @@ class Api {
   }
 
   // ---- vault files (bytes live in Supabase Storage; the server only hands out signed links) ----
-  Future<VaultFile> uploadVaultFile(Uint8List bytes, String name, String mimeType) async {
+  Future<VaultFile> uploadVaultFile(Uint8List bytes, String name, String mimeType, {void Function(double fraction)? onProgress}) async {
     if (!vaultMimeTypes.contains(mimeType)) throw ApiException(415, 'Use a PNG, JPEG, WebP, PDF, text or Markdown file.');
     if (bytes.length > vaultMaxFileBytes) throw ApiException(413, 'That file is too large (12 MB maximum).');
     final r = await call('/api/vault/upload-url', {'name': name, 'mimeType': mimeType, 'sizeBytes': bytes.length});
-    http.Response put;
+    int status;
     try {
-      put = await _http.put(Uri.parse(r['uploadUrl'] as String), headers: {'content-type': mimeType}, body: bytes).timeout(const Duration(minutes: 3));
+      onProgress?.call(0);
+      final req = http.StreamedRequest('PUT', Uri.parse(r['uploadUrl'] as String))..headers['content-type'] = mimeType..contentLength = bytes.length;
+      final done = _http.send(req).timeout(const Duration(minutes: 3));
+      var sent = 0;
+      const chunk = 64 * 1024;
+      while (sent < bytes.length) {
+        final end = (sent + chunk < bytes.length) ? sent + chunk : bytes.length;
+        req.sink.add(Uint8List.sublistView(bytes, sent, end));
+        sent = end;
+        onProgress?.call(sent / bytes.length);
+        await Future<void>.delayed(Duration.zero);
+      }
+      await req.sink.close();
+      status = (await done).statusCode;
     } catch (_) {
       throw ApiException(0, 'The upload was interrupted. Check your connection and try again.');
     }
-    if (put.statusCode >= 400) throw ApiException(put.statusCode, 'The upload failed. Try again.');
+    if (status >= 400) throw ApiException(status, 'The upload failed. Try again.');
     return VaultFile(path: r['path'] as String, name: name.length > 200 ? name.substring(0, 200) : name, mimeType: mimeType, sizeBytes: bytes.length);
   }
 

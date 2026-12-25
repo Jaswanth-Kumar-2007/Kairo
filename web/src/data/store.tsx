@@ -26,6 +26,8 @@ export function useData(): Ctx {
 
 const LIVE = (path: string, uid: string) => query(collection(db, `users/${uid}/${path}`), where('deletedAt', '==', null));
 
+export const APP_VERSION = '2.1.0';
+
 export function DataProvider({ user, children }: { user: User; children: ReactNode }) {
   const uid = user.uid;
   const [now, setNow] = useState(Date.now());
@@ -105,11 +107,18 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
   // A finished semester switches its own weekly class reminders off (writes only if something is still ringing).
   useEffect(() => { if (state.ready) actions.tidyClassReminders(); }, [state.ready, state.semesters, state.courses, state.entries, actions]);
 
-  // Register this device (best effort, once per session).
+  // Register this device and keep a heartbeat so every app can show who is online (best effort).
   useEffect(() => {
-    setDoc(doc(db, `users/${uid}/devices/${getDeviceId()}`), {
-      id: getDeviceId(), platform: 'web', name: deviceName(), lastSeenAt: Date.now(), appVersion: '0.1.0',
-    }).catch(() => {});
+    const beat = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      setDoc(doc(db, `users/${uid}/devices/${getDeviceId()}`), {
+        id: getDeviceId(), platform: 'web', name: deviceName(), lastSeenAt: Date.now(), appVersion: APP_VERSION,
+      }).catch(() => {});
+    };
+    beat();
+    const t = setInterval(beat, 60_000);
+    document.addEventListener('visibilitychange', beat);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', beat); };
   }, [uid]);
 
   const value = useMemo(() => ({ state, actions, uid, email: user.email, now }), [state, actions, uid, user.email, now]);

@@ -97,10 +97,12 @@ service cloud.firestore {
     }
     function vaultOk(d, docId, uid) {
       return baseOk(d, docId)
-        && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','kind','title','body','tags','courseId','file'])
-        && inList(d.kind, ['note','file']) && str(d.title, 1, 200) && str(d.body, 0, 20000)
+        && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','kind','title','body','tags','courseId','file','url'])
+        && inList(d.kind, ['note','file','link']) && str(d.title, 1, 200) && str(d.body, 0, 20000)
         && d.tags is list && d.tags.size() <= 20 && idOrNull(d.courseId)
-        && ((d.kind == 'note' && d.file == null)
+        && (d.kind != 'link' || (d.file == null && d.get('url', null) is string && d.url.size() <= 2000 && d.url.matches('https?://[^ ]+')))
+        && (d.kind == 'link' || d.get('url', null) == null)
+        && ((d.kind in ['note','link'] && d.file == null)
             || (d.kind == 'file' && d.file is map
                 && d.file.keys().hasOnly(['path','name','mimeType','sizeBytes'])
                 // a file entry may only point at the owner's own folder (no '..', strict characters)

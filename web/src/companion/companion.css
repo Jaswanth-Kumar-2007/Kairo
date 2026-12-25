@@ -79,3 +79,29 @@ html.companion-root, html.companion-root body, html.companion-root #root { backg
 @keyframes kai-sway { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(5deg); } }
 /* reactions */
 .kai-react-switch .kai-float { animation: kai-hop .5s ease-out 2; }
+
+/* ---- one-off flourishes (Kai picks one now and then; a click pokes it) ---- */
+.kai-act { position: relative; display: inline-block; transform-origin: 50% 90%; }
+.kai-act-hop { animation: act-hop .55s ease-out 2; }
+.kai-act-spin { animation: act-spin 1.1s cubic-bezier(.5, 0, .3, 1) 1; transform-origin: 50% 55%; }
+.kai-act-wiggle { animation: act-wiggle .3s ease-in-out 4; }
+.kai-act-stretch { animation: act-stretch 1.3s ease-in-out 1; }
+.kai-act-wave { animation: act-wiggle .5s ease-in-out 2; }
+.kai-act-poke { animation: act-poke .5s ease-out 1; }
+.kai-act-wink .kai-eyes .kai-eye:last-child { animation: act-wink 1.2s ease-in-out 1 !important; }
+.kai-act-poke .kai-dotg, .kai-act-spin .kai-dotg { transition: transform .6s ease; }
+.kai-wave { position: absolute; top: -4px; right: -6px; font-size: 26px; transform-origin: 70% 80%; animation: act-hand .35s ease-in-out 5; }
+.kai-hearts { position: absolute; inset: 0; pointer-events: none; }
+.kai-hearts i { position: absolute; left: 50%; top: 18%; color: #ff5d7a; font-style: normal; font-size: 18px; opacity: 0; animation: act-heart 1.2s ease-out 1 forwards; }
+.kai-hearts i:nth-child(1) { margin-left: -26px; } .kai-hearts i:nth-child(2) { margin-left: 2px; animation-delay: .15s; font-size: 22px; } .kai-hearts i:nth-child(3) { margin-left: 24px; animation-delay: .3s; }
+@keyframes act-hop { 0%,100% { transform: translateY(0) scale(1, 1); } 20% { transform: translateY(0) scale(1.08, .9); } 55% { transform: translateY(-20px) scale(.96, 1.06); } }
+@keyframes act-spin { to { transform: rotate(360deg); } }
+@keyframes act-wiggle { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-7deg); } 75% { transform: rotate(7deg); } }
+@keyframes act-stretch { 0%,100% { transform: scale(1, 1); } 35% { transform: scale(.9, 1.14); } 65% { transform: scale(1.1, .9); } }
+@keyframes act-poke { 0% { transform: scale(1); } 30% { transform: scale(1.14, .86); } 60% { transform: scale(.94, 1.08); } 100% { transform: scale(1); } }
+@keyframes act-wink { 0%,100% { transform: scaleY(1); } 30%,70% { transform: scaleY(.06); } }
+@keyframes act-hand { 0%,100% { transform: rotate(-18deg); } 50% { transform: rotate(22deg); } }
+@keyframes act-heart { 0% { transform: translateY(0) scale(.5); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-46px) scale(1.1); opacity: 0; } }
+.comp[data-anim="calm"] .kai-act { animation-duration: 1.6s !important; }
+.comp[data-anim="off"] .kai-act, .comp[data-anim="off"] .kai-act * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .kai-act, .kai-act * { animation: none !important; } }

@@ -34,7 +34,7 @@ export function GradesPage() {
           {GRADE_SCALES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select></Field>
       </div>
-      <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={noF} onChange={(e) => { setNoF(e.target.checked); try { localStorage.setItem(NOF_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ } }} /> Leave failed courses (F) out of the GPA <span className="muted small">(off: an F counts as 0, which is how most institutes average. Check your handbook.)</span></label>
+      <label className="toggle" style={{ marginBottom: 12 }}><input type="checkbox" checked={noF} onChange={(e) => { setNoF(e.target.checked); try { localStorage.setItem(NOF_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ } }} /> Leave failed courses (F) out of the GPA <span className="muted small">(off: an F counts as 0, which is how most institutes average. Check your handbook.)</span></label>
       {!state.ready ? <Skeleton /> : state.courses.length === 0 ? (
         <Empty title="No courses yet" hint="Add your courses (with credits) in the Planner, then come back to track grades." />
       ) : (

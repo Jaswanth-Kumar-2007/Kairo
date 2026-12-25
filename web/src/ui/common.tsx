@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { onError } from '../lib/errors';
 import { X } from './Icons';
 
@@ -50,4 +50,31 @@ export function Toasts() {
 
 export function ProgressBar({ value }: { value: number }) {
   return <div className="bar" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${value}%` }} /></div>;
+}
+
+/** A small spinning ring for anything that is loading or saving. Announced to screen readers. */
+export function Spinner({ size = 16, label = 'Loading' }: { size?: number; label?: string }) {
+  return <span className="spinner" role="status" aria-label={label} style={{ width: size, height: size }} />;
+}
+
+/** A password box with a Show / Hide button. */
+export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="pw">
+      <input {...props} className={`input ${props.className ?? ''}`} type={show ? 'text' : 'password'} />
+      <button type="button" className="pw-toggle" onClick={() => setShow(!show)} aria-pressed={show}>{show ? 'Hide' : 'Show'}</button>
+    </div>
+  );
+}
+
+/** Upload progress: a bar with the percentage. */
+export function UploadBar({ percent, label = 'Uploading' }: { percent: number; label?: string }) {
+  const v = Math.max(0, Math.min(100, Math.round(percent)));
+  return (
+    <div className="upload" role="progressbar" aria-valuenow={v} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+      <div className="upload-row"><span>{label}…</span><b>{v}%</b></div>
+      <div className="upload-track"><div className="upload-fill" style={{ width: `${v}%` }} /></div>
+    </div>
+  );
 }

@@ -67,15 +67,21 @@ export function vaultMime(file: File): string {
   return /\.(md|markdown)$/i.test(file.name) ? 'text/markdown' : /\.txt$/i.test(file.name) ? 'text/plain' : '';
 }
 
-export async function uploadVaultFile(file: File): Promise<VaultFileMeta> {
+export async function uploadVaultFile(file: File, onProgress?: (percent: number) => void): Promise<VaultFileMeta> {
   const mimeType = vaultMime(file);
   if (!(VAULT_MIME_TYPES as readonly string[]).includes(mimeType)) throw new ApiError(415, 'bad_type', 'Use a PNG, JPEG, WebP, PDF, text or Markdown file.');
   if (file.size > VAULT_MAX_FILE_BYTES) throw new ApiError(413, 'too_large', 'That file is too large (12 MB maximum).');
   const { path, uploadUrl } = await call<{ path: string; uploadUrl: string }>('/api/vault/upload-url', { method: 'POST', json: { name: file.name, mimeType, sizeBytes: file.size } });
-  let res: Response;
-  try { res = await fetch(uploadUrl, { method: 'PUT', headers: { 'content-type': mimeType }, body: file }); }
-  catch { throw new ApiError(0, 'network', 'The upload was interrupted. Check your connection and try again.'); }
-  if (!res.ok) throw new ApiError(res.status, 'upload_failed', 'The upload failed. Try again.');
+  onProgress?.(0);
+  await new Promise<void>((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', uploadUrl);
+    x.setRequestHeader('content-type', mimeType);
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.((e.loaded / e.total) * 100); };
+    x.onload = () => (x.status >= 200 && x.status < 300 ? (onProgress?.(100), resolve()) : reject(new ApiError(x.status, 'upload_failed', 'The upload failed. Try again.')));
+    x.onerror = () => reject(new ApiError(0, 'network', 'The upload was interrupted. Check your connection and try again.'));
+    x.send(file);
+  });
   return { path, name: file.name.slice(0, 200), mimeType: mimeType as VaultFileMeta['mimeType'], sizeBytes: file.size };
 }
 

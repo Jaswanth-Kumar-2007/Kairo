@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, useNavigate } from 'react-router-dom';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import { isDesktop } from './lib/platform';
 import { auth } from './lib/firebase';
 import { DataProvider } from './data/store';
 import { AuthScreen } from './ui/AuthScreen';
@@ -9,6 +10,7 @@ import { Dashboard } from './pages/Dashboard';
 import { TasksPage } from './pages/Tasks';
 import { PlannerPage } from './pages/Planner';
 import { VaultPage } from './pages/Vault';
+import { NoteEditorPage } from './pages/NoteEditor';
 import { AssistantPage } from './pages/Assistant';
 import { GoalsPage } from './pages/Goals';
 import { GradesPage } from './pages/Grades';
@@ -33,8 +35,23 @@ export default function App() {
 
 function Main() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
+  // The desktop app opens on the sign-in / create-account screen, unless "Keep me signed in on this computer" was ticked there.
+  const [gate, setGate] = useState(() => isDesktop() && !location.pathname.startsWith('/companion'));
+  useEffect(() => {
+    if (!gate) return;
+    let live = true;
+    (async () => {
+      await auth.authStateReady();
+      if (sessionStorage.getItem('kairo.boot') !== '1') {
+        sessionStorage.setItem('kairo.boot', '1');
+        if (localStorage.getItem('kairo.desktop.keep') !== '1' && auth.currentUser) await signOut(auth).catch(() => {});
+      }
+      if (live) setGate(false);
+    })();
+    return () => { live = false; };
+  }, [gate]);
   useEffect(() => onAuthStateChanged(auth, setUser), []);
-  if (user === undefined) return <div className="boot" data-testid="boot"><OrbitMark size={96} /></div>;
+  if (gate || user === undefined) return <div className="boot" data-testid="boot"><OrbitMark size={96} /></div>;
   // The mascot window has no sign-in screen of its own: it stays hidden until the main window has signed in.
   if (!user) return location.pathname.startsWith('/companion') ? null : <AuthScreen />;
   return (
@@ -51,6 +68,7 @@ function Main() {
             <Route path="grades" element={<GradesPage />} />
             <Route path="focus" element={<FocusPage />} />
             <Route path="vault" element={<VaultPage />} />
+            <Route path="vault/:id" element={<NoteEditorPage />} />
             <Route path="assistant" element={<AssistantPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<div className="empty"><b>Page not found</b></div>} />

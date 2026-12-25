@@ -323,17 +323,18 @@ class VaultFile {
 }
 
 class VaultItem {
-  VaultItem({required this.id, required this.kind, required this.title, this.body = '', this.tags = const [], this.courseId, this.file, this.updatedAt = 0});
+  VaultItem({required this.id, required this.kind, required this.title, this.body = '', this.tags = const [], this.courseId, this.file, this.url, this.updatedAt = 0});
   final String id;
   String kind, title, body;
+  String? url;
   List<String> tags;
   String? courseId;
   VaultFile? file;
   int updatedAt;
   factory VaultItem.fromMap(Map<String, dynamic> m) => VaultItem(
       id: m['id'], kind: m['kind'] ?? 'note', title: m['title'] ?? '', body: m['body'] ?? '', tags: _list<String>(m['tags']), courseId: m['courseId'],
-      file: m['file'] == null ? null : VaultFile.fromMap(m['file'] as Map), updatedAt: _i(m['updatedAt']) ?? 0);
-  Map<String, dynamic> editable() => {'kind': kind, 'title': title, 'body': body, 'tags': tags, 'courseId': courseId, 'file': file?.toMap()};
+      file: m['file'] == null ? null : VaultFile.fromMap(m['file'] as Map), url: m['url'] as String?, updatedAt: _i(m['updatedAt']) ?? 0);
+  Map<String, dynamic> editable() => {'kind': kind, 'title': title, 'body': body, 'tags': tags, 'courseId': courseId, 'file': file?.toMap(), 'url': url};
 }
 
 /// One class proposed by OCR/AI. Never saved directly: the user reviews it first.

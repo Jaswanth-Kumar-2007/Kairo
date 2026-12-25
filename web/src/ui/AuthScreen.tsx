@@ -3,8 +3,9 @@ import {
   createUserWithEmailAndPassword, GoogleAuthProvider, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, updateProfile,
 } from 'firebase/auth';
 import { auth, useEmulators } from '../lib/firebase';
-import { Field } from './common';
+import { Field, PasswordInput, Spinner } from './common';
 import { Logo, OrbitMark } from './Icons';
+import { isDesktop } from '../lib/platform';
 
 const MESSAGES: Record<string, string> = {
   'auth/invalid-credential': 'Email or password is incorrect.',
@@ -29,6 +30,7 @@ export function AuthScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const [keep, setKeep] = useState(() => localStorage.getItem('kairo.desktop.keep') === '1');
 
   const fail = (e: unknown) => setError(MESSAGES[(e as { code?: string }).code ?? ''] ?? 'Something went wrong. Please try again.');
 
@@ -36,6 +38,7 @@ export function AuthScreen() {
     e.preventDefault(); setError(''); setInfo('');
     if (mode === 'up' && !name.trim()) return setError('Enter your name.');
     setBusy(true);
+    if (isDesktop()) { try { localStorage.setItem('kairo.desktop.keep', keep ? '1' : '0'); } catch { /* ignore */ } }
     try {
       if (mode === 'up') {
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
@@ -69,10 +72,11 @@ export function AuthScreen() {
             <p className="muted" style={{ margin: '6px 0 0' }}>{mode === 'in' ? 'Sign in to continue.' : 'Your data syncs across Android and the web.'}</p></div>
           {mode === 'up' && <Field label="Name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>}
           <Field label="Email"><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></Field>
-          <Field label="Password"><input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} required /></Field>
+          <Field label="Password"><PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} required /></Field>
+          {isDesktop() && <label className="toggle"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Keep me signed in on this computer</label>}
           {error && <div className="err" role="alert">{error}</div>}
           {info && <div className="muted small" role="status">{info}</div>}
-          <button className="btn primary" disabled={busy} type="submit">{busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : 'Create account'}</button>
+          <button className="btn primary" disabled={busy} type="submit">{busy ? <><Spinner /> Please wait…</> : mode === 'in' ? 'Sign in' : 'Create account'}</button>
           {googleEnabled && <button className="btn" type="button" onClick={google} disabled={busy}>Continue with Google</button>}
           <div className="row small muted" style={{ justifyContent: 'space-between' }}>
             <button type="button" className="btn ghost sm" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setError(''); }}>

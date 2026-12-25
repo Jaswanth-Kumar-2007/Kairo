@@ -8,7 +8,7 @@ import { focusStore, useFocusPlan, useFocusRun } from '../data/focusStore';
 import { fmtClock, useFocusTicker } from '../data/useFocusTicker';
 import { focusSource } from '../lib/platform';
 import { MOOD_LABEL } from './Mascot';
-import { Kai, getStyle, type KaiStyle } from './Kai';
+import { IDLE_ACTS, Kai, getStyle, type KaiAct, type KaiStyle } from './Kai';
 import { applyWatch, fitCompanion, getAnim, getRoam, savePositions, setRoamState, listenTauri, markPlaced, mascotEnabled, openMain, placeCompanionDefault, setMascotEnabled, setMascotVisible, wasPlaced, type AnimLevel } from './bridge';
 import './companion.css';
 
@@ -35,6 +35,7 @@ export function Companion() {
   const [style, setKaiStyle] = useState<KaiStyle>(getStyle);
   const [shy, setShy] = useState(false);
   const [glance, setGlance] = useState(0);
+  const [act, setAct] = useState<KaiAct | null>(null);
 
   useEffect(() => { document.documentElement.classList.add('companion-root'); return () => document.documentElement.classList.remove('companion-root'); }, []);
   // Follow the main app's theme.
@@ -84,6 +85,21 @@ export function Companion() {
   // Kai wanders along the screen only when nothing needs you: no bubbles, no focus session, not asleep, not being dragged, menu closed.
   const idleEnough = shown.length === 0 && !run && mood !== 'sleeping' && !menu && !dragging && mood !== 'celebrating';
   useEffect(() => { setRoamState(roamOn, !idleEnough); }, [roamOn, idleEnough]);
+  // Little flourishes: while nothing needs you Kai plays a random one every 7 to 16 seconds; a click makes it react at once.
+  const play = useCallback((a: KaiAct) => {
+    if (anim === 'off') return;
+    setAct(a);
+    if (a === 'look') { setGlance(5); setTimeout(() => setGlance(-5), 500); setTimeout(() => setGlance(0), 1000); }
+    setTimeout(() => setAct((cur) => (cur === a ? null : cur)), a === 'spin' ? 1300 : a === 'look' ? 1100 : 1500);
+  }, [anim]);
+  useEffect(() => {
+    if (!idleEnough || anim === 'off') return;
+    const pool: KaiAct[] = anim === 'calm' ? ['wink', 'wiggle', 'look'] : IDLE_ACTS;
+    let t: ReturnType<typeof setTimeout>;
+    const next = () => { t = setTimeout(() => { play(pool[Math.floor(Math.random() * pool.length)]); next(); }, 7000 + Math.random() * 9000); };
+    next();
+    return () => clearTimeout(t);
+  }, [idleEnough, anim, play]);
   useEffect(() => {
     if (!dragging) return;
     const up = () => setTimeout(() => setDragging(false), 8000);
@@ -151,8 +167,8 @@ export function Companion() {
       )}
       <div className="stage">
         {run && <span className="chip-timer" data-testid="mascot-timer" aria-label={run.phase === 'focus' ? 'Focus time left' : 'Break time left'}>{fmtClock(remainingMs(run, clock))}</span>}
-        <button className="kai-btn" data-tauri-drag-region aria-label="Kairo companion: drag to move, press Enter for the menu" aria-expanded={menu} onPointerDown={() => setDragging(true)} onClick={() => setMenu((m) => !m)} title={MOOD_LABEL[mood]}>
-          <span data-tauri-drag-region style={{ display: 'block', pointerEvents: 'none' }}><Kai style={style} mood={mood} progress={run ? progress(run, clock) : null} facing={roam.dir} walking={roam.moving && idleEnough} shy={shy} glance={glance} /></span>
+        <button className="kai-btn" data-tauri-drag-region aria-label="Kairo companion: drag to move, press Enter for the menu" aria-expanded={menu} onPointerDown={() => setDragging(true)} onClick={() => { play('poke'); setMenu((m) => !m); }} title={MOOD_LABEL[mood]}>
+          <span data-tauri-drag-region style={{ display: 'block', pointerEvents: 'none' }}><Kai style={style} mood={mood} progress={run ? progress(run, clock) : null} facing={roam.dir} walking={roam.moving && idleEnough} shy={shy} glance={glance} act={act} /></span>
         </button>
       </div>
     </div>

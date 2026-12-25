@@ -73,6 +73,10 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
               ]),
               const SectionTitle('Reminder health'),
               _healthSection(context),
+              const SectionTitle('Your devices'),
+              const _DevicesTile(),
+              const SectionTitle('Recent activity'),
+              const _ActivityTile(),
               const SectionTitle('Push notifications'),
               const _PushTile(),
               const SectionTitle('AI provider (optional)'),
@@ -268,6 +272,46 @@ class _PushTileState extends State<_PushTile> {
       ),
       Row(children: [OutlinedButton(key: const Key('push-test'), onPressed: _busy || !_on ? null : () async { setState(() { _busy = true; _note = null; }); final m = await Push.test(); if (mounted) setState(() { _busy = false; _note = m; }); }, child: const Text('Send a test to my devices'))]),
       if (_note != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_note!, key: const Key('push-note'), style: TextStyle(color: muted, fontSize: 12.5))),
+    ]);
+  }
+}
+
+/// Every app signed in to this account. A green dot means that app is open right now (it checks in every minute).
+class _DevicesTile extends StatelessWidget {
+  const _DevicesTile();
+  @override
+  Widget build(BuildContext context) {
+    final s = StoreScope.of(context);
+    final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: .6);
+    if (s.devices.isEmpty) return Text('No devices have checked in yet.', style: TextStyle(color: muted));
+    return Column(children: [
+      for (final d in s.devices)
+        Builder(builder: (c) {
+          final last = ((d['lastSeenAt'] as num?) ?? 0).toInt();
+          final me = d['id'] == s.deviceId;
+          final online = me || s.now - last < 150000;
+          return ListTile(
+            key: Key('device-${d['id']}'), contentPadding: EdgeInsets.zero, dense: true,
+            leading: Icon(Icons.circle, size: 12, color: online ? const Color(0xFF2FB457) : muted),
+            title: Text('${d['name'] ?? 'Device'}${me ? '  (this device)' : ''}'),
+            subtitle: Text(online ? 'Online' : 'Offline, last seen ${relTime(last, s.now)}', style: TextStyle(color: online ? const Color(0xFF2A9D4F) : muted)),
+          );
+        }),
+    ]);
+  }
+}
+
+class _ActivityTile extends StatelessWidget {
+  const _ActivityTile();
+  @override
+  Widget build(BuildContext context) {
+    final s = StoreScope.of(context);
+    final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: .6);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (s.activity.isEmpty) Text('Nothing yet.', style: TextStyle(color: muted))
+      else for (final a in s.activity.take(6)) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [Expanded(child: Text(a['label'] as String, maxLines: 1, overflow: TextOverflow.ellipsis)), Text(relTime(a['at'] as int, s.now), style: TextStyle(fontSize: 12, color: muted))])),
+      const SizedBox(height: 6),
+      OutlinedButton(key: const Key('clear-activity'), onPressed: s.activity.isEmpty ? null : s.clearActivity, child: const Text('Clear activity')),
     ]);
   }
 }

@@ -86,7 +86,7 @@ export function AssistantPage() {
       if (a.type === 'create_task') {
         actions.createTask({ title: a.title, description: a.notes, priority: a.priority, dueAt: a.dueLocal ? fromInputDateTime(a.dueLocal, tz) : null });
       } else if (a.type === 'create_note') {
-        actions.saveVaultItem(null, { kind: 'note', title: a.title, body: a.body, tags: ['assistant'], courseId: null, file: null });
+        actions.saveVaultItem(null, { kind: 'note', title: a.title, body: a.body, tags: ['assistant'], courseId: null, file: null, url: null });
       } else {
         const t = state.tasks.find((x) => x.id === a.taskId);
         if (!t) return 'That task no longer exists.';

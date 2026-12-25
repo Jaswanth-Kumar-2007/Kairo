@@ -11,7 +11,7 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   final _name = TextEditingController(), _email = TextEditingController(), _pw = TextEditingController();
-  bool _signup = false, _busy = false;
+  bool _signup = false, _busy = false, _showPw = false;
   String _error = '', _info = '';
 
   static const _msg = {
@@ -75,11 +75,11 @@ class _AuthScreenState extends State<AuthScreen> {
                 if (_signup) ...[TextField(controller: _name, decoration: const InputDecoration(labelText: 'Name'), textCapitalization: TextCapitalization.words, autofillHints: const [AutofillHints.name]), const SizedBox(height: 12)],
                 TextField(controller: _email, decoration: const InputDecoration(labelText: 'Email'), keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email]),
                 const SizedBox(height: 12),
-                TextField(controller: _pw, decoration: const InputDecoration(labelText: 'Password'), obscureText: true, onSubmitted: (_) => _submit(), autofillHints: [_signup ? AutofillHints.newPassword : AutofillHints.password]),
+                TextField(controller: _pw, decoration: InputDecoration(labelText: 'Password', suffixIcon: IconButton(key: const Key('toggle-password'), tooltip: _showPw ? 'Hide password' : 'Show password', icon: Icon(_showPw ? Icons.visibility_off_outlined : Icons.visibility_outlined), onPressed: () => setState(() => _showPw = !_showPw))), obscureText: !_showPw, onSubmitted: (_) => _submit(), autofillHints: [_signup ? AutofillHints.newPassword : AutofillHints.password]),
                 if (_error.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error, style: TextStyle(color: t.colorScheme.error), semanticsLabel: 'Error: $_error')),
                 if (_info.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_info)),
                 const SizedBox(height: 18),
-                FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? 'Please wait…' : _signup ? 'Create account' : 'Sign in')),
+                FilledButton(onPressed: _busy ? null : _submit, child: _busy ? const Row(mainAxisAlignment: MainAxisAlignment.center, children: [SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4)), SizedBox(width: 10), Text('Please wait…')]) : Text(_signup ? 'Create account' : 'Sign in')),
                 const SizedBox(height: 8),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   TextButton(onPressed: () => setState(() { _signup = !_signup; _error = ''; }), child: Text(_signup ? 'Have an account? Sign in' : 'New here? Create an account')),

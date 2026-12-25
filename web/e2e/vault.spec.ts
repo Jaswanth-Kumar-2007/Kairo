@@ -33,7 +33,10 @@ test('vault: note, file upload, search, open, delete (and storage is cleaned up)
   await page.getByLabel('Title').fill('Exam tips');
   await page.getByLabel('Note', { exact: true }).fill('Start with past papers.');
   await page.getByLabel('Tags').fill('Exam, physics, exam');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Bold' }).click();                       // toolbar inserts **text**
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved')).toBeVisible();
+  await page.getByRole('button', { name: '← Vault' }).click();
   await expect(page.getByTestId('vault-row')).toHaveCount(1);
   await expect.poll(async () => (await docs('vaultItems')).length).toBe(1);
   expect((await docs('vaultItems'))[0]!.tags).toEqual(['exam', 'physics']);   // lower-cased and de-duplicated
@@ -77,4 +80,49 @@ test('vault: note, file upload, search, open, delete (and storage is cleaned up)
   await expect(page.getByTestId('vault-row')).toHaveCount(1);
   await expect.poll(async () => (await stored()).length).toBe(0);
   await expect.poll(async () => (await docs('vaultItems')).find((d) => d.kind === 'file')?.deletedAt ?? null).not.toBeNull();
+});
+
+test('vault: a saved link, a YouTube video, upload progress bar and clear activity', async ({ page }) => {
+  const mail = `links${Date.now()}@example.com`;
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New here? Create an account' }).click();
+  await page.getByLabel('Name').fill('Lin Ks');
+  await page.getByLabel('Email').fill(mail);
+  await page.getByLabel('Password').fill('correct-horse-9');
+  // show / hide password
+  await page.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(page.getByLabel('Password')).toHaveAttribute('type', 'text');
+  await page.getByRole('button', { name: 'Hide', exact: true }).click();
+  await expect(page.getByLabel('Password')).toHaveAttribute('type', 'password');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /Lin/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByPlaceholder(/Add a task/).fill('Read chapter 1');
+  await page.getByPlaceholder(/Add a task/).press('Enter');
+  await expect(page.getByText('Read chapter 1').first()).toBeVisible();
+  await expect(page.getByText('Recent activity')).toHaveCount(0);          // no longer on the dashboard
+
+  await page.getByRole('link', { name: 'Vault' }).first().click();
+  await page.getByRole('button', { name: 'Link', exact: true }).click();
+  await page.getByLabel('Web address').fill('not a link');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('alert')).toContainText('http');
+  await page.getByLabel('Web address').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  await page.getByLabel('Title').fill('Lecture 1');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('vault-row')).toHaveCount(1);
+  await expect(page.getByTestId('vault-row')).toContainText('Video');
+  await expect(page.getByTestId('vault-row')).toContainText('#youtube');
+  await page.getByRole('button', { name: /^Links \(1\)/ }).click();
+  await expect(page.getByTestId('vault-row')).toHaveCount(1);
+  await page.getByRole('button', { name: /^Files \(0\)/ }).click();
+  await expect(page.getByTestId('vault-row')).toHaveCount(0);
+
+  // activity lives in Settings with a Clear button
+  await page.getByRole('link', { name: 'Settings' }).first().click();
+  await expect(page.getByTestId('activity')).toContainText('Read chapter 1');
+  await page.getByRole('button', { name: 'Clear activity' }).click();
+  await expect(page.getByText('Nothing yet.')).toBeVisible();
+  // the toggles are single switches, not a circle plus a box
+  await expect(page.getByLabel('Reminders enabled')).toBeVisible();
+  await expect(page.getByText('Online').first()).toBeVisible();            // this device shows as online
 });

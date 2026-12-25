@@ -86,9 +86,6 @@ class _HomeScreenState extends State<HomeScreen> {
             Row(children: [Text('Completion', style: TextStyle(color: muted)), const Spacer(), Text('$rate%')]),
             const SizedBox(height: 6),
             ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: rate / 100, minHeight: 6, backgroundColor: t.colorScheme.surfaceContainerHighest)),
-            const SectionTitle('Recent activity'),
-            if (s.activity.isEmpty) Text('Activity from your tasks and courses will show up here.', style: TextStyle(color: muted))
-            else for (final a in s.activity.take(6)) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [Expanded(child: Text(a['label'] as String, maxLines: 1, overflow: TextOverflow.ellipsis)), Text(relTime(a['at'] as int, s.now), style: TextStyle(fontSize: 12, color: muted))])),
           ],
         ]),
       ),

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { collection, getDocs, writeBatch } from 'firebase/firestore';
+import { collection, getDocs, onSnapshot, writeBatch } from 'firebase/firestore';
 import { deleteUser, EmailAuthProvider, reauthenticateWithCredential, signOut } from 'firebase/auth';
 import { AI_PROVIDERS, aiProvider, isValidTimeZone, type AiProviderId, type Preferences } from '@kairo/contracts';
 import { aiModels, aiTest, getPushFromHere, pushPurge, pushSend, setPushFromHere } from '../lib/api';
@@ -7,8 +7,8 @@ import { auth, db } from '../lib/firebase';
 import { useData } from '../data/store';
 import { lifecycle } from '../data/lifecycle';
 import { ValidationError } from '../data/actions';
-import { hhmmToMin, minToHHMM } from '../lib/format';
-import { Field, Modal } from '../ui/common';
+import { hhmmToMin, minToHHMM, relTime } from '../lib/format';
+import { Field, Modal, PasswordInput, Spinner } from '../ui/common';
 import { vaultRemoveFile } from '../lib/api';
 import { clearAiConfig, getAiConfig, maskKey, setAiConfig } from '../lib/aiKey';
 
@@ -59,17 +59,18 @@ export function SettingsPage() {
             {(['system', 'light', 'dark'] as const).map((t) => <button key={t} aria-pressed={draft.theme === t} onClick={() => set('theme', t)}>{t[0].toUpperCase() + t.slice(1)}</button>)}</div>
         </section>
         <section className="stack"><h2>Notifications</h2>
-          <label className="row"><input type="checkbox" checked={draft.notificationsEnabled} onChange={(e) => set('notificationsEnabled', e.target.checked)} /> Reminders enabled</label>
+          <label className="toggle"><input type="checkbox" checked={draft.notificationsEnabled} onChange={(e) => set('notificationsEnabled', e.target.checked)} /> Reminders enabled</label>
           <div className="muted small">Reminders are delivered by the Android app, even when it is closed. The website plans and syncs them but does not show notifications itself. In the desktop app, the mascot shows them as bubbles while the app is running.</div>
           <div className="field"><span className="label">Default reminders for new tasks with a deadline</span><div className="chips">{OFFSETS.map(([m, l]) => (
             <button key={m} className="chip" aria-pressed={draft.defaultReminderOffsetsMin.includes(m)} onClick={() => set('defaultReminderOffsetsMin', draft.defaultReminderOffsetsMin.includes(m) ? draft.defaultReminderOffsetsMin.filter((x) => x !== m) : [...draft.defaultReminderOffsetsMin, m])}>{l}</button>))}</div></div>
           <Field label="Snooze length (minutes)"><input className="input" style={{ maxWidth: 140 }} inputMode="numeric" value={draft.snoozeMinutes} onChange={(e) => set('snoozeMinutes', Math.max(1, Math.min(1440, Number(e.target.value.replace(/\D/g, '')) || 1)))} aria-label="Snooze minutes" /></Field>
-          <label className="row"><input type="checkbox" checked={draft.quietHours.enabled} onChange={(e) => set('quietHours', { ...draft.quietHours, enabled: e.target.checked })} /> Quiet hours</label>
+          <label className="toggle"><input type="checkbox" checked={draft.quietHours.enabled} onChange={(e) => set('quietHours', { ...draft.quietHours, enabled: e.target.checked })} /> Quiet hours</label>
           {draft.quietHours.enabled && <div className="grid2" style={{ maxWidth: 360 }}>
             <Field label="From"><input className="input" type="time" value={minToHHMM(draft.quietHours.startMin)} onChange={(e) => e.target.value && set('quietHours', { ...draft.quietHours, startMin: hhmmToMin(e.target.value) })} /></Field>
             <Field label="Until"><input className="input" type="time" value={minToHHMM(draft.quietHours.endMin)} onChange={(e) => e.target.value && set('quietHours', { ...draft.quietHours, endMin: hhmmToMin(e.target.value) })} /></Field></div>}
         </section>
         <DevicesSection />
+        <ActivitySection />
         <PushSection />
         <AiKeySection />
         {isDesktop() && <DesktopSection />}
@@ -136,7 +137,7 @@ function DeleteAccount({ onClose }: { onClose: () => void }) {
       <button className="btn danger" onClick={run} disabled={busy || confirm !== 'DELETE'}>{busy ? 'Deleting…' : 'Delete everything'}</button></>}>
       <div className="modal-body">
         <p style={{ margin: 0 }}>This permanently deletes your account and all tasks, courses, goals and reminders on every device. It cannot be undone.</p>
-        {auth.currentUser?.providerData.some((p) => p.providerId === 'password') && <Field label="Password"><input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" aria-label="Confirm password" /></Field>}
+        {auth.currentUser?.providerData.some((p) => p.providerId === 'password') && <Field label="Password"><PasswordInput value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" aria-label="Confirm password" /></Field>}
         <Field label="Type DELETE to confirm"><input className="input" value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-label="Type DELETE" /></Field>
         {err && <div className="err" role="alert">{err}</div>}
       </div>
@@ -159,23 +160,23 @@ function DesktopSection() {
   return (
     <section className="stack"><h2>Desktop companion</h2>
       <div className="muted small">Kai, the mascot, stays on top of your windows and shows reminders as bubbles. It only uses what is already stored on this computer, so it keeps working offline.</div>
-      <label className="row"><input type="checkbox" checked={shown} onChange={(e) => { setShown(e.target.checked); setMascotEnabled(e.target.checked); setMascotVisible(e.target.checked); }} /> Show the mascot</label>
-      <label className="row"><input type="checkbox" checked={roam} onChange={(e) => { setRoamS(e.target.checked); setRoamPref(e.target.checked); }} /> Let Kai wander along the bottom of the screen when nothing needs you</label>
+      <label className="toggle"><input type="checkbox" checked={shown} onChange={(e) => { setShown(e.target.checked); setMascotEnabled(e.target.checked); setMascotVisible(e.target.checked); }} /> Show the mascot</label>
+      <label className="toggle"><input type="checkbox" checked={roam} onChange={(e) => { setRoamS(e.target.checked); setRoamPref(e.target.checked); }} /> Let Kai wander along the bottom of the screen when nothing needs you</label>
       <Field label="Mascot style">
         <select className="input" style={{ maxWidth: 260 }} value={kstyle} onChange={(e) => { const v = e.target.value as KaiStyle; setKstyle(v); setStyle(v); }}>
           <option value="ring">Ring: the Kairo icon with a face</option><option value="orange">Orange: the classic round Kai</option>
         </select>
       </Field>
-      <label className="row"><input type="checkbox" checked={react} onChange={(e) => { setReact(e.target.checked); setReactionsPref(e.target.checked); applyWatch(); }} /> Kai reacts to what I do: looks around when I switch apps, closes its eyes while I type in a password box</label>
+      <label className="toggle"><input type="checkbox" checked={react} onChange={(e) => { setReact(e.target.checked); setReactionsPref(e.target.checked); applyWatch(); }} /> Kai reacts to what I do: looks around when I switch apps, closes its eyes while I type in a password box</label>
       <div className="muted small" style={{ marginTop: -6 }}>Kai only learns two yes/no facts: “did the window change?” and “is the focused box a password box?”. It never reads window titles, page text or keystrokes, and does not store or send these facts.</div>
-      <label className="row"><input type="checkbox" checked={track} onChange={(e) => { setTrack(e.target.checked); setTrackPref(e.target.checked); applyWatch(); }} /> Keep a private log of how long I use each program (off by default)</label>
+      <label className="toggle"><input type="checkbox" checked={track} onChange={(e) => { setTrack(e.target.checked); setTrackPref(e.target.checked); applyWatch(); }} /> Keep a private log of how long I use each program (off by default)</label>
       <div className="muted small" style={{ marginTop: -6 }}>Stores only the program name and seconds per day, in a file on this computer. Never uploaded, no window titles, idle time not counted. See it on the Focus page, where you can also delete it.</div>
       <Field label="Animation">
         <select className="input" style={{ maxWidth: 220 }} value={anim} onChange={(e) => { const v = e.target.value as AnimLevel; setAnimState(v); setAnim(v); }}>
           <option value="full">Full</option><option value="calm">Calm (slow, little movement)</option><option value="off">Off (still)</option>
         </select>
       </Field>
-      <label className="row"><input type="checkbox" disabled={auto === null} checked={!!auto} onChange={async (e) => {
+      <label className="toggle"><input type="checkbox" disabled={auto === null} checked={!!auto} onChange={async (e) => {
         setErr('');
         try { setAuto(await setAutostart(e.target.checked)); } catch (x) { setErr(`Couldn’t change this: ${String(x)}`); }
       }} /> Start Kairo when I sign in to this computer (opens in the tray with the mascot)</label>
@@ -220,7 +221,7 @@ function AiKeySection() {
       <Field label="Model (optional)"><input className="input" list="ai-models" value={model} onChange={(e) => { setModel(e.target.value); setError(''); }} placeholder={info.defaultModel || 'Kairo’s default Gemini model'} spellCheck={false} autoComplete="off" /></Field>
       <datalist id="ai-models">{[...new Set([...listed, ...info.models])].map((m) => <option key={m} value={m} />)}</datalist>
       {!info.canReadPdf && <div className="muted small">{info.label} cannot read PDF timetables here; for those, Kairo’s shared AI is used automatically.</div>}
-      <Field label={`${info.label} API key`}><input className="input" type="password" autoComplete="off" spellCheck={false} value={value} onChange={(e) => { setValue(e.target.value); setError(''); }} placeholder={current ? 'Paste a new key to replace it' : 'Paste your key'} aria-label={`${info.label} API key`} /></Field>
+      <Field label={`${info.label} API key`}><PasswordInput autoComplete="off" spellCheck={false} value={value} onChange={(e) => { setValue(e.target.value); setError(''); }} placeholder={current ? 'Paste a new key to replace it' : 'Paste your key'} aria-label={`${info.label} API key`} /></Field>
       {error && <div role="alert" className="error">{error}</div>}
       {status && <div role="status" data-testid="ai-status" className={status.ok ? 'muted small' : 'error'}>{status.text}</div>}
       <div className="row">
@@ -236,22 +237,38 @@ function AiKeySection() {
 /** Every app you are signed in on registers itself here, so you can see that they all share one account and one set of data. */
 function DevicesSection() {
   const { uid } = useData();
-  const [list, setList] = useState<{ id: string; name: string; platform: string; lastSeenAt: number }[] | null>(null);
+  type Dev = { id: string; name: string; platform: string; lastSeenAt: number };
+  const [list, setList] = useState<Dev[] | null>(null);
+  const [tick, setTick] = useState(Date.now());
   useEffect(() => {
-    let live = true;
-    getDocs(collection(db, `users/${uid}/devices`)).then((s) => { if (live) setList(s.docs.map((d) => d.data() as { id: string; name: string; platform: string; lastSeenAt: number }).sort((a, b) => b.lastSeenAt - a.lastSeenAt)); }).catch(() => { if (live) setList([]); });
-    return () => { live = false; };
+    const off = onSnapshot(collection(db, `users/${uid}/devices`), (s) => setList(s.docs.map((d) => d.data() as Dev).sort((a, b) => b.lastSeenAt - a.lastSeenAt)), () => setList([]));
+    const t = setInterval(() => setTick(Date.now()), 20_000);
+    return () => { off(); clearInterval(t); };
   }, [uid]);
   const me = getDeviceId();
+  const online = (d: Dev) => d.id === me || tick - d.lastSeenAt < 150_000;
   return (
     <section className="stack"><h2>Your devices</h2>
-      <div className="muted small">Everything below is the same account on every app: tasks, semesters, grades, reminders and settings sync between them. Your AI key is the one exception: each app keeps its own.</div>
-      {list === null ? <div className="muted small">Loading…</div> : list.length === 0 ? <div className="muted small">No devices have checked in yet.</div> : (
+      <div className="muted small">Everything below is the same account on every app: tasks, semesters, grades, reminders and settings sync between them. A green dot means that app is open right now. Your AI key is the one exception: each app keeps its own.</div>
+      {list === null ? <div className="muted small"><Spinner /> Loading…</div> : list.length === 0 ? <div className="muted small">No devices have checked in yet.</div> : (
         <div className="list" data-testid="devices">{list.map((d) => (
           <div className="row" key={d.id} style={{ justifyContent: 'space-between', padding: '4px 0' }}>
-            <span>{d.platform === 'android' ? 'Android app' : d.name}{d.id === me && <span className="tag" style={{ marginLeft: 8 }}>This device</span>}</span>
-            <span className="muted small">last seen {new Date(d.lastSeenAt).toLocaleString()}</span>
+            <span className="row" style={{ gap: 8 }}><span className={`dot ${online(d) ? 'on' : ''}`} aria-hidden="true" />{d.platform === 'android' ? 'Android app' : d.name}{d.id === me && <span className="tag">This device</span>}</span>
+            <span className={online(d) ? 'small online' : 'muted small'}>{online(d) ? 'Online' : `Offline, last seen ${new Date(d.lastSeenAt).toLocaleString()}`}</span>
           </div>))}</div>)}
+    </section>
+  );
+}
+
+function ActivitySection() {
+  const { state, actions, now } = useData();
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="stack"><h2>Recent activity</h2>
+      <div className="muted small">A short log of what you created, completed and deleted. It stays on your account only.</div>
+      {state.activity.length === 0 ? <div className="muted small">Nothing yet.</div> : (
+        <div className="list" data-testid="activity">{state.activity.slice(0, 8).map((a) => <div key={a.id} className="row small" style={{ padding: '4px 0' }}><span className="grow">{a.label}</span><span className="faint">{relTime(a.at, now)}</span></div>)}</div>)}
+      <div><button className="btn" disabled={busy || state.activity.length === 0} onClick={() => { setBusy(true); try { actions.clearActivity(); } finally { setBusy(false); } }}>Clear activity</button></div>
     </section>
   );
 }
@@ -263,7 +280,7 @@ function PushSection() {
   return (
     <section className="stack"><h2>Push to my phone</h2>
       <div className="muted small">The Android app gets a short message from this device (for example “New task”), even when it is closed. Turn it on in the Android app’s Settings first. Reminders do not depend on this: they come from alarms on the phone itself.</div>
-      <label className="check"><input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); setPushFromHere(e.target.checked); }} /> Tell my phone when I add a task here</label>
+      <label className="toggle"><input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); setPushFromHere(e.target.checked); }} /> Tell my phone when I add a task here</label>
       <div className="row"><button className="btn" disabled={busy} onClick={async () => {
         setBusy(true); setNote('');
         try { const r = await pushSend('Kairo test', 'Push is working. This came from the website.', 'test'); setNote(r.sent > 0 ? `Sent to ${r.sent} device${r.sent === 1 ? '' : 's'}.` : 'No device received it. Open the Android app and turn push on in its Settings.'); }
@@ -287,7 +304,7 @@ function BrowserPush() {
       {!support.ok ? <div className="muted small">{support.why}</div> : (
         <>
           <div className="muted small">Messages from your other devices appear as browser notifications, even when this tab is closed (the browser itself must be running). Each browser turns this on for itself.</div>
-          <label className="check"><input type="checkbox" checked={on} disabled={busy} aria-label="Notifications in this browser" onChange={async (e) => {
+          <label className="toggle"><input type="checkbox" checked={on} disabled={busy} aria-label="Notifications in this browser" onChange={async (e) => {
             setBusy(true); setNote('');
             if (e.target.checked) { const r = await enableWebPush(); setOn(r.ok); setNote(r.message); } else { await disableWebPush(); setOn(false); setNote('Turned off for this browser.'); }
             setBusy(false);

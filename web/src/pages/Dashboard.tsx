@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { classesInSession, isOpen, minutesSinceMidnight, startOfDay, taskStats, zonedParts, type Task } from '@kairo/contracts';
 import { useData } from '../data/store';
-import { fmtWhen, fromInputDateTime, greeting, longDate, minToHHMM, relTime } from '../lib/format';
+import { fmtWhen, fromInputDateTime, greeting, longDate, minToHHMM } from '../lib/format';
 import { TaskEditor, TaskRow } from '../ui/TaskParts';
 import { Empty, ProgressBar, Skeleton } from '../ui/common';
 import { Plus } from '../ui/Icons';
@@ -110,9 +110,6 @@ export function Dashboard() {
             </div>
             <div style={{ marginTop: 10 }}><div className="row small muted" style={{ justifyContent: 'space-between', marginBottom: 6 }}><span>Completion</span><span>{stats.completionRate}%</span></div><ProgressBar value={stats.completionRate} /></div>
 
-            <div className="section-head section"><h2>Recent activity</h2></div>
-            {state.activity.length === 0 ? <div className="muted small">Activity from your tasks and courses will show up here.</div>
-              : state.activity.slice(0, 6).map((a) => <div key={a.id} className="row small" style={{ padding: '5px 0' }}><span className="grow">{a.label}</span><span className="faint">{relTime(a.at, now)}</span></div>)}
           </div>
         </div>
       )}

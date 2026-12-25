@@ -287,12 +287,18 @@ export class Actions {
 
   // ---- knowledge vault ----
   /** Create or edit a vault entry. A file's bytes are already in storage by the time this is called (see lib/api uploadVaultFile). */
-  saveVaultItem(prev: VaultItem | null, input: Pick<VaultItem, 'kind' | 'title' | 'body' | 'tags' | 'courseId' | 'file'>): string {
+  saveVaultItem(prev: VaultItem | null, input: Pick<VaultItem, 'kind' | 'title' | 'body' | 'tags' | 'courseId' | 'file' | 'url'>): string {
     const now = Date.now();
     const full: VaultItem = prev ? { ...prev, ...input } : { id: newId('v'), ...this.stamp(now), ...input };
-    const b = this.upsert('vaultItems', VaultItemSchema, prev, full, ['title', 'body', 'tags', 'courseId'], 'vault item');
+    const b = this.upsert('vaultItems', VaultItemSchema, prev, full, ['title', 'body', 'tags', 'courseId', 'url'], 'vault item');
     this.commit(b, 'vault item');
     return full.id;
+  }
+  /** Empty the activity log (it is only a convenience feed). */
+  clearActivity(): void {
+    const b = writeBatch(db);
+    this.s.activity.forEach((a) => b.delete(this.ref('activity', a.id)));
+    this.commit(b, 'activity');
   }
   /** Tombstone the entry; the caller removes the stored file afterwards (best effort). */
   deleteVaultItem(v: VaultItem): void {

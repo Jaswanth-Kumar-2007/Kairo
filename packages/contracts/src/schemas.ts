@@ -208,7 +208,7 @@ export const DEFAULT_PREFERENCES = (timezone: string, displayName = ''): Prefere
   defaultReminderOffsetsMin: [60], snoozeMinutes: 10,
 });
 
-export const VAULT_KINDS = ['note', 'file'] as const;
+export const VAULT_KINDS = ['note', 'file', 'link'] as const;
 /** Files allowed in the vault. Mirrors the allowlist on the Supabase bucket and the API. */
 export const VAULT_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'text/plain', 'text/markdown'] as const;
 export const VAULT_MAX_FILE_BYTES = 12_000_000;
@@ -221,7 +221,7 @@ export const VaultFileSchema = z.object({
   sizeBytes: z.number().int().min(0).max(VAULT_MAX_FILE_BYTES),
 });
 
-/** Knowledge Vault entry: a note (text lives in Firestore) or a file (bytes live in Supabase Storage). */
+/** Knowledge Vault entry: a note (rich text kept as Markdown in Firestore), a file (bytes live in Supabase Storage) or a saved link. */
 export const VaultItemSchema = z.object({
   id, ...baseFields,
   kind: z.enum(VAULT_KINDS),
@@ -230,7 +230,10 @@ export const VaultItemSchema = z.object({
   tags: z.array(shortText(40)).max(20),
   courseId: id.nullable(),
   file: VaultFileSchema.nullable(),
-}).refine((v) => (v.kind === 'file') === (v.file !== null), { message: 'A file entry needs a file, a note must not have one', path: ['file'] });
+  /** A saved web page or video (kind 'link'): an http(s) address. Older entries have none. */
+  url: z.string().max(2000).regex(/^https?:\/\/\S+$/, 'Use a full web address starting with http:// or https://').nullable().default(null),
+}).refine((v) => (v.kind === 'file') === (v.file !== null), { message: 'A file entry needs a file, a note must not have one', path: ['file'] })
+  .refine((v) => (v.kind === 'link') === (v.url !== null), { message: 'A link entry needs a web address, other entries must not have one', path: ['url'] });
 export type VaultItem = z.infer<typeof VaultItemSchema>;
 
 export const FOCUS_SOURCES = ['android', 'desktop', 'web'] as const;

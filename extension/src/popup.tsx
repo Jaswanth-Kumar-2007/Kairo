@@ -6,10 +6,11 @@ import { auth } from '@web/lib/firebase';
 import { DataProvider, useData } from '@web/data/store';
 import { fmtWhen, fromInputDateTime, greeting, longDate } from '@web/lib/format';
 import { TaskEditor, TaskRow } from '@web/ui/TaskParts';
-import { Empty, Field, Skeleton, Toasts } from '@web/ui/common';
+import { Empty, Field, PasswordInput, Skeleton, Spinner, Toasts } from '@web/ui/common';
 import { Logo } from '@web/ui/Icons';
 import { FocusPanel, Reminders, useBackgroundSync } from './panels';
 import { Captures } from './captures';
+import { Bookmarks } from './bookmarks';
 import '@web/styles.css';
 import './popup.css';
 
@@ -40,9 +41,9 @@ function SignIn() {
       <div className="row" style={{ gap: 10 }}><Logo /><h1 style={{ margin: 0 }}>Kairo</h1></div>
       <p className="muted" style={{ margin: 0 }}>Sign in with your Kairo account. New here? Create an account in the app first.</p>
       <Field label="Email"><input className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
-      <Field label="Password"><input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
+      <Field label="Password"><PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
       {error && <div role="alert" className="field-error" data-code={code}>{error}</div>}
-      <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+      <button className="btn primary" type="submit" disabled={busy}>{busy ? <><Spinner /> Signing in…</> : 'Sign in'}</button>
       <a className="btn ghost" href={WEB_URL} target="_blank" rel="noreferrer">Open Kairo on the web</a>
     </form>
   );
@@ -85,15 +86,19 @@ function Main() {
         </div>
       </div>
 
-      <form className="quick" onSubmit={add} aria-label="Quick add task">
-        <input placeholder="Add a task…" aria-label="Quick task title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
-        <input type="datetime-local" className="input" style={{ width: 'auto', minHeight: 32, padding: '3px 8px' }} aria-label="Quick task deadline" value={due} onChange={(e) => setDue(e.target.value)} />
-        <button className="btn primary sm" type="submit" disabled={!title.trim()}>Add</button>
+      <form className="quick-card" onSubmit={add} aria-label="Quick add task">
+        <div className="quick">
+          <input placeholder="Add a task…" aria-label="Quick task title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
+          <button className="btn primary sm" type="submit" disabled={!title.trim()}>Add</button>
+        </div>
+        <label className="quick-due"><span className="muted small">Due (optional)</span>
+          <input type="datetime-local" className="input" aria-label="Quick task deadline" value={due} onChange={(e) => setDue(e.target.value)} /></label>
       </form>
 
       {!state.ready ? <div className="section"><Skeleton rows={4} /></div> : (
         <>
           <Captures />
+          <Bookmarks />
           <Reminders />
           <FocusPanel />
           <div className="section">

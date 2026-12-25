@@ -13,6 +13,8 @@ import 'focus_controller.dart';
 import 'guard.dart';
 import 'push.dart';
 
+const appVersion = '2.1.0';
+
 class ValidationError implements Exception {
   ValidationError(this.message);
   final String message;
@@ -29,7 +31,7 @@ class AppStore extends ChangeNotifier {
   final String uid, deviceId;
   final _db = FirebaseFirestore.instance;
   final _subs = <StreamSubscription>[];
-  Timer? _syncDebounce, _tick;
+  Timer? _syncDebounce, _tick, _beat;
 
   List<Task> tasks = [];
   List<Goal> goals = [];
@@ -44,6 +46,8 @@ class AppStore extends ChangeNotifier {
   List<FocusSession> focusSessions = [];
   late final FocusController focus;
   List<Map<String, dynamic>> activity = [];
+  /// Every app signed in to this account (id, name, platform, lastSeenAt), for the "Your devices" list.
+  List<Map<String, dynamic>> devices = [];
   Prefs prefs;
   final _loaded = <String>{};
   bool fromCache = false, pendingWrites = false;
@@ -86,7 +90,10 @@ class AppStore extends ChangeNotifier {
     }
 
     // Tell the account this phone is signed in (shown under Settings → Your devices on every app). Best effort.
-    _ref('devices', deviceId).set({'id': deviceId, 'platform': 'android', 'name': 'Android app', 'lastSeenAt': DateTime.now().millisecondsSinceEpoch, 'appVersion': '0.1.0'}).catchError((Object _) {});
+    void beat() => _ref('devices', deviceId).set({'id': deviceId, 'platform': 'android', 'name': 'Android app', 'lastSeenAt': DateTime.now().millisecondsSinceEpoch, 'appVersion': appVersion}).catchError((Object _) {});
+    beat();
+    _beat = Timer.periodic(const Duration(seconds: 60), (_) => beat());
+    _subs.add(_col('devices').snapshots().listen((s) { devices = s.docs.map((d) => d.data()).toList()..sort((a, b) => ((b['lastSeenAt'] as num?) ?? 0).compareTo((a['lastSeenAt'] as num?) ?? 0)); notifyListeners(); }, onError: (Object _) {}));
     Query<Map<String, dynamic>> live(String n) => _col(n).where('deletedAt', isNull: true);
     listen('tasks', live('tasks'), (d) => tasks = d.map(Task.fromMap).toList());
     listen('goals', live('goals'), (d) => goals = d.map(Goal.fromMap).toList());
@@ -139,6 +146,7 @@ class AppStore extends ChangeNotifier {
     focus.dispose();
     _syncDebounce?.cancel();
     _tick?.cancel();
+    _beat?.cancel();
     errors.close();
     super.dispose();
   }
@@ -545,6 +553,12 @@ class AppStore extends ChangeNotifier {
   String saveVaultItem(VaultItem? prev, VaultItem v) {
     if (v.title.trim().isEmpty) throw ValidationError('Give it a title.');
     if (v.kind == 'file' && v.file == null) throw ValidationError('Choose a file.');
+    if (v.kind == 'link') {
+      v.url = (v.url ?? '').trim();
+      if (!RegExp(r'^https?://\S+$').hasMatch(v.url!)) throw ValidationError('Paste a full web address starting with http:// or https://');
+    } else {
+      v.url = null;
+    }
     v.title = v.title.trim();
     v.tags = {...v.tags.map((t) => t.trim().toLowerCase()).where((t) => t.isNotEmpty)}.take(20).toList();
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -552,6 +566,15 @@ class AppStore extends ChangeNotifier {
     _upsert(b, 'vaultItems', v.id, prev?.editable(), v.editable(), now);
     _commit(b, 'vault item');
     return v.id;
+  }
+
+  /// Empties the activity log (a convenience feed only).
+  void clearActivity() {
+    final b = _db.batch();
+    for (final a in activity) {
+      b.delete(_ref('activity', a['id'] as String));
+    }
+    _commit(b, 'activity');
   }
 
   /// Tombstones the entry; the caller removes the stored file afterwards (best effort, idempotent).

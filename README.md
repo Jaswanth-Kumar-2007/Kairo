@@ -95,8 +95,8 @@ Get the files from the [latest release](https://github.com/Jaswanth-Kumar-2007/K
 |---|---|---|---|
 | 1 | Try it with nothing to install | [kairo-pi-sepia.vercel.app](https://kairo-pi-sepia.vercel.app) | - |
 | 2 | Use it on my Android phone | `Kairo-Android.apk` | ~59 MB |
-| 3 | Use it on Windows | `Kairo_2.0.0_x64-setup.exe` (or the `.msi` for managed installs) | ~2.4 MB |
-| 4 | Use it on Ubuntu or Debian | `Kairo_2.0.0_amd64.deb` (or the `.AppImage`) | ~5 MB |
+| 3 | Use it on Windows | `Kairo_2.1.0_x64-setup.exe` (or the `.msi` for managed installs) | ~2.4 MB |
+| 4 | Use it on Ubuntu or Debian | `Kairo_2.1.0_amd64.deb` (or the `.AppImage`) | ~5 MB |
 | 5 | Add tasks while browsing in Edge or Chrome | `kairo-extension.zip` | ~0.3 MB |
 
 > Builds are unsigned previews. Windows SmartScreen says *Windows protected your PC*: click **More info → Run anyway**. Android Play Protect may say the app is unrecognised (it uses a debug key): choose **Install anyway**.
@@ -123,23 +123,23 @@ The only client that rings reminders when it is closed (system alarms). It also 
 4. Allow, and why: **Notifications** (reminders, push), **Alarms & reminders** (exact times), **Microphone** (voice typing). Optional: **Usage access** (screen time, focus guard), **Do not disturb access** (silence during Focus), battery **Unrestricted**, and *Autostart* on vivo, Xiaomi and Oppo phones.
 5. To update, install the newer APK over the old one; your data lives in your account.
 
-### 3. Windows (`Kairo_2.0.0_x64-setup.exe`)
+### 3. Windows (`Kairo_2.1.0_x64-setup.exe`)
 The desktop app with the mascot companion (reminder bubbles, focus timer, tray icon), the full planner, grades and assistant, and the private app-time log. Windows 10 or 11, 64-bit (WebView2 is installed automatically if missing).
 1. Double-click the file, then **More info → Run anyway** if SmartScreen appears.
 2. Choose *Install for the current user* (no administrator needed) and finish.
 3. Start **Kairo** from the Start menu and sign in.
 4. Remove it in *Settings → Apps → Installed apps → Kairo*.
 
-Silent install of the `.msi`: `msiexec /i Kairo_2.0.0_x64_en-US.msi /qn`
+Silent install of the `.msi`: `msiexec /i Kairo_2.1.0_x64_en-US.msi /qn`
 
-### 4. Linux (`Kairo_2.0.0_amd64.deb`)
+### 4. Linux (`Kairo_2.1.0_amd64.deb`)
 Ubuntu 22.04 or newer and other Debian-based systems on X11. Built in Docker and started under a virtual display; not used on a real Linux desktop, and Wayland tracking is not claimed.
 ```bash
-sudo apt install ./Kairo_2.0.0_amd64.deb     # pulls WebKitGTK and other libraries
+sudo apt install ./Kairo_2.1.0_amd64.deb     # pulls WebKitGTK and other libraries
 kairo                                          # or open Kairo from the applications menu
 sudo apt remove kairo                          # uninstall
 ```
-Or make it executable and run the AppImage: `chmod +x Kairo_2.0.0_amd64.AppImage && ./Kairo_2.0.0_amd64.AppImage`.
+Or make it executable and run the AppImage: `chmod +x Kairo_2.1.0_amd64.AppImage && ./Kairo_2.1.0_amd64.AppImage`.
 
 ### 5. Browser extension (`kairo-extension.zip`)
 A toolbar popup with today's tasks, quick add, focus mode, a reminder badge, nudges on sites you choose, and a right-click **Add to Kairo** for selected text. Works while the browser is running.
@@ -156,7 +156,7 @@ cd mobile && flutter build apk --release           # Android APK
 docker build --secret id=webenv,src=web/.env.production.local \
   -f docker/linux-test.Dockerfile -t kairo-linux-test .   # Linux .deb in Docker, then smoke-tested
 ```
-To publish a release: `git tag v2.0.0 && git push origin v2.0.0`. The *Release* workflow builds everything and publishes the release page. Optional secret `GOOGLE_SERVICES_JSON` adds push to the CI-built APK.
+To publish a release: `git tag v2.1.0 && git push origin v2.1.0`. The *Release* workflow builds everything and publishes the release page. Optional secret `GOOGLE_SERVICES_JSON` adds push to the CI-built APK.
 
 **The logo** is a black disc with an orange ring and a white dot that circles it. It is the app icon on every platform and the favicon, and it animates on the sign-in screen (left panel on web and desktop), the loading screen and Android's opening screen. It stands still if the device asks for reduced motion.
 
@@ -206,7 +206,10 @@ Two Kai styles (the ring one and the classic orange one) can be switched in Sett
 
 **Capture.** Add a task in one line from the dashboard, from the browser extension, from a right-click on selected text, by voice (web dictation, Android microphone), by photo or PDF import, or by asking the assistant. Tasks have a due date and time, priority, category, tags, estimate, repeat rule (daily, weekly, monthly, custom), and links to a course or goal. Completing a repeating task creates the next one.
 
-**Knowledge Vault.** Notes and files (PNG, JPEG, WebP, PDF, text) with tags and course links, searchable, kept in a private bucket and opened through short-lived signed links. Deleting your account removes the files too.
+**Knowledge Vault.** Three kinds of entry, all with tags and a course link, searchable and filterable (All, Notes, Links, Files):
+- **Notes** open on a **full page** (web) or full screen (Android) with a formatting bar: bold, italic, code, three heading sizes, bulleted and numbered lists, to-do checklists, quotes and links, plus an Edit / Split / Preview switch on the web and a Preview button on Android. Notes are stored as Markdown, so they look the same on every app. Ctrl+S saves.
+- **Links** save any web page or **YouTube video** (YouTube links are tagged `youtube` and labelled *Video*); tap to open. The browser extension adds the page you are on with one click.
+- **Files** (PNG, JPEG, WebP, PDF, text) are kept in a private bucket and opened through short-lived signed links, with a **live percentage bar while uploading**. Deleting your account removes the files too.
 
 **Academics.** Create semesters with start and end dates (overlaps are refused), add courses and a weekly timetable, exams and events. The planner shows the active semester; past semesters are labelled *Ended* and stop generating class reminders. Import a timetable from a photo, PDF or pasted text, review the rows, and save them all at once. Weekly class reminders are planned for you and re-tidied when the semester changes.
 
@@ -222,7 +225,15 @@ Two Kai styles (the ring one and the classic orange one) can be switched in Sett
 
 **Gmail to-do finder.** Sign in with Google in a popup, Kairo reads the sender, subject and a short snippet of recent inbox mail once, discards the token, and the assistant proposes tasks you confirm. Needs the Gmail API enabled and your account added as a test user (see the Gmail section below).
 
-**One account everywhere.** The same data on the website, Android, desktop and extension, with a *Devices* list in Settings showing where you are signed in.
+**One account everywhere.** The same data on the website, Android, desktop and extension. *Settings → Your devices* lists every app signed in to the account, with a green dot and **Online** for the ones that are open right now (each open app checks in every minute) and the last-seen time for the rest.
+
+**Sign-in.** Every password box has a **Show / Hide** button (web, desktop, extension and Android). The **desktop app always opens on the sign-in / create-account screen**; tick *Keep me signed in on this computer* to skip it next time.
+
+**Recent activity** is no longer on the home screen. It lives in *Settings → Recent activity* with a **Clear activity** button.
+
+**Loading and uploads.** Spinners show while signing in or saving, and file uploads show a progress bar with the percentage.
+
+**Mascot.** Besides its moods (focused, upcoming, overdue, break, celebrating, sleeping…), Kai now plays a random flourish every few seconds when nothing needs you: hop, spin, wiggle, stretch, wink, wave and look around, and it hearts back when you click it. *Settings → Animation* turns them to calm (fewer) or off.
 
 **Privacy and cost.** Free tiers only; secrets live in server environment variables and never in the apps; delete-account removes your data.
 
@@ -237,7 +248,7 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 | Tasks: create, edit, delete, complete, search, filter, sort | Tested | Built | Quick add from the dashboard |
 | Recurring tasks (daily, weekly, monthly, custom) | Tested | Built | Next-occurrence logic is golden-tested in TypeScript, Kotlin and Dart |
 | Categories, priorities, tags, estimates, links to courses and goals | Tested | Built | |
-| Knowledge Vault: notes and files (PNG, JPEG, WebP, PDF, text), tags, course link, search | Tested | Verified (emulator, local API) | Files in a private Supabase bucket via signed URLs, 12 MB per file, 50 MB per user |
+| Knowledge Vault: rich notes (full-page editor), links and YouTube videos, files with upload percentage, tags, course link, search | Tested (web e2e: note editor, link, filters, progress bar code) | Built, installed on a phone; notes and link screens not yet exercised by hand | Files in a private Supabase bucket via signed URLs, 12 MB per file, 50 MB per user |
 | Offline create, sync on reconnect | Tested | Planned | Firestore offline cache |
 
 ### Academics
@@ -292,6 +303,7 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 | Schedule refreshed from Firestore by the worker every 30 minutes (and whenever the popup is open) | **Tested**: a task written to Firestore with the popup closed appeared on the badge | About 5 small reads per refresh, far under the Spark quota |
 | Focus mode (25 min) with minutes left on the badge; finished blocks are saved the next time the popup opens | **Tested** | Saved as source `web` (the extension has no source of its own yet) |
 | **Focus nudges**: while focusing, a card on sites you add (YouTube, Netflix, Instagram…) shows your goal, with "Back to work" and "5 more minutes" | **Tested** with a pretend site; the browser asks you to allow each site | Reads nothing from pages: no history, titles or screenshots. Not tried on the real YouTube/Netflix/Instagram, and the permission prompt itself was not clicked (Playwright cannot) |
+| **Bookmarks**: *Save* the current tab (a website or a YouTube video) to the Vault as a link, and the five latest saved links are listed in the popup | **Built**, type-checked; not yet clicked in a real browser | Uses the new `activeTab` permission (no extra warning) |
 | Extension works while the browser is closed | **No**: browsers do not run extensions then | |
 
 ### Desktop companion (Windows)
@@ -360,7 +372,7 @@ Web, desktop, Android and the extension sign in to the same Firebase account and
 | **Android** (Flutter + Kotlin) | Assistant, import, Vault and Focus verified on an emulator; the release APK signed in to the **live** project and used live Gemini, Firestore and the focus alarm | No physical phone tried. Earlier screen checks used local emulators; the live run covered sign-in, assistant quick add, two confirmed tasks and a focus session. Files over 3 MB cannot be imported on Android yet (web only). Signed with the debug key, so not Play-ready |
 | **Browser extension** (Edge / Chrome, MV3) | Tested in Edge with the real built extension and a real service worker | Popup plus right-click **Add to Kairo** on selected text (kept on this computer as words only, no page address; becomes a task only when you press Add in the popup) plus **background reminders**: toolbar badge (red when overdue), one notification per reminder, snooze and dismiss, focus mode with a minutes-left badge, and focus nudges on sites you choose. Not tried on Chrome, not tried against the live project, not on any store. The right-click entry is registered and the save/confirm path is tested; the browser's native menu itself cannot be clicked by the test tool |
 | **Desktop** (Tauri 2, Windows and Linux) | Windows `app.exe` run, signed in to the live project, mascot, reminders, focus, tray behaviour exercised | The MSI and setup.exe were built locally but never installed. Linux built and started in Docker only (see Desktop). Unsigned, so SmartScreen will warn |
-| **Release `v0.1.0`** (draft) | Installers, extension zip and APK attached | |
+| **Release `v2.1.0`** | Windows `.exe` and `.msi`, Linux `.deb`, `.AppImage` and `.rpm`, the Android APK and the extension zip, built and published by the Release workflow when the tag is pushed | The 2.0.0 release was published this way and its files listed |
 
 ### Platform
 | Piece | Status |

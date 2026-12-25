@@ -7,9 +7,20 @@ export const STYLE_KEY = 'kairo.companion.style';
 export const getStyle = (): KaiStyle => (localStorage.getItem(STYLE_KEY) === 'orange' ? 'orange' : 'ring');
 export const setStyle = (v: KaiStyle) => localStorage.setItem(STYLE_KEY, v);
 
-export interface KaiProps { mood: MascotMood; style: KaiStyle; size?: number; progress?: number | null; facing?: -1 | 1; walking?: boolean; shy?: boolean; glance?: number }
+/** One-off flourishes layered on top of the mood: Kai plays one now and then when idle, and pokes back when clicked. */
+export type KaiAct = 'hop' | 'spin' | 'wiggle' | 'stretch' | 'wink' | 'wave' | 'poke' | 'look';
+export const IDLE_ACTS: KaiAct[] = ['hop', 'spin', 'wiggle', 'stretch', 'wink', 'wave', 'look'];
+
+export interface KaiProps { mood: MascotMood; style: KaiStyle; size?: number; progress?: number | null; facing?: -1 | 1; walking?: boolean; shy?: boolean; glance?: number; act?: KaiAct | null }
 
 /** The companion in the style the user picked. Both share the same moods and reactions. */
-export function Kai({ style, progress, ...rest }: KaiProps) {
-  return style === 'orange' ? <MascotOrange {...rest} /> : <Mascot {...rest} progress={progress} />;
+export function Kai({ style, progress, act = null, ...rest }: KaiProps) {
+  const body = style === 'orange' ? <MascotOrange {...rest} /> : <Mascot {...rest} progress={progress} />;
+  return (
+    <span className={`kai-act ${act ? `kai-act-${act}` : ''}`} data-act={act ?? ''}>
+      {body}
+      {act === 'wave' && <span className="kai-wave" aria-hidden="true">👋</span>}
+      {act === 'poke' && <span className="kai-hearts" aria-hidden="true"><i>♥</i><i>♥</i><i>♥</i></span>}
+    </span>
+  );
 }

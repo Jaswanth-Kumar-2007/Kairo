@@ -160,6 +160,16 @@ describe('knowledge vault', () => {
     await assertFails(put(bob(), { ...note, id: 'v9' }));
     await assertFails(getDoc(doc(anon(), 'users/alice/vaultItems/v1')));
   });
+  it('saved links need an http(s) address and nothing else may carry one', async () => {
+    const link = { ...note, id: 'v3', kind: 'link', title: 'Lecture', body: '', url: 'https://www.youtube.com/watch?v=abc' };
+    await assertSucceeds(put(alice(), link));
+    await assertFails(put(alice(), { ...link, url: 'javascript:alert(1)' }));
+    await assertFails(put(alice(), { ...link, url: null }));
+    await assertFails(put(alice(), { ...link, url: 'https://a b' }));
+    await assertFails(put(alice(), { ...note, url: 'https://example.com' }));
+    await assertFails(put(alice(), { ...link, file: file.file }));
+    await assertSucceeds(put(alice(), { ...note, url: null }));
+  });
   it('a file entry may only point into the owner’s own folder', async () => {
     const withPath = (path: string) => ({ ...file, file: { ...file.file, path } });
     await assertFails(put(alice(), withPath('bob/abc-secret.pdf')));            // someone else's object
