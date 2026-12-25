@@ -1,8 +1,8 @@
 // Local stand-in for Vercel: serves /api/* from the same handlers. Reads ../.env. Not used in production.
 import { createServer, type IncomingMessage } from 'node:http';
 import { existsSync } from 'node:fs';
-import { handle as health } from './health';
-import { handle as extract } from './schedule/extract';
+import { handle as health } from '../health';
+import { handle as extract } from '../schedule/extract';
 
 if (existsSync('../.env')) process.loadEnvFile('../.env');
 

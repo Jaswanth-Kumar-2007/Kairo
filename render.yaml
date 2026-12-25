@@ -12,7 +12,7 @@ services:
     autoDeploy: true
     envVars:
       - key: NODE_VERSION
-        value: 20.18.0
+        value: 24.11.0
       - key: FIREBASE_PROJECT_ID
         value: kairo-assistant-74987
       - key: GEMINI_MODEL

@@ -19,5 +19,8 @@
     "web:dev": "npm run dev -w @kairo/web",
     "web:build": "npm run build -w @kairo/web",
     "guard:spark": "node scripts/guard-spark.mjs"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }
