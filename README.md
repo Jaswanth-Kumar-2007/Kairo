@@ -1,8 +1,8 @@
 # Kairo
 
-*Kairos (καιρός): the right moment.* A personal operating system for academics, tasks, knowledge, focus and goals, shared across Android, web, a browser extension and a Linux desktop companion.
+*Kairos (καιρός): the right moment.* A personal operating system for academics, tasks, knowledge, focus and goals, shared across Android, web, a browser extension and a Windows/Linux desktop app.
 
-**Spark-first:** no Firebase billing. Cloudflare Worker replaces Cloud Functions; blobs sit behind a `BlobStore` adapter.
+**Free-tier only:** no Firebase billing (Spark), no paid services. Hosting/backends on Vercel, Render and Supabase free tiers are planned (docs/09).
 
 Kairo is independent of Orbive: its own Firebase project, package id, data and codebase.
 
@@ -12,7 +12,9 @@ Kairo is independent of Orbive: its own Firebase project, package id, data and c
 
 Phase 0 (architecture) is written, and the **core milestone is built**: accounts, dashboard, tasks with deadlines and recurrence, a native Android reminder engine, academics (semesters, courses, timetable, events), goals and settings, on Android (Flutter + Kotlin) and the web (React). Sync runs through Firestore on the Spark plan; nothing paid is enabled.
 
-What is and is not verified is in [FEATURE_TRACKER.md](FEATURE_TRACKER.md) and [docs/08-implementation-report.md](docs/08-implementation-report.md). Not built yet: AI, OCR, vault, Gmail, extension, focus/usage tracking, Linux companion, voice.
+What is and is not verified is in [FEATURE_TRACKER.md](FEATURE_TRACKER.md) and [docs/08-implementation-report.md](docs/08-implementation-report.md). Also built: a Manifest V3 browser extension (popup, tested in Edge) and a Tauri desktop app wrapping the web build (Windows `app.exe` runs; installers come from the release workflow, untested). Firestore rules are deployed to the real Firebase project; real sign-in is not yet tested.
+
+Not built yet: AI, OCR, vault, Gmail, focus/usage tracking, desktop/extension background reminders, voice. Hosting, OCR worker and file storage are planned on free tiers in [docs/09](docs/09-free-platform-plan.md).
 
 ### Run it
 
@@ -25,11 +27,14 @@ npm run test:rules                        # Firestore rules (emulator, needs fir
 npm run emulators                         # Auth + Firestore emulators
 npm run web:dev                           # web app on http://localhost:5173 (talks to the emulators)
 cd web && npm run test:e2e                # Playwright (Edge) against the emulators
+npm run test:e2e:ext                      # extension popup e2e (Edge, emulators)
+npm run build -w @kairo/extension         # extension -> extension/dist (load unpacked)
+cd desktop && npm run tauri build         # needs Rust + VS Build Tools; real config in web/.env.production.local
 cd mobile && flutter test && flutter build apk --debug
 cd mobile/android && ./gradlew :app:testDebugUnitTest
 ```
 
-The debug APK talks to the emulators at `10.0.2.2`. Cleartext HTTP is allowed in debug builds only. Real Firebase config (`web/.env`, `google-services.json`) is not committed and is not needed until a real project exists.
+The debug APK talks to the emulators at `10.0.2.2`. Cleartext HTTP is allowed in debug builds only. Real Firebase config (`web/.env.production.local`, `google-services.json`) is git-ignored and never committed; development does not need it.
 
 ## Documents
 
@@ -53,10 +58,11 @@ The debug APK talks to the emulators at `10.0.2.2`. Cleartext HTTP is allowed in
 kairo/
   docs/
   packages/contracts/   shared TypeScript schemas (zod) + generated JSON Schema
-  backend/              (not created yet) Cloudflare Worker + D1, when the first feature needs it
+  backend/              (not created yet) API/OCR layer, see docs/09 (Vercel + Render)
   web/                  React + TypeScript (Vite)
   mobile/               Flutter app + Kotlin native reminder engine (Room, AlarmManager, WorkManager)
-  extension/            (later) Chrome/Edge MV3
-  desktop/              (later) Tauri
+  extension/            Chrome/Edge MV3 popup (reuses web data layer)
+  desktop/              Tauri 2 app wrapping the web build
+  .github/workflows/    CI and tag-triggered release builds
   firebase/             rules, indexes, emulator config (Spark: Auth, Firestore, Hosting, FCM only)
 ```

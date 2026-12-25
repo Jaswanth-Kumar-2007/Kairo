@@ -16,12 +16,13 @@ Last updated: 2026-12-25. Test evidence lives in `docs/08-implementation-report.
 | Firestore rules (deny-by-default, validators, tombstones) | Tested | 16 emulator tests |
 | Firestore indexes | Implemented | Single-field only so far; no composite index needed yet |
 | Firebase emulators (Auth, Firestore) | Tested | Needs `firebase-tools@14` (Java 17); v15 wants Java 21, which is not installed |
-| Hosting config + security headers | Implemented | Not deployed: no real Firebase project exists yet |
-| Real Firebase project (Spark) | Blocked | Needs the user to create it and supply web/Android config (`.env`, `google-services.json`). Nothing paid |
+| Hosting config + security headers | Implemented | Not deployed. Web hosting is planned on Vercel (`vercel.json`), see doc 09 |
+| Real Firebase project (Spark) | In Progress | `kairo-assistant-74987` exists; Firestore rules + indexes deployed. Email/Password auth only. Web/extension/desktop config wired (git-ignored). Android app not registered: `google-services.json` missing. Real sign-in not yet tested |
 | Spark guard script | Tested | Fails if functions/storage/extensions appear in `firebase.json` |
 | Cloudflare Worker + D1 | Not Started | Deliberately deferred: no core feature needs it. First user is Gemini/Gmail/push |
 | `ApiClient`/`BlobStore`/`PushSender` seams | Implemented | Interfaces only, no consumers yet |
-| CI | Not Started | |
+| CI (GitHub Actions) | Implemented | `.github/workflows/ci.yml`; pushed but **not yet confirmed passing on GitHub**. Web/extension e2e are not in CI |
+| Release workflow (Windows + Linux installers, extension zip) | Implemented | Runs on a `v*` tag; **never run**. Needs repo Variables `FIREBASE_*` |
 | Firestore read/write budget guard | Not Started | Mitigated by windowed reminder listener and capped activity feed |
 
 ## Core milestone
@@ -62,17 +63,29 @@ Last updated: 2026-12-25. Test evidence lives in `docs/08-implementation-report.
 | Doze, OEM battery managers, physical device | Not Started | Needs a physical phone |
 | FCM push to wake a closed device | Not Started | Not needed for the milestone; Spark-first design uses the reconcile worker instead |
 
+## Extension and desktop
+
+| Feature | Status | Notes |
+|---|---|---|
+| Browser extension (MV3 popup): sign in, quick add, Today, upcoming reminders, complete, sign out | Tested (e2e) | Edge headless against the emulators, 1/1 pass. Not tried on Chrome, not tried against the real project, not submitted to any store |
+| Extension background reminders, badge, context-menu add | Not Started | |
+| Desktop app (Tauri 2, wraps the web build), Windows `app.exe` | Implemented | Builds and launches, sign-in page renders. Not rebuilt since the Google button was hidden; sign-in not tried |
+| Windows installer (.msi/.exe) | Blocked | Local bundling fails: Tauri's WiX/NSIS download times out. Expected to build in the release workflow, untested |
+| Linux build (AppImage/.deb) | Not Started | Only possible in CI (ubuntu); never run |
+| Desktop reminders / background service | Not Started | |
+| Google sign-in | Not Started | Hidden behind `VITE_ENABLE_GOOGLE`; provider not enabled in Firebase |
+
 ## Later modules (not started, no UI)
 
 | Module | Status | Notes |
 |---|---|---|
 | Timetable extraction (client OCR + Worker → Gemini) | Not Started | Needs sample files |
 | Knowledge Vault | Not Started | |
-| Android usage stats, browser extension, focus mode | Not Started | |
+| Android usage stats, focus mode | Not Started | |
 | Gmail integration (Worker OAuth, tokens in D1) | Not Started | 7-day token expiry in test mode |
 | AI assistant (Worker, free-tier Gemini) | Not Started | |
-| Linux companion | Blocked | Rust not installed, no Ubuntu environment |
-| Blob storage (local + R2) | Blocked | R2 card requirement unverified. Not subscribing without approval |
+| Blob storage | Blocked | Firebase Storage needs Blaze; R2 not subscribed. Plan is Supabase Storage free tier (doc 09), needs the user's account |
+| Vercel deploy of the web app, Render OCR worker, Supabase | Not Started | Need user accounts; see doc 09 |
 
 ## Docs
 
@@ -81,3 +94,4 @@ Last updated: 2026-12-25. Test evidence lives in `docs/08-implementation-report.
 | PRD, architecture, schema, security, roadmap | Implemented |
 | Spark-first decision, quotas, costs (07) | Implemented (quotas checked 2026-12-25; re-verify in consoles) |
 | Implementation report (08) | Implemented |
+| Free-platform plan (09) | Implemented | Limits researched 2026-12-25; re-verify before relying on them |
