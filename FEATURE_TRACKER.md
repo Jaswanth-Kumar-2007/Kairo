@@ -80,6 +80,9 @@ Last updated: 2026-12-25. Test evidence lives in `docs/08-implementation-report.
 | Module | Status | Notes |
 |---|---|---|
 | Schedule import: `/api` layer (Firebase token verification, Gemini extraction, rate limit, CORS) | Tested (unit) | 10 API tests incl. real RS256 signature checks. **Not deployed; never run on Vercel**, and the Gemini call has only been tested against a fake. Needs `GEMINI_API_KEY` |
+| Render worker (`worker/`): big files up to 12 MB, PDF text layer first, Gemini file fallback | Tested (unit + run as built) | 6 tests incl. real PDFs; the esbuild bundle was run as a server and probed (401, 404, 413, CORS, health). Clean-clone `npm ci` + build works. **Never deployed to Render; Render's own build and the free-tier wake-up are untested** |
+| Vercel build of `/api` | Tested (built with Vercel's own builder offline, output executed) | Found and fixed two real bugs this way (ESM output, `type=module` clash). The Vercel runtime/launcher itself is untested until deployed |
+| Android on the real Firebase project | Implemented | Release builds read `google-services.json` (git-ignored); compiles. **Not run on a device against the live project** |
 | Schedule import: review-then-confirm screen (web Planner → Import schedule) | Tested (e2e, fake Gemini) | Photo/PDF or pasted text → editable review → one atomic batch (courses + classes + reminders); overlaps with existing classes unticked. Real Gemini output quality on real timetables is **unverified** |
 | Schedule import on Android / extension / desktop | Not Started | Web only |
 | Knowledge Vault | Not Started | |

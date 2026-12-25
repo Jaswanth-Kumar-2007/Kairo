@@ -61,7 +61,7 @@ kairo/
   docs/
   packages/contracts/   shared TypeScript schemas (zod) + generated JSON Schema
   api/                  Vercel serverless functions (/api): token verification, schedule extraction
-  backend/              (not created yet) Render OCR worker, see docs/09
+  worker/               Render OCR/PDF worker (big files), see render.yaml
   web/                  React + TypeScript (Vite)
   mobile/               Flutter app + Kotlin native reminder engine (Room, AlarmManager, WorkManager)
   extension/            Chrome/Edge MV3 popup (reuses web data layer)
