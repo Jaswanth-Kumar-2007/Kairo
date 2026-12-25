@@ -12,6 +12,7 @@ import { handle as pushRegister } from '../push/register';
 import { handle as pushSend } from '../push/send';
 import { handle as aiModels } from '../ai/models';
 import { handle as aiTest } from '../ai/test';
+import { handle as gmailMail } from '../gmail/mail';
 import { fakeStorage } from './fake-supabase';
 
 if (existsSync('../.env')) process.loadEnvFile('../.env');
@@ -69,7 +70,7 @@ async function toRequest(req: IncomingMessage): Promise<Request> {
 const routes: Record<string, (r: Request) => Promise<Response>> = {
   '/api/health': health, '/api/schedule/extract': extract, '/api/assistant/chat': assistantChat, '/api/cron/keepalive': keepalive,
   '/api/vault/upload-url': vaultUpload, '/api/vault/download-url': vaultDownload, '/api/vault/delete': vaultDelete,
-  '/api/push/register': pushRegister, '/api/push/send': pushSend, '/api/ai/models': aiModels, '/api/ai/test': aiTest,
+  '/api/push/register': pushRegister, '/api/push/send': pushSend, '/api/ai/models': aiModels, '/api/ai/test': aiTest, '/api/gmail/mail': gmailMail,
 };
 
 createServer(async (req, res) => {

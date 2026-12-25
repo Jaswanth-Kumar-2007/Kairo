@@ -60,8 +60,8 @@ export function AssistantPage() {
     if (busy) return;
     setBusy(true); setVoiceNote('');
     try {
-      const token = await connectGmail();
-      const mail = await fetchRecentMail(token);
+      const code = await connectGmail();
+      const mail = await fetchRecentMail(code);
       if (mail.length === 0) { setMsgs((p) => [...p, { id: ++seq.current, role: 'model', text: 'No new mail in your primary inbox from the last 7 days that I have not already looked at.' }]); return; }
       const { text: body, used } = mailToText(mail);
       setMsgs((p) => [...p, { id: ++seq.current, role: 'user', text: `Check my Gmail (${used.length} recent email${used.length === 1 ? '' : 's'})` }]);
@@ -157,7 +157,7 @@ export function AssistantPage() {
           <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); try { localStorage.setItem(AUTO_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ } }} aria-label="Let the assistant make changes without asking" />
           Let the assistant make changes without asking (add, finish and move tasks, save notes; it can never delete anything)
         </label>
-        {gmail.ok ? <div className="sub">Gmail: press “Find to-dos in my Gmail” to sign in with Google (read-only). Only sender, subject and a short preview of recent primary mail go to the AI, nothing is stored, and every to-do needs your Confirm.</div> : <div className="sub" data-testid="gmail-note">Gmail: {gmail.why}</div>}
+        {gmail.ok ? <div className="sub">Gmail: press “Find to-dos in my Gmail” to sign in with Google (read-only). Kairo’s server reads only sender, subject and a short preview of recent primary mail, passes them to the AI, stores nothing, and every to-do needs your Confirm.</div> : <div className="sub" data-testid="gmail-note">Gmail: {gmail.why}</div>}
         <div className="sub">Your open tasks, this week’s classes, upcoming events, goals and any notes that match your question are sent to the AI provider you chose in Settings (Kairo’s shared Gemini if you chose none) to answer. Kairo’s server stores nothing.</div>
       </div>
     </>
