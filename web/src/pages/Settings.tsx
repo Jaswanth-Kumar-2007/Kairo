@@ -11,8 +11,9 @@ import { Field, Modal } from '../ui/common';
 import { vaultRemoveFile } from '../lib/api';
 import { clearAiKey, getAiKey, maskKey, setAiKey } from '../lib/aiKey';
 
+import { getStyle, setStyle, type KaiStyle } from '../companion/Kai';
 import { isDesktop } from '../lib/platform';
-import { getAnim, getAutostart, getRoam, setRoamPref, mascotEnabled, setAnim, setAutostart, setMascotEnabled, setMascotVisible, type AnimLevel } from '../companion/bridge';
+import { getAnim, getAutostart, getReactions, setReactionsPref, getTrack, setTrackPref, applyWatch, getRoam, setRoamPref, mascotEnabled, setAnim, setAutostart, setMascotEnabled, setMascotVisible, type AnimLevel } from '../companion/bridge';
 const COLLECTIONS = ['tasks', 'goals', 'semesters', 'courses', 'timetableEntries', 'academicEvents', 'vaultItems', 'focusSessions', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
 
 export function SettingsPage() {
@@ -143,6 +144,9 @@ function DesktopSection() {
   const [shown, setShown] = useState(mascotEnabled());
   const [anim, setAnimState] = useState<AnimLevel>(getAnim());
   const [roam, setRoamS] = useState(getRoam());
+  const [kstyle, setKstyle] = useState<KaiStyle>(getStyle());
+  const [react, setReact] = useState(getReactions());
+  const [track, setTrack] = useState(getTrack());
   const [auto, setAuto] = useState<boolean | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => { getAutostart().then(setAuto).catch(() => setAuto(false)); }, []);
@@ -151,6 +155,15 @@ function DesktopSection() {
       <div className="muted small">Kai, the mascot, stays on top of your windows and shows reminders as bubbles. It only uses what is already stored on this computer, so it keeps working offline.</div>
       <label className="row"><input type="checkbox" checked={shown} onChange={(e) => { setShown(e.target.checked); setMascotEnabled(e.target.checked); setMascotVisible(e.target.checked); }} /> Show the mascot</label>
       <label className="row"><input type="checkbox" checked={roam} onChange={(e) => { setRoamS(e.target.checked); setRoamPref(e.target.checked); }} /> Let Kai wander along the bottom of the screen when nothing needs you</label>
+      <Field label="Mascot style">
+        <select className="input" style={{ maxWidth: 260 }} value={kstyle} onChange={(e) => { const v = e.target.value as KaiStyle; setKstyle(v); setStyle(v); }}>
+          <option value="ring">Ring: the Kairo icon with a face</option><option value="orange">Orange: the classic round Kai</option>
+        </select>
+      </Field>
+      <label className="row"><input type="checkbox" checked={react} onChange={(e) => { setReact(e.target.checked); setReactionsPref(e.target.checked); applyWatch(); }} /> Kai reacts to what I do: looks around when I switch apps, closes its eyes while I type in a password box</label>
+      <div className="muted small" style={{ marginTop: -6 }}>Kai only learns two yes/no facts: “did the window change?” and “is the focused box a password box?”. It never reads window titles, page text or keystrokes, and does not store or send these facts.</div>
+      <label className="row"><input type="checkbox" checked={track} onChange={(e) => { setTrack(e.target.checked); setTrackPref(e.target.checked); applyWatch(); }} /> Keep a private log of how long I use each program (off by default)</label>
+      <div className="muted small" style={{ marginTop: -6 }}>Stores only the program name and seconds per day, in a file on this computer. Never uploaded, no window titles, idle time not counted. See it on the Focus page, where you can also delete it.</div>
       <Field label="Animation">
         <select className="input" style={{ maxWidth: 220 }} value={anim} onChange={(e) => { const v = e.target.value as AnimLevel; setAnimState(v); setAnim(v); }}>
           <option value="full">Full</option><option value="calm">Calm (slow, little movement)</option><option value="off">Off (still)</option>

@@ -70,3 +70,12 @@ html.companion-root, html.companion-root body, html.companion-root #root { backg
 .comp[data-anim="calm"] .kai-eye { animation: kai-blink 5.5s infinite !important; }
 .comp[data-anim="off"] .kai *, .comp[data-anim="off"] .bubble { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .kai *, .bubble { animation: none !important; } }
+
+/* Orange Kai (the classic style) brings its own palette */
+.kai-orange { --kai-hi: #ff9b6a; --kai-lo: #e0561b; --kai-cheek: #ff6f6f; --kai-ink: #2a1a12; --kai-leaf: #5fae6e; --kai-leaf-dark: #2f7d4f; --kai-surface: #fff; }
+:root[data-theme="dark"] .kai-orange { --kai-hi: #ffa27a; --kai-lo: #e86a30; --kai-ink: #20120c; }
+.kai-orange .kai-leaf { transform-origin: 60px 24px; animation: kai-sway 4.5s ease-in-out infinite; }
+.kai-orange.kai-walking .kai-float { animation: kai-step .4s ease-in-out infinite; }
+@keyframes kai-sway { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(5deg); } }
+/* reactions */
+.kai-react-switch .kai-float { animation: kai-hop .5s ease-out 2; }

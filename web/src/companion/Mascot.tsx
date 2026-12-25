@@ -6,23 +6,23 @@ export const MOOD_LABEL: Record<MascotMood, string> = {
   celebrating: 'Celebrating', offline: 'Offline, your schedule still works', sleeping: 'Resting',
 };
 
-interface Props { mood: MascotMood; size?: number; label?: string; /** 0..1: where the dot sits on the ring (focus progress). Default: top. */ progress?: number | null; /** -1 left, 1 right: where Kai looks and rolls. */ facing?: -1 | 1; walking?: boolean }
+interface Props { mood: MascotMood; size?: number; label?: string; /** 0..1: where the dot sits on the ring (focus progress). Default: top. */ progress?: number | null; /** -1 left, 1 right: where Kai looks and rolls. */ facing?: -1 | 1; walking?: boolean; /** eyes shut (a password is being typed) */ shy?: boolean; /** extra sideways look, in px (reacting to something) */ glance?: number }
 
 /**
  * Kai is the Kairo icon come to life: the orange ring with its "moment" dot, and a face in the dark middle.
  * Eyes, brows and mouth change with the mood; the dot rides the ring (it counts a focus block, and Kai rolls when walking).
  * Motion is CSS only (class `kai-<mood>`), and colours come from CSS variables, so it follows light/dark and the Animation setting.
  */
-export function Mascot({ mood, size = 132, label, progress = null, facing = 1, walking = false }: Props) {
+export function Mascot({ mood, size = 132, label, progress = null, facing = 1, walking = false, shy = false, glance = 0 }: Props) {
   const happy = mood === 'celebrating' || mood === 'completed';
-  const sleepy = mood === 'sleeping';
+  const sleepy = mood === 'sleeping' || shy;
   const worried = mood === 'overdue';
   const wide = mood === 'upcoming' || mood === 'class' || worried;
   const dotAngle = progress == null ? 0 : progress * 360;
-  const look = facing * (walking ? 2.6 : 1.2);
+  const look = facing * (walking ? 2.6 : 1.2) + glance;
   const ink = 'var(--kai-cream)';
   return (
-    <svg className={`kai kai-${mood} ${walking ? 'kai-walking' : ''}`} width={size} height={size} viewBox="0 0 120 120" role="img" aria-label={label ?? MOOD_LABEL[mood]} data-mood={mood}>
+    <svg className={`kai kai-${mood} ${walking ? 'kai-walking' : ''}`} width={size} height={size} viewBox="0 0 120 120" role="img" aria-label={label ?? MOOD_LABEL[mood]} data-mood={mood} data-shy={shy ? "1" : "0"} data-glance={glance}>
       <defs>
         <linearGradient id="kai-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--kai-hi)" /><stop offset="1" stopColor="var(--kai-lo)" /></linearGradient>
       </defs>

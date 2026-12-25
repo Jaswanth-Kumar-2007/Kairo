@@ -25,6 +25,15 @@ class Native {
   static Future<void> scheduleTest(int seconds) => _ch.invokeMethod('scheduleTest', {'delaySeconds': seconds});
   static Future<void> scheduleFocusEnd(int seconds, String title, String body) => _ch.invokeMethod('scheduleFocusEnd', {'delaySeconds': seconds, 'title': title, 'body': body});
   static Future<void> cancelFocusEnd() => _ch.invokeMethod('cancelFocusEnd');
+  static Future<Map<String, bool>> guardStatus() async => Map<String, bool>.from(await _ch.invokeMethod('guardStatus') as Map);
+  static Future<void> openDndSettings() => _ch.invokeMethod('openDndSettings');
+  static Future<void> openUsageSettings() => _ch.invokeMethod('openUsageSettings');
+  static Future<void> guardStart({required bool quiet, required bool nudge, required List<String> apps, required String goal, required int endAt}) =>
+      _ch.invokeMethod('guardStart', {'quiet': quiet, 'nudge': nudge, 'apps': apps, 'goal': goal, 'endAt': endAt});
+  static Future<void> guardStop() => _ch.invokeMethod('guardStop');
+  static Future<List<Map<String, String>>> listApps() async => [for (final m in (await _ch.invokeMethod('listApps')) as List) Map<String, String>.from(m as Map)];
+  static Future<List<({String pkg, String label, int ms})>> usageToday() async =>
+      [for (final m in (await _ch.invokeMethod('usageToday')) as List) (pkg: (m as Map)['pkg'] as String, label: m['label'] as String, ms: (m['ms'] as num).toInt())];
   static Future<String?> takeRoute() async => await _ch.invokeMethod<String>('takeRoute');
   static Future<String> debugState() async => await _ch.invokeMethod<String>('debugState') ?? '[]';
 }

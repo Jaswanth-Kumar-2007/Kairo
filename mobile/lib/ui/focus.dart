@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/focus.dart';
 import '../core/native.dart';
+import '../data/guard.dart';
 import '../data/store.dart';
 import 'widgets.dart';
 
@@ -65,6 +66,8 @@ class _FocusScreenState extends State<FocusScreen> {
         initialValue: _courseId, decoration: const InputDecoration(labelText: 'Course (optional)'), onChanged: (v) => setState(() => _courseId = v),
         items: [const DropdownMenuItem(value: null, child: Text('None')), for (final c in s.courses) DropdownMenuItem(value: c.id, child: Text(c.label, overflow: TextOverflow.ellipsis))],
       ),
+      const SizedBox(height: 12),
+      const _GuardCard(),
       const SizedBox(height: 16),
       SizedBox(width: double.infinity, child: FilledButton.icon(
         key: const Key('focus-start'), icon: const Icon(Icons.play_arrow), label: Text('Start ${plan.focusMin} min focus'),
@@ -170,4 +173,78 @@ class _Stepper extends StatelessWidget {
           IconButton(tooltip: 'More $label', icon: const Icon(Icons.add), onPressed: value >= max ? null : () => onChanged((value + step).clamp(min, max))),
         ]),
       );
+}
+
+/// Focus guard: quiet notifications and goal nudges while a session runs. No app is ever blocked.
+class _GuardCard extends StatefulWidget {
+  const _GuardCard();
+  @override
+  State<_GuardCard> createState() => _GuardCardState();
+}
+
+class _GuardCardState extends State<_GuardCard> with WidgetsBindingObserver {
+  GuardSettings? _g;
+  Map<String, bool> _perm = {'dnd': false, 'usage': false};
+
+  @override
+  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); _load(); }
+  @override
+  void dispose() { WidgetsBinding.instance.removeObserver(this); super.dispose(); }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) { if (s == AppLifecycleState.resumed) _load(); } // back from system settings
+
+  Future<void> _load() async {
+    final g = await GuardSettings.load();
+    Map<String, bool> p = _perm;
+    try { p = await Native.guardStatus(); } catch (_) {}
+    if (mounted) setState(() { _g = g; _perm = p; });
+  }
+
+  Future<void> _pickApps() async {
+    final g = _g!;
+    List<Map<String, String>> apps = [];
+    try { apps = await Native.listApps(); } catch (_) {}
+    if (!mounted) return;
+    final chosen = {...g.apps};
+    await showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (c) => StatefulBuilder(builder: (c, set) => SafeArea(child: SizedBox(
+      height: MediaQuery.of(c).size.height * 0.7,
+      child: Column(children: [
+        const Padding(padding: EdgeInsets.all(16), child: Text('Apps that should nudge me', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+        Expanded(child: ListView(children: [for (final a in apps) CheckboxListTile(
+          key: Key('guard-app-${a['pkg']}'), value: chosen.contains(a['pkg']), title: Text(a['label'] ?? ''), subtitle: Text(a['pkg'] ?? '', style: const TextStyle(fontSize: 11)),
+          onChanged: (v) => set(() { v == true ? chosen.add(a['pkg']!) : chosen.remove(a['pkg']); }))])),
+        Padding(padding: const EdgeInsets.all(12), child: SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Done')))),
+      ]),
+    ))));
+    g.apps = chosen.toList();
+    await g.save();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = _g;
+    if (g == null) return const SizedBox.shrink();
+    final dnd = _perm['dnd'] == true, usage = _perm['usage'] == true;
+    return Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Focus guard', style: TextStyle(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 2),
+      Text('Keeps notifications from pulling you away. Nothing is blocked and no app is restricted.', style: Theme.of(context).textTheme.bodySmall),
+      SwitchListTile(
+        key: const Key('guard-quiet'), contentPadding: EdgeInsets.zero, title: const Text('Quiet notifications while I focus'),
+        subtitle: Text(dnd ? 'Do Not Disturb (priority only) during focus, restored afterwards' : 'Needs Do Not Disturb access'),
+        value: g.quiet && dnd, onChanged: (v) async {
+          if (v && !dnd) { await Native.openDndSettings(); return; }
+          g.quiet = v; await g.save(); setState(() {});
+        }),
+      SwitchListTile(
+        key: const Key('guard-nudge'), contentPadding: EdgeInsets.zero, title: const Text('Remind me of my goal if I open…'),
+        subtitle: Text(usage ? (g.apps.isEmpty ? 'Choose apps below' : '${g.apps.length} app${g.apps.length == 1 ? '' : 's'} chosen') : 'Needs Usage access (only the app in front is checked, during the session)'),
+        value: g.nudge && usage, onChanged: (v) async {
+          if (v && !usage) { await Native.openUsageSettings(); return; }
+          g.nudge = v; await g.save(); setState(() {});
+        }),
+      if (g.nudge && usage) Align(alignment: Alignment.centerLeft, child: TextButton.icon(key: const Key('guard-pick'), onPressed: _pickApps, icon: const Icon(Icons.apps), label: const Text('Choose apps'))),
+    ])));
+  }
 }

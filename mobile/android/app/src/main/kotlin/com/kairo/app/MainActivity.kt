@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import com.kairo.app.data.KairoDb
 import com.kairo.app.data.Prefs
+import com.kairo.app.engine.FocusGuard
 import com.kairo.app.engine.Notifier
 import com.kairo.app.engine.ReminderEngine
 import com.kairo.app.engine.Scheduler
@@ -92,6 +93,18 @@ class MainActivity : FlutterActivity() {
                         val s = ReminderEngine.snapshot(ctx).toString()
                         runOnUiThread { result.success(s) }
                     }.start()
+                    "guardStatus" -> result.success(mapOf("dnd" to FocusGuard.dndGranted(ctx), "usage" to FocusGuard.usageGranted(ctx)))
+                    "openDndSettings" -> { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)); result.success(null) }
+                    "openUsageSettings" -> { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); result.success(null) }
+                    "guardStart" -> {
+                        FocusGuard.ensureChannels(ctx)
+                        FocusGuard.start(ctx, call.argument<Boolean>("quiet") ?: false, call.argument<Boolean>("nudge") ?: false,
+                            call.argument<List<String>>("apps") ?: emptyList(), call.argument<String>("goal") ?: "", (call.argument<Number>("endAt") ?: 0).toLong())
+                        result.success(null)
+                    }
+                    "guardStop" -> { FocusGuard.stop(ctx); result.success(null) }
+                    "listApps" -> Thread { val l = FocusGuard.launcherApps(ctx).map { mapOf("pkg" to it.first, "label" to it.second) }; runOnUiThread { result.success(l) } }.start()
+                    "usageToday" -> Thread { val l = FocusGuard.usageToday(ctx).map { mapOf("pkg" to it.first, "label" to it.second, "ms" to it.third) }; runOnUiThread { result.success(l) } }.start()
                     "takeRoute" -> { val r = prefs.pendingRoute; prefs.pendingRoute = null; result.success(r) }
                     else -> result.notImplemented()
                 }

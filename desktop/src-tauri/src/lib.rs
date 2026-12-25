@@ -1,3 +1,4 @@
+mod watch;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{State, 
@@ -155,12 +156,14 @@ pub fn run() {
     )
     .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
     .manage(RoamState::default())
-    .invoke_handler(tauri::generate_handler![set_roam, open_main, set_mascot_visible, fit_companion, place_companion_default, save_positions, set_autostart, get_autostart])
+    .manage(watch::WatchState::default())
+    .invoke_handler(tauri::generate_handler![watch::set_watch, watch::activity_recent, watch::activity_clear, set_roam, open_main, set_mascot_visible, fit_companion, place_companion_default, save_positions, set_autostart, get_autostart])
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(tauri_plugin_log::Builder::default().level(log::LevelFilter::Info).build())?;
       }
 
+      watch::start(app.handle().clone(), app.state::<watch::WatchState>().inner().clone());
       start_roaming(app.handle().clone(), app.state::<RoamState>().inner().clone());
 
       // Started by "start with the computer": go straight to the tray and the mascot.

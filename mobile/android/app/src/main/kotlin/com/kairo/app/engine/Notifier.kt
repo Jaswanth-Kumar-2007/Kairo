@@ -65,6 +65,7 @@ object Notifier {
 
     /** Posts the notification. Returns true only if the system accepted it (visibility is verified by the caller). */
     fun post(ctx: Context, r: ReminderEntity, quiet: Boolean, snoozeMin: Int, missed: Boolean): Boolean {
+        if (r.sourceType == "focus") FocusGuard.onFocusEnded(ctx)   // the session is over: Do Not Disturb goes back to how it was
         ensureChannels(ctx)
         val b = NotificationCompat.Builder(ctx, if (quiet) CH_QUIET else CH_REMINDERS)
             .setSmallIcon(ctx.applicationInfo.icon)

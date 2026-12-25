@@ -9,6 +9,7 @@ import '../core/time.dart';
 import 'api.dart';
 import '../core/focus.dart';
 import 'focus_controller.dart';
+import 'guard.dart';
 
 class ValidationError implements Exception {
   ValidationError(this.message);
@@ -53,12 +54,19 @@ class AppStore extends ChangeNotifier {
   CollectionReference<Map<String, dynamic>> _col(String n) => _db.collection('users/$uid/$n');
   DocumentReference<Map<String, dynamic>> _ref(String n, String id) => _db.doc('users/$uid/$n/$id');
 
+  final _guard = GuardSync();
+  void _syncGuard() {
+    final r = focus.run;
+    _guard.sync(focusing: r != null && r.phase == 'focus', endAt: r?.phaseEnd ?? 0, goal: r?.label ?? '');
+  }
+
   void _start() {
     focus = FocusController(
       onFinished: _saveFocus,
       setAlarm: (s, t, b) => Native.scheduleFocusEnd(s, t, b).catchError((_) {}),
       cancelAlarm: () => Native.cancelFocusEnd().catchError((_) {}),
     )..load();
+    focus.addListener(_syncGuard);
     void listen(String key, Query<Map<String, dynamic>> q, void Function(List<Map<String, dynamic>>) set) {
       _subs.add(q.snapshots(includeMetadataChanges: true).listen((s) {
         set(s.docs.map((d) => d.data()).toList());

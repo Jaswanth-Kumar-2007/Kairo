@@ -42,6 +42,13 @@ All pictures below were taken from a local build running against the Firebase em
   <img src="docs/images/desktop-mascot-focus.png" alt="Kai wearing headphones with the focus timer" width="300">
 </p>
 
+<p align="center">
+  <img src="docs/images/desktop-mascot-orange.png" alt="The classic orange Kai" width="200">
+  <img src="docs/images/desktop-mascot-shy.png" alt="Kai with eyes closed while a password box has focus" width="200">
+</p>
+
+Two Kai styles (the ring one and the classic orange one) can be switched in Settings → Desktop.
+
 ![All eleven mascot states](docs/images/mascot-states.png)
 
 ![Focus page in the desktop app](docs/images/desktop-focus.png)
@@ -76,9 +83,14 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 | Light and dark theme, phone-width layout | Tested | Built | |
 
 ### Focus
+<p align="center"><img src="docs/images/focus.png" alt="Focus page" width="520"> <img src="docs/images/android-focus-guard-apps.png" alt="Android focus guard app picker" width="150"> <img src="docs/images/android-screen-time.png" alt="Android screen time" width="150"></p>
+
 | Feature | Web | Android | Notes |
 |---|---|---|---|
 | Focus timer: Pomodoro 25/5, Deep work 50/10, custom lengths, link to a task or course | Tested (browser e2e, saves with source `web`) · **Verified in the desktop app** (Windows, live project) | **Verified (emulator, live services)** | Based on wall-clock end times, so it survives the app being killed. End-of-block notification from a native alarm. Every 4th break is long |
+| **Focus page redesign**: bordered cards, a progress ring with a per-second countdown, weekday bars, tidy history. Checked at desktop and phone widths | Tested (browser e2e 19 passed, screenshots reviewed) | n/a | Fixes the unbordered, cramped Pomodoro panel |
+| **Focus guard (notifications, not app restriction)**: while a session runs, Do Not Disturb is set to "priority only" and put back afterwards; optionally a quiet "Back to your goal" nudge when you open an app you picked | n/a | **Verified (emulator)**: Do Not Disturb went 0 → 1 during the session and back to 0 after it ended; opening Chrome posted the nudge. Nothing is blocked | Needs Do Not Disturb access (and Usage access for the nudge), both granted in Android settings. Not tried on a physical phone or other Android versions |
+| **Screen time** (Android): which apps you used today | n/a | **Verified (emulator)**: Chrome listed with its minutes | Read on demand from Android's usage stats, never stored or uploaded |
 | Focus history and summary (today, 7 days, share of sessions finished) | Tested (browser e2e) | Verified (emulator, live Firestore) | Minutes are real elapsed time. Synced through `focusSessions` |
 
 ### Browser extension: background reminders and focus nudges
@@ -103,7 +115,10 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 | Tray icon with Open / Show or hide the mascot / Quit; closing a window hides it and keeps Kai running; a second launch brings the first one forward | Closing and second launch **Verified**. **Tray menu not clicked** | Quit is only in the tray menu |
 | Start with the computer (off until you switch it on in Settings) | Built, **not switched on** (it would change your Windows startup list) | Opens straight to the tray and the mascot |
 | Focus timer from the mascot menu, shared with the main window | **Verified** | One timer for both windows; sessions saved once with source `desktop` |
-| Desktop activity tracking, global shortcuts | **Not built** | |
+| **Kai reacts**: looks toward the new window when you switch apps, and **closes its eyes while a password box has focus** (any website or app that exposes it as a password field). Settings → Desktop → "Kai reacts" | App switch **Verified** (`app.exe`, glance seen after switching to another window). Password eyes **Verified in a real Edge page only** (not Chrome/Firefox; WebView2's own windows do not expose it) | Privacy: Kai gets two yes/no signals only, "the foreground window changed" and "the focused field is a password field". It never sees keystrokes, screenshots, window titles or what you type, and nothing is stored or sent |
+| **Two mascot styles** (ring and classic orange) with a switch in Settings | **Verified** (class change seen in `app.exe`) | Both are SVG and share every state |
+| **Private app-time log** (off until you switch it on): program name plus seconds per day, on this computer only | **Verified** (programs recorded; "Delete this log" button) | Idle over 2 minutes is not counted. No titles, no URLs, never uploaded. Shown on the Focus page of the desktop app |
+| Global shortcuts | **Not built** | |
 | Linux | **Not run.** CI builds the Linux package; nobody has started it | |
 
 ### Understand: the assistant
@@ -142,7 +157,7 @@ Settings → **AI key (optional)** on each app (web, desktop, Android): paste yo
 | CI (typecheck, tests, builds, Flutter, Gradle) | Green on GitHub |
 
 ### Not built yet
-Gmail integration · app-usage tracking (Android) and desktop activity tracking · voice capture · reminders from the extension while closed (the desktop mascot only reminds while Kairo is running) · push notifications · real-account walkthrough on every client.
+(Android focus guard, Android screen time and the desktop app-time log are now built; see Focus and Desktop above.) Gmail integration · voice capture · reminders from the extension while closed (the desktop mascot only reminds while Kairo is running) · push notifications · real-account walkthrough on every client.
 
 ## Ideas welcome
 

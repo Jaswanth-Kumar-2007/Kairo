@@ -67,7 +67,7 @@ test('capture README screenshots', async ({ browser }) => {
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByTestId('vault-row')).toHaveCount(1);
 
-  for (const [link, name] of [['Home', 'dashboard'], ['Tasks', 'tasks'], ['Planner', 'planner'], ['Goals', 'goals'], ['Vault', 'vault']] as const) {
+  for (const [link, name] of [['Home', 'dashboard'], ['Tasks', 'tasks'], ['Planner', 'planner'], ['Goals', 'goals'], ['Vault', 'vault'], ['Focus', 'focus'], ['Settings', 'settings']] as const) {
     await page.getByRole('link', { name: link, exact: true }).first().click();
     await page.waitForTimeout(500);
     await shot(page, name);
@@ -90,5 +90,8 @@ test('capture README screenshots', async ({ browser }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.waitForTimeout(400);
   await shot(page, 'dashboard-mobile');
+  await page.getByRole('link', { name: 'Focus' }).first().click();
+  await page.waitForTimeout(400);
+  await shot(page, 'focus-mobile');
   await ctx.close();
 });

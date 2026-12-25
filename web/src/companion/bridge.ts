@@ -33,3 +33,12 @@ export const wasPlaced = () => localStorage.getItem(PLACED) === '1';
 export const markPlaced = () => localStorage.setItem(PLACED, '1');
 export const getRoam = () => localStorage.getItem('kairo.companion.roam') !== 'false';
 export const setRoamPref = (v: boolean) => localStorage.setItem('kairo.companion.roam', String(v));
+
+// ---- what Kai may notice (desktop only; see desktop/src-tauri/src/watch.rs for the privacy rules) ----
+export const getReactions = () => localStorage.getItem('kairo.companion.react') !== 'false';
+export const setReactionsPref = (v: boolean) => localStorage.setItem('kairo.companion.react', String(v));
+export const getTrack = () => localStorage.getItem('kairo.activity.track') === 'true';   // off unless the user turns it on
+export const setTrackPref = (v: boolean) => localStorage.setItem('kairo.activity.track', String(v));
+export const applyWatch = () => call('set_watch', { reactions: getReactions(), track: getTrack() });
+export const activityRecent = async (days: number) => (await call<Array<[string, Array<[string, number]>]>>('activity_recent', { days })) ?? [];
+export const activityClear = () => call('activity_clear');
