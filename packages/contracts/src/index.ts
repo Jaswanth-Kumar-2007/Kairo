@@ -6,3 +6,5 @@ export * from './reminders';
 export * from './interfaces';
 export * from './schedule';
 export * from './assistant';
+export * from './focus';
+export * from './companion';

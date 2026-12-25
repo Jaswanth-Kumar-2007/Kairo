@@ -3,7 +3,7 @@ import { collection, doc, limit, onSnapshot, orderBy, query, setDoc, where, type
 import type { User } from 'firebase/auth';
 import {
   DEFAULT_PREFERENCES, PreferencesSchema, type AcademicEvent, type Activity, type Course, type Goal, type Preferences,
-  type Reminder, type Semester, type Task, type TimetableEntry, type VaultItem,
+  type FocusSession, type Reminder, type Semester, type Task, type TimetableEntry, type VaultItem,
 } from '@kairo/contracts';
 import { db } from '../lib/firebase';
 import { getDeviceId } from '../lib/device';
@@ -30,7 +30,7 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
   const [now, setNow] = useState(Date.now());
   const [parts, setParts] = useState({
     tasks: [] as Task[], goals: [] as Goal[], semesters: [] as Semester[], courses: [] as Course[],
-    entries: [] as TimetableEntry[], events: [] as AcademicEvent[], reminders: [] as Reminder[], activity: [] as Activity[], vault: [] as VaultItem[],
+    entries: [] as TimetableEntry[], events: [] as AcademicEvent[], reminders: [] as Reminder[], activity: [] as Activity[], vault: [] as VaultItem[], focusSessions: [] as FocusSession[],
   });
   const [prefs, setPrefs] = useState<Preferences>(() => DEFAULT_PREFERENCES(browserTz(), user.displayName ?? ''));
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
@@ -64,6 +64,7 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
     listen('entries', LIVE('timetableEntries', uid));
     listen('events', LIVE('academicEvents', uid));
     listen('vault', LIVE('vaultItems', uid));
+    listen('focusSessions', LIVE('focusSessions', uid));
     // Reminders: only the recent window, to keep Firestore reads (Spark: 50K/day) low.
     listen('reminders', query(collection(db, `users/${uid}/reminders`), where('fireAtUtc', '>=', Date.now() - 7 * 86400000)));
     listen('activity', query(collection(db, `users/${uid}/activity`), orderBy('at', 'desc'), limit(40)));
@@ -87,7 +88,7 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
   const stateRef = useRef<DataState>(null as unknown as DataState);
   const state: DataState = useMemo(() => ({
     ...parts, prefs,
-    ready: ['tasks', 'goals', 'semesters', 'courses', 'entries', 'events', 'vault', 'reminders', 'activity', 'prefs'].every((k) => loaded[k]),
+    ready: ['tasks', 'goals', 'semesters', 'courses', 'entries', 'events', 'vault', 'focusSessions', 'reminders', 'activity', 'prefs'].every((k) => loaded[k]),
     fromCache: Object.values(cacheFlags).some(Boolean),
     pendingWrites: Object.values(pending).some(Boolean),
   }), [parts, prefs, loaded, cacheFlags, pending]);

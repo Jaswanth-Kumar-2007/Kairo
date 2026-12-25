@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeAssistantReply } from '../src/assistant';
 
-const ctx = { tasks: [{ id: 't1', title: 'Lab report', dueLocal: null, priority: 'high', status: 'not_started', course: null }] };
+const ctx = { tasks: [{ id: 't1', title: 'Lab report', dueLocal: null, dueDay: null, priority: 'high', status: 'not_started', course: null }] };
 
 describe('normalizeAssistantReply', () => {
   it('accepts valid proposals', () => {

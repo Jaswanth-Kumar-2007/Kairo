@@ -1,0 +1,32 @@
+import { isDesktop } from '../lib/platform';
+
+/** Thin wrapper over the Tauri commands in desktop/src-tauri/src/lib.rs. Every call is a no-op in a normal browser. */
+async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T | undefined> {
+  if (!isDesktop()) return undefined;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<T>(cmd, args);
+}
+
+export const openMain = (path?: string) => call('open_main', { path });
+export const setMascotVisible = (visible: boolean) => call('set_mascot_visible', { visible });
+export const fitCompanion = (height: number) => call('fit_companion', { height });
+export const savePositions = () => call('save_positions');
+export const placeCompanionDefault = () => call('place_companion_default');
+export const getAutostart = async () => (await call<boolean>('get_autostart')) ?? false;
+export const setAutostart = async (enabled: boolean) => (await call<boolean>('set_autostart', { enabled })) ?? false;
+
+export async function listenTauri<T>(event: string, fn: (payload: T) => void): Promise<() => void> {
+  if (!isDesktop()) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen<T>(event, (e) => fn(e.payload));
+}
+
+// ---- mascot preferences (per device, so they live in localStorage, not in the synced profile) ----
+export type AnimLevel = 'full' | 'calm' | 'off';
+const ANIM = 'kairo.companion.anim', ENABLED = 'kairo.companion.enabled', PLACED = 'kairo.companion.placed';
+export const getAnim = (): AnimLevel => { const v = localStorage.getItem(ANIM); return v === 'calm' || v === 'off' ? v : 'full'; };
+export const setAnim = (v: AnimLevel) => localStorage.setItem(ANIM, v);
+export const mascotEnabled = () => localStorage.getItem(ENABLED) !== 'false';
+export const setMascotEnabled = (v: boolean) => localStorage.setItem(ENABLED, String(v));
+export const wasPlaced = () => localStorage.getItem(PLACED) === '1';
+export const markPlaced = () => localStorage.setItem(PLACED, '1');

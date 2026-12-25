@@ -1,0 +1,68 @@
+/* The mascot window: fully transparent page, so only Kai and the bubbles are visible on the desktop. */
+html.companion-root, html.companion-root body, html.companion-root #root { background: transparent !important; height: auto; overflow: hidden; }
+.comp { --kai-hi: #ff9b6a; --kai-lo: #e0561b; --kai-cheek: #ff6f6f; --kai-ink: #2a1a12; --kai-leaf: #5fae6e; --kai-leaf-dark: #2f7d4f;
+  --kai-gold: #f2b84b; --kai-ok: #2f7d4f; --kai-danger: #c2372e; --kai-surface: #fff;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding: 6px; width: 100%; font-family: var(--font); user-select: none; }
+:root[data-theme="dark"] .comp { --kai-hi: #ffa27a; --kai-lo: #e86a30; --kai-ink: #20120c; }
+
+.bubbles { display: flex; flex-direction: column; gap: 8px; width: 100%; align-items: flex-end; }
+.bubble { width: 100%; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 14px; padding: 10px 12px; box-shadow: var(--shadow);
+  animation: bubble-in .22s ease-out; }
+.bubble.overdue { border-color: var(--danger); }
+.bubble .b-kind { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); font-weight: 650; }
+.bubble .b-title { font-weight: 650; font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
+.bubble .b-body { font-size: 12.5px; color: var(--text-2); margin-top: 1px; }
+.bubble.overdue .b-body { color: var(--danger); }
+.b-actions { display: flex; gap: 6px; margin-top: 9px; flex-wrap: wrap; }
+.b-actions button { font: inherit; font-size: 12px; height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--text); cursor: pointer; }
+.b-actions button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.b-actions button:focus-visible, .kai-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.more-count { font-size: 11.5px; color: var(--text-2); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; }
+.stage { display: flex; align-items: flex-end; gap: 6px; }
+.chip-timer { background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 999px; padding: 4px 10px; font-weight: 650; font-variant-numeric: tabular-nums; box-shadow: var(--shadow); font-size: 13px; }
+.kai-btn { background: none; border: 0; padding: 0; cursor: grab; border-radius: 50%; }
+.kai-btn:active { cursor: grabbing; }
+.comp-menu { display: flex; gap: 6px; }
+.comp-menu button { font: inherit; font-size: 11.5px; height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); cursor: pointer; }
+.comp-signin { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; padding: 10px 12px; font-size: 13px; box-shadow: var(--shadow); }
+
+@keyframes bubble-in { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
+
+/* ---- Kai's motion. `data-anim` on .comp: full (default) | calm | off ---- */
+.kai { display: block; overflow: visible; }
+.kai-float { transform-origin: 60px 104px; animation: kai-bob 3.6s ease-in-out infinite; }
+.kai-eye { transform-origin: center; transform-box: fill-box; animation: kai-blink 5.5s infinite; }
+.kai-leaf { transform-origin: 60px 24px; animation: kai-sway 4.5s ease-in-out infinite; }
+.kai-shadow { transform-origin: 60px 110px; animation: kai-shadow 3.6s ease-in-out infinite; }
+.kai-working .kai-float { animation-duration: 5s; }
+.kai-working .kai-pencil { animation: kai-write 1s ease-in-out infinite; transform-origin: 3px 30px; }
+.kai-focused .kai-float { animation-duration: 7s; }
+.kai-upcoming .kai-bell, .kai-class .kai-bell { animation: kai-ring 1.4s ease-in-out infinite; transform-origin: 8px 0; transform-box: fill-box; }
+.kai-overdue .kai-float { animation: kai-fret .5s ease-in-out infinite; }
+.kai-overdue .kai-sweat { animation: kai-drip 1.8s ease-in infinite; }
+.kai-break .kai-steam { animation: kai-steam 2.2s ease-in-out infinite; }
+.kai-sleeping .kai-float { animation-duration: 6s; }
+.kai-sleeping .kai-zzz { animation: kai-zzz 3s ease-in-out infinite; }
+.kai-celebrating .kai-float { animation: kai-hop .55s ease-out infinite; }
+.kai-celebrating .kai-bit { animation: kai-fall 1.6s ease-in infinite; transform-box: fill-box; transform-origin: center; }
+.kai-offline .kai-float { animation-duration: 7s; }
+
+@keyframes kai-bob { 0%,100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-5px) scale(1.015, .985); } }
+@keyframes kai-shadow { 0%,100% { transform: scaleX(1); opacity: .16; } 50% { transform: scaleX(.88); opacity: .1; } }
+@keyframes kai-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.08); } }
+@keyframes kai-sway { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(5deg); } }
+@keyframes kai-write { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg) translateY(2px); } }
+@keyframes kai-ring { 0%,60%,100% { transform: rotate(0); } 10%,30% { transform: rotate(14deg); } 20%,40% { transform: rotate(-14deg); } }
+@keyframes kai-fret { 0%,100% { transform: translateX(-1.4px); } 50% { transform: translateX(1.4px); } }
+@keyframes kai-drip { 0% { transform: translateY(-3px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(14px); opacity: 0; } }
+@keyframes kai-steam { 0%,100% { transform: translateY(0); opacity: .25; } 50% { transform: translateY(-3px); opacity: .6; } }
+@keyframes kai-zzz { 0% { transform: translate(0, 4px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(5px, -9px); opacity: 0; } }
+@keyframes kai-hop { 0%,100% { transform: translateY(0); } 40% { transform: translateY(-14px) rotate(-3deg); } }
+@keyframes kai-fall { 0% { transform: translateY(-6px) rotate(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(60px) rotate(320deg); opacity: 0; } }
+
+/* Calm: only blink and a slow bob. Off: nothing moves. The OS "reduce motion" setting forces Off. */
+.comp[data-anim="calm"] .kai * { animation-duration: 8s !important; }
+.comp[data-anim="calm"] .kai-bell, .comp[data-anim="calm"] .kai-bit, .comp[data-anim="calm"] .kai-sweat, .comp[data-anim="calm"] .kai-pencil, .comp[data-anim="calm"] .kai-float { animation: none !important; }
+.comp[data-anim="calm"] .kai-eye { animation: kai-blink 5.5s infinite !important; }
+.comp[data-anim="off"] .kai *, .comp[data-anim="off"] .bubble { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .kai *, .bubble { animation: none !important; } }

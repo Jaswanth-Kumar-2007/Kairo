@@ -35,6 +35,17 @@ All pictures below were taken from a local build running against the Firebase em
   <img src="docs/images/android-planner.png" alt="Android planner" width="200">
 </p>
 
+**Desktop app and the Kai mascot** (the built Windows `app.exe`, signed in to the live project; the mascot images are transparent crops of its real window):
+
+<p align="center">
+  <img src="docs/images/desktop-mascot-reminder.png" alt="Kai with a reminder bubble: Done, Snooze, Open, Dismiss" width="300">
+  <img src="docs/images/desktop-mascot-focus.png" alt="Kai wearing headphones with the focus timer" width="300">
+</p>
+
+![All eleven mascot states](docs/images/mascot-states.png)
+
+![Focus page in the desktop app](docs/images/desktop-focus.png)
+
 ## Every feature, and how far it really is
 
 Statuses: **Verified** = exercised end to end on the real target · **Tested** = automated tests pass · **Built** = code exists and compiles, not exercised · **Planned** = not started. The detail and evidence for each row is in [FEATURE_TRACKER.md](FEATURE_TRACKER.md).
@@ -67,8 +78,22 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 ### Focus
 | Feature | Web | Android | Notes |
 |---|---|---|---|
-| Focus timer: Pomodoro 25/5, Deep work 50/10, custom lengths, link to a task or course | Planned | **Verified (emulator, live services)** | Based on wall-clock end times, so it survives the app being killed. End-of-block notification from a native alarm. Every 4th break is long |
-| Focus history and summary (today, 7 days, share of sessions finished) | Planned | Verified (emulator, live Firestore) | Minutes are real elapsed time. Synced through `focusSessions` |
+| Focus timer: Pomodoro 25/5, Deep work 50/10, custom lengths, link to a task or course | Tested (browser e2e, saves with source `web`) · **Verified in the desktop app** (Windows, live project) | **Verified (emulator, live services)** | Based on wall-clock end times, so it survives the app being killed. End-of-block notification from a native alarm. Every 4th break is long |
+| Focus history and summary (today, 7 days, share of sessions finished) | Tested (browser e2e) | Verified (emulator, live Firestore) | Minutes are real elapsed time. Synced through `focusSessions` |
+
+### Desktop companion (Windows)
+| Feature | Status | Notes |
+|---|---|---|
+| **Kai**, an animated SVG mascot with 11 states: idle, focused, working, upcoming reminder, overdue, class, break, completed, celebrating, offline, sleeping | **Verified** in `app.exe` (states seen: reminder, celebrating, focused; all eleven seen in the gallery page) | Motion is CSS only. Settings → Animation: full, calm or off; the system "reduce motion" setting is respected |
+| Transparent, frameless, always-on-top, draggable window; stays out of the taskbar | **Verified** (Windows 11, screenshot and window rectangle) | The window is only as tall as Kai plus any bubbles, so it hides almost nothing |
+| Position is remembered, also after the app is killed | **Verified** (moved the window, hard-killed the app, relaunched: same spot) | First run places it at the bottom right |
+| Reminder bubbles drawn by the app (**no OS notifications**): Done (tasks), Snooze, Open, Dismiss | **Verified** in `app.exe` against the live project | Works from the data cached on the device, so offline too (offline path is unit-tested; not run with the network cut in the desktop app) |
+| Quiet hours, at most 2 bubbles at once with a "+N waiting" counter, snooze returns on time, dismissed never returns | Tested (22 unit tests, browser e2e) | Overdue items stop popping up after 24 hours |
+| Tray icon with Open / Show or hide the mascot / Quit; closing a window hides it and keeps Kai running; a second launch brings the first one forward | Closing and second launch **Verified**. **Tray menu not clicked** | Quit is only in the tray menu |
+| Start with the computer (off until you switch it on in Settings) | Built, **not switched on** (it would change your Windows startup list) | Opens straight to the tray and the mascot |
+| Focus timer from the mascot menu, shared with the main window | **Verified** | One timer for both windows; sessions saved once with source `desktop` |
+| Desktop activity tracking, global shortcuts | **Not built** | |
+| Linux | **Not run.** CI builds the Linux package; nobody has started it | |
 
 ### Understand: the assistant
 Also on Android (Assistant tab). Android was exercised on an emulator against a local API with a scripted stand-in for Gemini: ask, propose, confirm, and the task appears only after Confirm.
@@ -92,7 +117,7 @@ Settings → **AI key (optional)** on each app (web, desktop, Android): paste yo
 | **Web** (React) on Vercel | Live | https://kairo-pi-sepia.vercel.app |
 | **Android** (Flutter + Kotlin) | Assistant, import, Vault and Focus verified on an emulator; the release APK signed in to the **live** project and used live Gemini, Firestore and the focus alarm | No physical phone tried. Earlier screen checks used local emulators; the live run covered sign-in, assistant quick add, two confirmed tasks and a focus session. Files over 3 MB cannot be imported on Android yet (web only). Signed with the debug key, so not Play-ready |
 | **Browser extension** (Edge / Chrome, MV3) | Tested (Edge) | Popup: sign in, quick add, today, upcoming, complete. No background reminders or badge yet |
-| **Desktop** (Tauri 2, Windows and Linux) | Windows `app.exe` runs; installers built by CI | Installers were never installed. Linux was never run. Unsigned, so SmartScreen will warn |
+| **Desktop** (Tauri 2, Windows and Linux) | Windows `app.exe` run, signed in to the live project, mascot, reminders, focus, tray behaviour exercised | The MSI and setup.exe were built locally but never installed. Linux was never run. Unsigned, so SmartScreen will warn |
 | **Release `v0.1.0`** (draft) | Installers, extension zip and APK attached | |
 
 ### Platform
@@ -106,7 +131,7 @@ Settings → **AI key (optional)** on each app (web, desktop, Android): paste yo
 | CI (typecheck, tests, builds, Flutter, Gradle) | Green on GitHub |
 
 ### Not built yet
-Gmail integration · focus mode and app-usage tracking (Android) · voice capture · reminders from the desktop app and the extension while closed · push notifications · real-account walkthrough on every client.
+Gmail integration · app-usage tracking (Android) and desktop activity tracking · voice capture · reminders from the extension while closed (the desktop mascot only reminds while Kairo is running) · push notifications · real-account walkthrough on every client.
 
 ## Ideas welcome
 

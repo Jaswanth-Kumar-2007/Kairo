@@ -1,0 +1,134 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  activeAlerts, chooseMood, inQuietHours, isOpen, pruneAlertState, remainingMs, visibleAlerts, zonedParts,
+  type AlertState, type CompanionAlert,
+} from '@kairo/contracts';
+import { useData } from '../data/store';
+import { focusStore, useFocusPlan, useFocusRun } from '../data/focusStore';
+import { fmtClock, useFocusTicker } from '../data/useFocusTicker';
+import { focusSource } from '../lib/platform';
+import { Mascot, MOOD_LABEL } from './Mascot';
+import { fitCompanion, getAnim, savePositions, listenTauri, markPlaced, mascotEnabled, openMain, placeCompanionDefault, setMascotEnabled, setMascotVisible, wasPlaced, type AnimLevel } from './bridge';
+import './companion.css';
+
+const ALERTS = 'kairo.companion.alerts';
+const loadAlerts = (): AlertState => { try { const v = JSON.parse(localStorage.getItem(ALERTS) ?? 'null'); return { dismissed: v?.dismissed ?? {}, snoozed: v?.snoozed ?? {} }; } catch { return { dismissed: {}, snoozed: {} }; } };
+const KIND: Record<CompanionAlert['kind'], string> = { task: 'Task', event: 'Event', class: 'Class' };
+const OPEN_PATH: Record<CompanionAlert['kind'], string> = { task: '/tasks', event: '/planner', class: '/planner' };
+
+/** The always-on-top mascot window. Reminders here are drawn by the app itself, never as OS notifications. */
+export function Companion() {
+  const { state, actions } = useData();
+  const run = useFocusRun();
+  const plan = useFocusPlan();
+  const [clock, setClock] = useState(Date.now());
+  const [alertState, setAlertState] = useState<AlertState>(loadAlerts);
+  const [celebrateAt, setCelebrateAt] = useState<number | null>(null);
+  const [anim, setAnimLevel] = useState<AnimLevel>(getAnim);
+  const [menu, setMenu] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { document.documentElement.classList.add('companion-root'); return () => document.documentElement.classList.remove('companion-root'); }, []);
+  // Follow the main app's theme.
+  useEffect(() => {
+    const t = state.prefs.theme;
+    const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  }, [state.prefs.theme]);
+
+  // One clock: every second while focusing (the timer is on screen), every 15 s otherwise.
+  useEffect(() => { const t = setInterval(() => setClock(Date.now()), run ? 1000 : 15000); return () => clearInterval(t); }, [run !== null]);
+  useEffect(() => { const on = () => setOnline(true), off = () => setOnline(false); addEventListener('online', on); addEventListener('offline', off); return () => { removeEventListener('online', on); removeEventListener('offline', off); }; }, []);
+  useEffect(() => { const f = (e: StorageEvent) => { if (e.key === 'kairo.companion.anim') setAnimLevel(getAnim()); if (e.key === ALERTS) setAlertState(loadAlerts()); }; addEventListener('storage', f); return () => removeEventListener('storage', f); }, []);
+
+  const celebrate = useCallback(() => setCelebrateAt(Date.now()), []);
+  useFocusTicker(celebrate);
+
+  // First run: park the mascot bottom-right, then show it (if the user has not switched it off).
+  useEffect(() => {
+    (async () => {
+      if (!wasPlaced()) { await placeCompanionDefault(); await savePositions(); markPlaced(); }
+      if (mascotEnabled()) await setMascotVisible(true);
+    })();
+    let un = () => {};
+    listenTauri<boolean>('kairo-mascot-visible', (v) => setMascotEnabled(v)).then((u) => { un = u; });
+    return () => un();
+  }, []);
+
+  const tz = state.prefs.timezone;
+  const quiet = inQuietHours(state.prefs.quietHours, clock, tz);
+  const courseLabel = useCallback((id: string | null) => { const c = state.courses.find((x) => x.id === id); return c ? `${c.code ? c.code + ' ' : ''}${c.name}` : ''; }, [state.courses]);
+  const all = useMemo(() => activeAlerts({ now: clock, tz, tasks: state.tasks, events: state.events, entries: state.entries, courseLabel }), [clock, tz, state.tasks, state.events, state.entries, courseLabel]);
+  const { shown, waiting } = visibleAlerts(all, alertState, clock, quiet);
+  const hasWork = state.tasks.some(isOpen);
+  const dueSoon = state.tasks.some((t) => isOpen(t) && t.dueAt != null && t.dueAt < clock + 24 * 3600_000);
+  const mood = chooseMood({ now: clock, online, quiet, focus: run, shown, hasWork, dueSoon, justCompletedAt: celebrateAt, hourLocal: zonedParts(clock, tz).hour });
+
+  // Celebration lasts a few seconds; make sure a re-render happens when it ends.
+  useEffect(() => { if (!celebrateAt) return; const t = setTimeout(() => setClock(Date.now()), 6100); return () => clearTimeout(t); }, [celebrateAt]);
+
+  const persist = (s: AlertState) => { const p = pruneAlertState(s, Date.now()); setAlertState(p); localStorage.setItem(ALERTS, JSON.stringify(p)); };
+  const dismiss = (a: CompanionAlert) => persist({ ...alertState, dismissed: { ...alertState.dismissed, [a.key]: Date.now() } });
+  const snooze = (a: CompanionAlert) => persist({ ...alertState, snoozed: { ...alertState.snoozed, [a.key]: Date.now() + state.prefs.snoozeMinutes * 60_000 } });
+  const complete = (a: CompanionAlert) => {
+    const t = state.tasks.find((x) => x.id === a.refId);
+    if (t) { actions.complete(t); celebrate(); }
+    dismiss(a);
+  };
+
+  // Keep the OS window exactly as tall as the content.
+  useEffect(() => {
+    const el = root.current; if (!el) return;
+    const fit = () => fitCompanion(Math.ceil(el.getBoundingClientRect().height));
+    fit();
+    const ro = new ResizeObserver(fit); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // After a drag ends, remember where the mascot was left.
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const up = () => { clearTimeout(t); t = setTimeout(() => { savePositions(); }, 500); };
+    addEventListener('pointerup', up);
+    return () => { removeEventListener('pointerup', up); clearTimeout(t); };
+  }, []);
+
+  const stopFocus = () => { const f = focusStore.stop(); if (f) actions.saveFocusSession(f, focusSource()); };
+
+  return (
+    <div className="comp" data-anim={anim} ref={root}>
+      <div className="bubbles" aria-live="polite">
+        {shown.map((a) => (
+          <div key={a.key} className={`bubble ${a.overdue ? 'overdue' : ''}`} role="alert">
+            <div className="b-kind">{KIND[a.kind]}</div>
+            <div className="b-title">{a.title}</div>
+            <div className="b-body">{a.body}</div>
+            <div className="b-actions">
+              {a.kind === 'task' && <button className="primary" onClick={() => complete(a)}>Done</button>}
+              <button onClick={() => snooze(a)}>Snooze {state.prefs.snoozeMinutes} min</button>
+              <button onClick={() => { openMain(OPEN_PATH[a.kind]); }}>Open</button>
+              <button onClick={() => dismiss(a)}>Dismiss</button>
+            </div>
+          </div>
+        ))}
+        {waiting > 0 && <div className="more-count">+{waiting} more waiting</div>}
+        {!state.ready && <div className="comp-signin">Loading your schedule…</div>}
+      </div>
+      {menu && (
+        <div className="comp-menu" role="menu">
+          {run ? <button role="menuitem" onClick={() => { stopFocus(); setMenu(false); }}>{run.phase === 'focus' ? 'Stop focus' : 'End break'}</button>
+            : <button role="menuitem" onClick={() => { focusStore.start(); setMenu(false); }}>Focus {plan.focusMin} min</button>}
+          <button role="menuitem" onClick={() => { openMain('/'); setMenu(false); }}>Open Kairo</button>
+          <button role="menuitem" onClick={() => { setMascotEnabled(false); setMascotVisible(false); }}>Hide</button>
+        </div>
+      )}
+      <div className="stage">
+        {run && <span className="chip-timer" data-testid="mascot-timer" aria-label={run.phase === 'focus' ? 'Focus time left' : 'Break time left'}>{fmtClock(remainingMs(run, clock))}</span>}
+        <button className="kai-btn" data-tauri-drag-region aria-label="Kairo companion: drag to move, press Enter for the menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)} title={MOOD_LABEL[mood]}>
+          <span data-tauri-drag-region style={{ display: 'block', pointerEvents: 'none' }}><Mascot mood={mood} /></span>
+        </button>
+      </div>
+    </div>
+  );
+}

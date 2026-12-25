@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { collection, getDocs, writeBatch } from 'firebase/firestore';
 import { deleteUser, EmailAuthProvider, reauthenticateWithCredential, signOut } from 'firebase/auth';
 import { isValidTimeZone, type Preferences } from '@kairo/contracts';
@@ -11,6 +11,8 @@ import { Field, Modal } from '../ui/common';
 import { vaultRemoveFile } from '../lib/api';
 import { clearAiKey, getAiKey, maskKey, setAiKey } from '../lib/aiKey';
 
+import { isDesktop } from '../lib/platform';
+import { getAnim, getAutostart, mascotEnabled, setAnim, setAutostart, setMascotEnabled, setMascotVisible, type AnimLevel } from '../companion/bridge';
 const COLLECTIONS = ['tasks', 'goals', 'semesters', 'courses', 'timetableEntries', 'academicEvents', 'vaultItems', 'focusSessions', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
 
 export function SettingsPage() {
@@ -54,7 +56,7 @@ export function SettingsPage() {
         </section>
         <section className="stack"><h2>Notifications</h2>
           <label className="row"><input type="checkbox" checked={draft.notificationsEnabled} onChange={(e) => set('notificationsEnabled', e.target.checked)} /> Reminders enabled</label>
-          <div className="muted small">Reminders are delivered by the Android app, even when it is closed. The website plans and syncs them but does not show notifications itself.</div>
+          <div className="muted small">Reminders are delivered by the Android app, even when it is closed. The website plans and syncs them but does not show notifications itself. In the desktop app, the mascot shows them as bubbles while the app is running.</div>
           <div className="field"><span className="label">Default reminders for new tasks with a deadline</span><div className="chips">{OFFSETS.map(([m, l]) => (
             <button key={m} className="chip" aria-pressed={draft.defaultReminderOffsetsMin.includes(m)} onClick={() => set('defaultReminderOffsetsMin', draft.defaultReminderOffsetsMin.includes(m) ? draft.defaultReminderOffsetsMin.filter((x) => x !== m) : [...draft.defaultReminderOffsetsMin, m])}>{l}</button>))}</div></div>
           <Field label="Snooze length (minutes)"><input className="input" style={{ maxWidth: 140 }} inputMode="numeric" value={draft.snoozeMinutes} onChange={(e) => set('snoozeMinutes', Math.max(1, Math.min(1440, Number(e.target.value.replace(/\D/g, '')) || 1)))} aria-label="Snooze minutes" /></Field>
@@ -64,6 +66,7 @@ export function SettingsPage() {
             <Field label="Until"><input className="input" type="time" value={minToHHMM(draft.quietHours.endMin)} onChange={(e) => e.target.value && set('quietHours', { ...draft.quietHours, endMin: hhmmToMin(e.target.value) })} /></Field></div>}
         </section>
         <AiKeySection />
+        {isDesktop() && <DesktopSection />}
         <section className="stack"><h2>Account</h2>
           <div className="row"><button className="btn" onClick={() => signOut(auth)}>Sign out</button><button className="btn danger" onClick={() => setDeleting(true)}>Delete account…</button></div>
           <div className="faint small">User id: {uid}</div>
@@ -135,6 +138,31 @@ function DeleteAccount({ onClose }: { onClose: () => void }) {
 }
 
 /** Per-app Gemini key. Swap it when your credits run out; remove it to fall back to Kairo's shared key. */
+/** Desktop only: the mascot window and start-with-computer. Nothing here is enabled without an explicit switch. */
+function DesktopSection() {
+  const [shown, setShown] = useState(mascotEnabled());
+  const [anim, setAnimState] = useState<AnimLevel>(getAnim());
+  const [auto, setAuto] = useState<boolean | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { getAutostart().then(setAuto).catch(() => setAuto(false)); }, []);
+  return (
+    <section className="stack"><h2>Desktop companion</h2>
+      <div className="muted small">Kai, the mascot, stays on top of your windows and shows reminders as bubbles. It only uses what is already stored on this computer, so it keeps working offline.</div>
+      <label className="row"><input type="checkbox" checked={shown} onChange={(e) => { setShown(e.target.checked); setMascotEnabled(e.target.checked); setMascotVisible(e.target.checked); }} /> Show the mascot</label>
+      <Field label="Animation">
+        <select className="input" style={{ maxWidth: 220 }} value={anim} onChange={(e) => { const v = e.target.value as AnimLevel; setAnimState(v); setAnim(v); }}>
+          <option value="full">Full</option><option value="calm">Calm (slow, little movement)</option><option value="off">Off (still)</option>
+        </select>
+      </Field>
+      <label className="row"><input type="checkbox" disabled={auto === null} checked={!!auto} onChange={async (e) => {
+        setErr('');
+        try { setAuto(await setAutostart(e.target.checked)); } catch (x) { setErr(`Couldn’t change this: ${String(x)}`); }
+      }} /> Start Kairo when I sign in to this computer (opens in the tray with the mascot)</label>
+      {err && <div className="err" role="alert">{err}</div>}
+    </section>
+  );
+}
+
 function AiKeySection() {
   const [current, setCurrent] = useState(getAiKey());
   const [value, setValue] = useState('');

@@ -44,3 +44,9 @@ Live smoke scripts (use the real keys, cost a little free quota, clean up after 
 - Vercel Hobby: 4.5 MB request body (hence 3 MB on `/api/schedule/extract`; larger files, up to 12 MB, go to the Render worker). Vault uploads go straight from the browser to Supabase through a signed URL, so they are not limited by Vercel. Non-commercial use only.
 - Gemini free tier: limits are not published stably and can change; a 429 is shown as "quota used up".
 - A deleted vault file's signed link can keep working from the CDN cache for up to its 2-minute life.
+
+## Your own Gemini key (per app)
+Each client can use a personal Gemini key instead of the shared server key (`GEMINI_API_KEY` on Vercel/Render): Settings → "AI key (optional)". The key is saved only in that app's local storage (web/desktop `localStorage` `kairo.geminiKey`, Android `shared_preferences`), is sent in the `x-gemini-key` header on assistant and import requests only, and is never written to Firestore or logs. The desktop app has its own storage, so it keeps its own key. If the key is rejected the API answers `400 bad_key`; if its quota is used up, a specific "your key has no quota left" message.
+
+## Test account on the live project
+`kairo.tester@example.com` exists in project `kairo-assistant-74987` for manual testing (its password is not in this repository). Delete it from Settings → Delete account or in the Firebase console when no longer needed.

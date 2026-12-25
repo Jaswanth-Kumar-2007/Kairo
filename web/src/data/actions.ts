@@ -3,7 +3,7 @@ import {
   AcademicEventSchema, CourseSchema, GoalSchema, SemesterSchema, TaskSchema, TimetableEntrySchema, VaultItemSchema, completeTask,
   diffReminders, newId, planClassReminder, planEventReminders, planTaskReminders, reopenTask, SCHEMA_VERSION,
   type AcademicEvent, type Activity, type Course, type Goal, type Reminder, type Semester, type Task, type TimetableEntry,
-  type Preferences, PreferencesSchema, type VaultItem,
+  type Preferences, PreferencesSchema, type VaultItem, FocusSessionSchema, focusDocId, type FinishedFocus,
 } from '@kairo/contracts';
 import { db } from '../lib/firebase';
 import type { DataState } from './types';
@@ -296,6 +296,20 @@ export class Actions {
   deleteEvent(e: AcademicEvent): void {
     const now = Date.now(); const b = writeBatch(db);
     this.deleteEventInto(b, e, now); this.commit(b, 'event deletion');
+  }
+
+  // ---- focus ----
+  /** Saves one finished focus block. The id comes from the start time, so saving the same block twice (two windows, a crash) is a no-op. */
+  saveFocusSession(f: FinishedFocus, source: 'web' | 'desktop'): void {
+    const id = focusDocId(f.startedAt, this.c.deviceId);
+    if (this.s.focusSessions.some((x) => x.id === id)) return;
+    const now = Date.now();
+    const doc_ = { id, ...this.stamp(now), startedAt: f.startedAt, endedAt: f.endedAt, plannedMin: f.plannedMin, completed: f.completed, taskId: f.taskId, courseId: f.courseId, source, label: f.label };
+    const parsed = FocusSessionSchema.safeParse(doc_);
+    if (!parsed.success) return reportError("Couldn't save focus session", new Error(parsed.error.issues[0].message));
+    const b = writeBatch(db);
+    b.set(this.ref('focusSessions', id), parsed.data);
+    this.commit(b, 'focus session');
   }
 
   // ---- preferences ----

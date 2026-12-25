@@ -14,3 +14,4 @@ export const Trash = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="
 export const Repeat = (p: SVGProps<SVGSVGElement>) => <svg {...base({ width: 13, height: 13, ...p })}><path d="M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3" /></svg>;
 export const Bell = (p: SVGProps<SVGSVGElement>) => <svg {...base({ width: 13, height: 13, ...p })}><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0" /></svg>;
 export const Logo = ({ size = 26 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--text)" /><circle cx="16" cy="16" r="7.5" fill="none" stroke="var(--accent)" strokeWidth="3" /><circle cx="16" cy="8.5" r="2.2" fill="var(--bg)" /></svg>;
+export const Timer = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><circle cx="12" cy="13.5" r="7.5" /><path d="M12 9.5v4l2.5 1.5M9.5 3h5" /></svg>;
