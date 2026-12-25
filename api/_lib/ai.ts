@@ -41,7 +41,11 @@ export function resolveAi(req: Request, env: Record<string, string | undefined> 
     if (model && !MODEL_OK.test(model)) throw new HttpError(400, 'That model name is not valid.', 'bad_model');
     user = { provider, apiKey, model: model || (provider === 'gemini' ? (env.GEMINI_MODEL || 'gemini-3.5-flash-lite') : PROVIDERS[provider].defaultModel) };
   }
-  const shared = env.GEMINI_API_KEY ? { apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || 'gemini-3.5-flash-lite' } : undefined;
+  // x-ai-strict: the caller is walking its own list of providers, so a failure must come back as an error (the shared key is the caller's last step).
+  // x-ai-private: the request carries private content (such as mail). It is never sent to the shared key; without the caller's own key it is refused.
+  const strict = h('x-ai-strict') === '1' && !!user, priv = h('x-ai-private') === '1';
+  if (priv && !user) throw new HttpError(400, 'Add your own AI key in Settings to use this with private data.', 'private_needs_key');
+  const shared = strict || priv ? undefined : env.GEMINI_API_KEY ? { apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || 'gemini-3.5-flash-lite' } : undefined;
   return { user, shared };
 }
 

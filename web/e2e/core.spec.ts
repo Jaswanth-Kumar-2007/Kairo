@@ -356,7 +356,7 @@ test('settings: theme, timezone change re-plans class reminders, persists', asyn
   await p1.getByRole('link', { name: 'Settings' }).first().click();
   await p1.getByRole('button', { name: 'Dark' }).click();
   await p1.getByLabel('Time zone').selectOption('America/New_York');
-  await p1.getByRole('button', { name: 'Save changes' }).click();
+  await p1.getByRole('button', { name: 'Save changes' }).first().click();
   await expect(p1.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect.poll(async () => (await docs('preferences'))[0]?.timezone).toBe('America/New_York');
   await expect.poll(async () => (await docs('timetableEntries'))[0]?.tz).toBe('America/New_York');

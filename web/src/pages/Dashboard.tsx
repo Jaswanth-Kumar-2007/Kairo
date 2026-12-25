@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { classesInSession, isOpen, minutesSinceMidnight, startOfDay, taskStats, weeklyReview, zonedParts, type Task } from '@kairo/contracts';
+import { classesInSession, dailyBrief, isOpen, minutesSinceMidnight, startOfDay, taskStats, weeklyReview, zonedParts, type Task } from '@kairo/contracts';
 import { useData } from '../data/store';
 import { fmtWhen, fromInputDateTime, greeting, longDate, minToHHMM } from '../lib/format';
 import { TaskEditor, TaskRow } from '../ui/TaskParts';
@@ -57,6 +57,7 @@ export function Dashboard() {
         <button className="btn primary sm" type="submit" disabled={!title.trim()}>Add</button>
       </form>
 
+      {state.ready && <DayBox />}
       {!state.ready ? <div className="section"><Skeleton rows={5} /></div> : (
         <div className="cols section">
           <div>
@@ -144,5 +145,37 @@ function WeekReview() {
             <details><summary className="faint small">Why am I seeing this?</summary><div className="small muted">{x.why}</div></details>
           </div>))}</div>}
     </div>
+  );
+}
+
+const PACE_LABEL: Record<string, string> = { achieved: 'Done', dropped: 'Dropped', paused: 'Paused', no_tasks: 'Needs tasks', no_target: 'No target date', ahead: 'Ahead', on_track: 'On track', behind: 'Behind', overdue: 'Past target' };
+
+/** A compact "your day" box: what is due today, how your goals are pacing, and a four-line summary that includes yesterday.
+ *  Built on this device from data already loaded; it is not sent to any AI or server. */
+function DayBox() {
+  const { state, now } = useData();
+  const tz = state.prefs.timezone;
+  const b = useMemo(() => dailyBrief({ now, tz, tasks: state.tasks, goals: state.goals, focus: state.focusSessions }), [now, tz, state.tasks, state.goals, state.focusSessions]);
+  return (
+    <section className="daybox section" data-testid="day-box" aria-label="Your day">
+      <div className="daybox-col daybox-summary">
+        <div className="kicker">Summary</div>
+        <ul className="daybox-lines">{b.summary.map((l) => <li key={l}>{l}</li>)}</ul>
+      </div>
+      <div className="daybox-col">
+        <div className="kicker">Today ({b.today.length})</div>
+        {b.today.length === 0 ? <div className="muted small">Nothing due.</div> : b.today.slice(0, 4).map((t) => (
+          <div className="small daybox-row" key={t.id}><span className="grow">{t.title}</span>{t.dueAt != null && t.dueAt < now && <span className="overdue">late</span>}</div>))}
+        {b.today.length > 4 && <Link className="small muted" to="/tasks">+{b.today.length - 4} more</Link>}
+      </div>
+      <div className="daybox-col">
+        <div className="kicker">Goals</div>
+        {b.goals.length === 0 ? <div className="muted small">No active goals. <Link to="/goals">Add one</Link></div> : b.goals.slice(0, 3).map((g) => (
+          <div className="daybox-goal" key={g.goalId} title={g.why}>
+            <div className="row small"><span className="grow">{g.title}</span><span className={`pace pace-${g.state}`}>{PACE_LABEL[g.state]}</span></div>
+            <ProgressBar value={g.pct} />
+          </div>))}
+      </div>
+    </section>
   );
 }

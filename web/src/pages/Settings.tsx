@@ -10,7 +10,8 @@ import { ValidationError } from '../data/actions';
 import { hhmmToMin, minToHHMM, relTime } from '../lib/format';
 import { Field, Modal, PasswordInput, Spinner } from '../ui/common';
 import { vaultRemoveFile } from '../lib/api';
-import { clearAiConfig, getAiConfig, maskKey, setAiConfig } from '../lib/aiKey';
+import { activityClear } from '../companion/bridge';
+import { AI_LIST_MAX, getAiList, maskKey, newAiEntry, saveAiList, type AiEntry } from '../lib/aiKey';
 
 import { getStyle, setStyle, type KaiStyle } from '../companion/Kai';
 import { isDesktop } from '../lib/platform';
@@ -31,7 +32,8 @@ export function SettingsPage() {
     return z.includes(p.timezone) ? z : [p.timezone, ...z];
   }, [p.timezone]);
   const set = <K extends keyof Preferences>(k: K, v: Preferences[K]) => { setDraft((d) => ({ ...d, [k]: v })); setSaved(false); };
-  const dirty = JSON.stringify(draft) !== JSON.stringify(p);
+  const sig = (x: Preferences) => JSON.stringify({ ...x, updatedAt: 0 });   // saving stamps updatedAt, which is not something the user changed
+  const dirty = sig(draft) !== sig(p);
 
   function save() {
     setError('');
@@ -71,6 +73,7 @@ export function SettingsPage() {
         </section>
         <DevicesSection />
         <ActivitySection />
+        <LocalHistorySection />
         <DataSection />
         <PushSection />
         <AiKeySection />
@@ -80,6 +83,12 @@ export function SettingsPage() {
           <div className="faint small">User id: {uid}</div>
         </section>
       </div>
+      {(dirty || saved) && (
+        <div className="savebar" role="region" aria-label="Unsaved changes" data-testid="savebar">
+          <span className="small">{dirty ? 'You have unsaved changes.' : 'Saved. Your changes are stored and will sync to your other apps.'}</span>
+          <span className="row">{dirty && <button className="btn" onClick={() => { setDraft(p); setSaved(false); setError(''); }}>Discard</button>}
+            {dirty && <button className="btn primary" onClick={save}>Save changes</button>}</span>
+        </div>)}
       {deleting && <DeleteAccount onClose={() => setDeleting(false)} />}
     </>
   );
@@ -187,49 +196,76 @@ function DesktopSection() {
 }
 
 function AiKeySection() {
-  const [current, setCurrent] = useState(getAiConfig());
-  const [provider, setProvider] = useState<AiProviderId>(current?.provider ?? 'gemini');
-  const [model, setModel] = useState(current?.model ?? '');
+  const [list, setList] = useState<AiEntry[]>(() => getAiList());
+  const [provider, setProvider] = useState<AiProviderId>('gemini');
+  const [model, setModel] = useState('');
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [listed, setListed] = useState<string[]>([]);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState<'test' | 'models' | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const info = aiProvider(provider);
-  const cur = current ? aiProvider(current.provider) : null;
-  // Use what is typed; when the box is empty, fall back to the saved key of the same provider so a saved key can be re-tested.
-  const keyToUse = value.trim() || (current && current.provider === provider ? current.key : '');
-  async function run(kind: 'test' | 'models') {
+  const commit = (next: AiEntry[]) => { saveAiList(next); setList(next); };
+  const move = (i: number, d: -1 | 1) => { const n = [...list]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; commit(n); };
+  const patch = (id: string, p: Partial<AiEntry>) => commit(list.map((e) => (e.id === id ? { ...e, ...p } : e)));
+  async function run(kind: 'test' | 'models', cfg?: { provider: AiProviderId; model: string; key: string }, id?: string) {
     setStatus(null); setError('');
-    if (!keyToUse) return setStatus({ ok: false, text: 'Enter your API key first.' });
-    setBusy(kind);
+    const c = cfg ?? { provider, model: model.trim(), key: value.trim() };
+    if (!c.key) return setStatus({ ok: false, text: 'Enter your API key first.' });
+    setBusy(id ?? kind);
     try {
-      if (kind === 'test') { const r = await aiTest({ provider, model: model.trim(), key: keyToUse }); setStatus({ ok: true, text: `Works: ${aiProvider(r.provider).label}, model ${r.model}, answered in ${(r.ms / 1000).toFixed(1)} s.` }); }
-      else { const r = await aiModels({ provider, key: keyToUse }); setListed(r.models); setStatus({ ok: r.models.length > 0, text: r.models.length ? `${r.models.length} models listed by ${info.label}. Pick one in the Model box, then press Test key (some providers list models without checking the key).` : 'The provider returned no models for this key.' }); }
+      if (kind === 'test') { const r = await aiTest(c); setStatus({ ok: true, text: `Works: ${aiProvider(r.provider).label}, model ${r.model}, answered in ${(r.ms / 1000).toFixed(1)} s.` }); }
+      else { const r = await aiModels({ provider: c.provider, key: c.key }); setListed(r.models); setStatus({ ok: r.models.length > 0, text: r.models.length ? `${r.models.length} models listed by ${aiProvider(c.provider).label}. Pick one in the Model box, then test it.` : `${aiProvider(c.provider).label} listed no models for this key.` }); }
     } catch (e) { setStatus({ ok: false, text: (e as Error).message }); } finally { setBusy(null); }
   }
+  function add() {
+    setError('');
+    try {
+      if (list.length >= AI_LIST_MAX) throw new Error(`You can keep up to ${AI_LIST_MAX} providers. Remove one first.`);
+      commit([...list, newAiEntry({ provider, model, key: value })]); setValue(''); setModel(''); setListed([]); setStatus(null);
+    } catch (e) { setError((e as Error).message); }
+  }
   return (
-    <section className="stack"><h2>AI provider (optional)</h2>
+    <section className="stack" data-testid="ai-section"><h2>AI providers</h2>
       <div className="muted small">
-        {current && cur ? <>This app uses <b>your own {cur.label} key</b> ({maskKey(current.key)}) with {current.model ? <>model <b>{current.model}</b></> : <>the default model{cur.defaultModel ? <> ({cur.defaultModel})</> : null}</>}. If it fails (wrong key, no credits, provider down), <b>Kairo’s shared AI</b> answers instead and tells you so.</>
-          : <>This app uses <b>Kairo’s shared AI</b> (Google Gemini), which has a limited free quota.</>}
-        {' '}Your key is kept only on this device (each app, such as the website, the desktop app and Android, has its own). It is sent with your assistant and import requests so Kairo’s server can pass it to the provider for that one call. Kairo does not store or log it.
-        {' '}<a href={info.keyUrl} target="_blank" rel="noreferrer">Get a {info.label} key</a>.
+        Add your own AI keys. The assistant and timetable import use the first one that works and move to the next if it fails (wrong key, no credits, provider down). Keys stay on this device only (each app, such as the website, the desktop app and Android, keeps its own list). Add at least one key to use the AI features.
       </div>
+      {list.length > 0 && <div className="stack" style={{ gap: 8 }} data-testid="ai-list">{list.map((e, i) => (
+        <div className="card ai-row" key={e.id} style={{ padding: 10 }}>
+          <div className="row" style={{ gap: 10 }}>
+            <span className="ai-rank" aria-label={`Priority ${i + 1}`}>{i + 1}</span>
+            <div className="grow" style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 600 }}>{aiProvider(e.provider).label}</div>
+              <div className="small muted">{e.model || aiProvider(e.provider).defaultModel || 'default model'} · {maskKey(e.key)}</div>
+            </div>
+            <label className="toggle" title="Use this provider"><input type="checkbox" checked={e.enabled} aria-label={`Use ${aiProvider(e.provider).label}`} onChange={(ev) => patch(e.id, { enabled: ev.target.checked })} /></label>
+          </div>
+          <div className="row" style={{ flexWrap: 'wrap', marginTop: 8 }}>
+            <label className="toggle small"><input type="checkbox" checked={e.allowPrivate} onChange={(ev) => patch(e.id, { allowPrivate: ev.target.checked })} /> May read private data (mail)</label>
+            <span className="grow" />
+            <button className="btn sm" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</button>
+            <button className="btn sm" disabled={i === list.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</button>
+            <button className="btn sm" disabled={busy !== null} onClick={() => void run('test', e, e.id)}>{busy === e.id ? 'Testing…' : 'Test'}</button>
+            <button className="btn sm danger" onClick={() => commit(list.filter((x) => x.id !== e.id))}>Remove</button>
+          </div>
+        </div>))}
+      </div>}
+      {list.length === 0 && <div className="muted small" data-testid="ai-empty">No keys yet.</div>}
+      <h3 style={{ margin: '8px 0 0', fontSize: 14 }}>Add a provider</h3>
       <Field label="AI provider"><select className="input" value={provider} onChange={(e) => { setProvider(e.target.value as AiProviderId); setModel(''); setError(''); setListed([]); setStatus(null); }}>
         {AI_PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
       </select></Field>
-      <Field label="Model (optional)"><input className="input" list="ai-models" value={model} onChange={(e) => { setModel(e.target.value); setError(''); }} placeholder={info.defaultModel || 'Kairo’s default Gemini model'} spellCheck={false} autoComplete="off" /></Field>
+      <Field label="Model (optional)"><input className="input" list="ai-models" value={model} onChange={(e) => { setModel(e.target.value); setError(''); }} placeholder={info.defaultModel || 'Default model'} spellCheck={false} autoComplete="off" aria-label="Model (optional)" /></Field>
       <datalist id="ai-models">{[...new Set([...listed, ...info.models])].map((m) => <option key={m} value={m} />)}</datalist>
-      {!info.canReadPdf && <div className="muted small">{info.label} cannot read PDF timetables here; for those, Kairo’s shared AI is used automatically.</div>}
-      <Field label={`${info.label} API key`}><PasswordInput autoComplete="off" spellCheck={false} value={value} onChange={(e) => { setValue(e.target.value); setError(''); }} placeholder={current ? 'Paste a new key to replace it' : 'Paste your key'} aria-label={`${info.label} API key`} /></Field>
+      {!info.canReadPdf && <div className="muted small">{info.label} cannot read PDF timetables; for those, another provider in your list is tried.</div>}
+      <Field label={`${info.label} API key`}><PasswordInput autoComplete="off" spellCheck={false} value={value} onChange={(e) => { setValue(e.target.value); setError(''); }} placeholder="Paste your key" /></Field>
+      <div className="small"><a href={info.keyUrl} target="_blank" rel="noreferrer">Get a {info.label} key</a></div>
       {error && <div role="alert" className="error">{error}</div>}
       {status && <div role="status" data-testid="ai-status" className={status.ok ? 'muted small' : 'error'}>{status.text}</div>}
       <div className="row">
         <button className="btn" disabled={busy !== null} onClick={() => void run('models')}>{busy === 'models' ? 'Loading…' : 'Load my models'}</button>
         <button className="btn" disabled={busy !== null} onClick={() => void run('test')}>{busy === 'test' ? 'Testing…' : 'Test key'}</button>
-        <button className="btn" disabled={!value.trim()} onClick={() => { try { setAiConfig({ provider, model, key: value }); setCurrent(getAiConfig()); setValue(''); } catch (e) { setError((e as Error).message); } }}>Save key</button>
-        {current && <button className="btn" onClick={() => { clearAiConfig(); setCurrent(null); setModel(''); }}>Remove key</button>}
+        <button className="btn primary" disabled={!value.trim()} onClick={add}>Add provider</button>
       </div>
     </section>
   );
@@ -237,11 +273,21 @@ function AiKeySection() {
 
 /** Every app you are signed in on registers itself here, so you can see that they all share one account and one set of data. */
 const APPS = [{ key: 'web', label: 'Website' }, { key: 'android', label: 'Android app' }, { key: 'windows', label: 'Windows app' }, { key: 'linux', label: 'Linux app' }];
+/** Which app a registered device is. Older versions registered every desktop app as a "web" device named "Desktop app". */
+function deviceKind(d: { platform: string; name: string }): 'web' | 'android' | 'windows' | 'linux' | 'extension' | 'other' {
+  if (d.platform === 'android' || d.platform === 'windows' || d.platform === 'linux' || d.platform === 'extension') return d.platform;
+  if (/^Browser extension/.test(d.name)) return 'extension';
+  if (d.name === 'Desktop app' || d.name === 'Windows app') return 'windows';
+  if (d.name === 'Linux app') return 'linux';
+  return /^Website/.test(d.name) ? 'web' : 'other';   // anything else is an old entry that stored a raw browser string
+}
+const STALE_MS = 30 * 86_400_000;
 function DevicesSection() {
   const { uid } = useData();
   type Dev = { id: string; name: string; platform: string; lastSeenAt: number };
   const [list, setList] = useState<Dev[] | null>(null);
   const [tick, setTick] = useState(Date.now());
+  const [cleared, setCleared] = useState('');
   useEffect(() => {
     const off = onSnapshot(collection(db, `users/${uid}/devices`), (s) => setList(s.docs.map((d) => d.data() as Dev).sort((a, b) => b.lastSeenAt - a.lastSeenAt)), () => setList([]));
     const t = setInterval(() => setTick(Date.now()), 20_000);
@@ -249,13 +295,21 @@ function DevicesSection() {
   }, [uid]);
   const me = getDeviceId();
   const online = (d: Dev) => d.id === me || tick - d.lastSeenAt < 150_000;
+  // One row per app: the same app reinstalled or reopened registers again, which used to show twice.
+  const rows = (list ?? []).filter((d) => { const k = deviceKind(d); return k !== 'extension' && k !== 'other' && (online(d) || tick - d.lastSeenAt < STALE_MS); })
+    .filter((d, i, all) => all.findIndex((x) => deviceKind(x) === deviceKind(d) && (deviceKind(d) !== 'web' || x.name === d.name)) === i);
+  const junk = (list ?? []).filter((d) => !online(d) && !rows.some((r) => r.id === d.id));
+  async function removeOld() {
+    const b = writeBatch(db); junk.forEach((d) => b.delete(doc(db, `users/${uid}/devices/${d.id}`)));
+    try { await b.commit(); setCleared(`Removed ${junk.length} old entr${junk.length === 1 ? 'y' : 'ies'}.`); } catch { setCleared('Could not remove them. Try again.'); }
+  }
   return (
     <section className="stack"><h2>Your devices</h2>
-      <div className="muted small">Everything below is the same account on every app: tasks, semesters, grades, reminders and settings sync between them. A green dot means that app is open right now. Your AI key is the one exception: each app keeps its own.</div>
+      <div className="muted small">Everything below is the same account on every app: tasks, semesters, grades, reminders and settings sync between them. A green dot means that app is open right now. Your AI keys are the one exception: each app keeps its own.</div>
       {list === null ? <div className="muted small"><Spinner /> Loading…</div> : (<>
         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 8 }} data-testid="app-status">
           {APPS.map((a) => {
-            const mine = list.filter((d) => (d.platform === 'web' && !d.name.startsWith('Browser extension') ? 'web' : d.platform) === a.key);
+            const mine = list.filter((d) => deviceKind(d) === a.key);
             const on = mine.some(online); const last = Math.max(0, ...mine.map((d) => d.lastSeenAt));
             return (<div className="card" key={a.key} data-testid={`app-${a.key}`} style={{ padding: 10 }}>
               <div className="row" style={{ gap: 8 }}><span className={`dot ${on ? 'on' : ''}`} aria-hidden="true" /><b>{a.label}</b></div>
@@ -263,15 +317,34 @@ function DevicesSection() {
             </div>);
           })}
         </div>
-        <div className="list" data-testid="devices">{list.filter((d) => d.platform !== 'extension').map((d) => (
+        <div className="list" data-testid="devices">{rows.map((d) => (
           <div className="row" key={d.id} style={{ justifyContent: 'space-between', padding: '4px 0' }}>
-            <span className="row" style={{ gap: 8 }}><span className={`dot ${online(d) ? 'on' : ''}`} aria-hidden="true" />{d.platform === 'android' ? 'Android app' : d.name}{d.id === me && <span className="tag">This device</span>}</span>
+            <span className="row" style={{ gap: 8 }}><span className={`dot ${online(d) ? 'on' : ''}`} aria-hidden="true" />{{ android: 'Android app', windows: 'Windows app', linux: 'Linux app' }[deviceKind(d) as string] ?? d.name}{d.id === me && <span className="tag">This device</span>}</span>
             <span className={online(d) ? 'small online' : 'muted small'}>{online(d) ? 'Online' : `Offline, last seen ${new Date(d.lastSeenAt).toLocaleString()}`}</span>
-          </div>))}</div></>)}
+          </div>))}</div>
+        {junk.length > 0 && <div className="row"><button className="btn sm" onClick={() => void removeOld()}>Remove {junk.length} old or duplicate entr{junk.length === 1 ? 'y' : 'ies'}</button><span className="small muted">Only the list of apps; none of your data.</span></div>}
+        {cleared && <div className="small muted" role="status">{cleared}</div>}
+      </>)}
     </section>
   );
 }
 
+/** History kept only on this device (not your account): the list of mails already checked, the calendar view, and on the desktop app the program-time log. */
+function LocalHistorySection() {
+  const [msg, setMsg] = useState('');
+  async function clear() {
+    for (const k of ['kairo.gmail.seen', 'kairo.calendar.view']) { try { localStorage.removeItem(k); } catch { /* ignore */ } }
+    if (isDesktop()) { try { await activityClear(); } catch { /* ignore */ } }
+    setMsg('Cleared. Your tasks, goals, notes and files are untouched.');
+  }
+  return (
+    <section className="stack" data-testid="local-history"><h2>History on this device</h2>
+      <div className="muted small">Clears what this app remembers locally: which emails it has already looked at, your calendar view{isDesktop() ? ' and the log of programs you used (desktop app)' : ''}. It does not touch anything stored in your account.</div>
+      <div className="row"><button className="btn" onClick={() => void clear()}>Clear history on this device</button></div>
+      {msg && <div className="small muted" role="status">{msg}</div>}
+    </section>
+  );
+}
 
 function ActivitySection() {
   const { state, actions, now } = useData();

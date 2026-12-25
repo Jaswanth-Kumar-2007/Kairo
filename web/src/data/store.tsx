@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { collection, doc, limit, onSnapshot, orderBy, query, setDoc, where, type DocumentData, type Query } from 'firebase/firestore';
+import { collection, doc, enableNetwork, limit, onSnapshot, orderBy, query, setDoc, where, type DocumentData, type Query } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import {
   DEFAULT_PREFERENCES, PreferencesSchema, type AcademicEvent, type Activity, type Assessment, type FinalGrade, type Course, type Goal, type Preferences,
@@ -7,7 +7,7 @@ import {
 } from '@kairo/contracts';
 import { db } from '../lib/firebase';
 import { getDeviceId } from '../lib/device';
-import { deviceName, devicePlatform } from '../lib/platform';
+import { deviceName } from '../lib/platform';
 import { reportError } from '../lib/errors';
 import { lifecycle } from './lifecycle';
 import { Actions } from './actions';
@@ -26,7 +26,7 @@ export function useData(): Ctx {
 
 const LIVE = (path: string, uid: string) => query(collection(db, `users/${uid}/${path}`), where('deletedAt', '==', null));
 
-export const APP_VERSION = '2.2.0';
+export const APP_VERSION = '2.3.0';
 
 export function DataProvider({ user, children }: { user: User; children: ReactNode }) {
   const uid = user.uid;
@@ -40,6 +40,11 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
   const [cacheFlags, setCacheFlags] = useState<Record<string, boolean>>({});
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const prefsWritten = useRef(false);
+  // When the server last confirmed our data (a snapshot that did not come from the cache and has nothing waiting to upload). Kept across restarts.
+  const [lastSyncAt, setLastSyncAt] = useState<number>(() => { try { return Number(localStorage.getItem('kairo.lastSync')) || 0; } catch { return 0; } });
+  const markSynced = () => { const t = Date.now(); setLastSyncAt(t); try { localStorage.setItem('kairo.lastSync', String(t)); } catch { /* storage unavailable */ } };
+  // Firestore reconnects by itself; nudge it the moment the browser regains a connection instead of waiting for its back-off timer.
+  useEffect(() => { const on = () => { void enableNetwork(db).catch(() => {}); }; window.addEventListener('online', on); return () => window.removeEventListener('online', on); }, []);
 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
 
@@ -49,6 +54,7 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
       setLoaded((s) => (s[k] ? s : { ...s, [k]: true }));
       setCacheFlags((s) => (s[k] === fromCache ? s : { ...s, [k]: fromCache }));
       setPending((s) => (s[k] === hasPending ? s : { ...s, [k]: hasPending }));
+      if (!fromCache && !hasPending) markSynced();
     };
     const listen = <T extends keyof typeof parts>(key: T, q: Query<DocumentData>) => {
       unsubs.push(onSnapshot(q, { includeMetadataChanges: true }, (snap) => {
@@ -96,7 +102,8 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
     ready: ['tasks', 'goals', 'semesters', 'courses', 'assessments', 'finalGrades', 'entries', 'events', 'vault', 'focusSessions', 'reminders', 'activity', 'prefs'].every((k) => loaded[k]),
     fromCache: Object.values(cacheFlags).some(Boolean),
     pendingWrites: Object.values(pending).some(Boolean),
-  }), [parts, prefs, loaded, cacheFlags, pending]);
+    lastSyncAt,
+  }), [parts, prefs, loaded, cacheFlags, pending, lastSyncAt]);
   stateRef.current = state;
 
   const actions = useMemo(
@@ -112,7 +119,7 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
     const beat = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       setDoc(doc(db, `users/${uid}/devices/${getDeviceId()}`), {
-        id: getDeviceId(), platform: devicePlatform(), name: deviceName(), lastSeenAt: Date.now(), appVersion: APP_VERSION,
+        id: getDeviceId(), platform: 'web', name: deviceName()   /* the rules accept only 'android' or 'web'; the name says which app */, lastSeenAt: Date.now(), appVersion: APP_VERSION,
       }).catch(() => {});
     };
     beat();

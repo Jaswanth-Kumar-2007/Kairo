@@ -1,6 +1,6 @@
 {
   "name": "@kairo/desktop",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "scripts": {
     "tauri": "tauri",
@@ -8,5 +8,5 @@
     "build": "tauri build",
     "icons": "node ../extension/scripts/make-icons.mjs 1024 app-icon.png && tauri icon app-icon.png"
   },
-  "devDependencies": { "@tauri-apps/cli": "^2.2.0" }
+  "devDependencies": { "@tauri-apps/cli": "^2.3.0" }
 }

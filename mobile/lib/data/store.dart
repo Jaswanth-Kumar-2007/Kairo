@@ -13,7 +13,7 @@ import 'focus_controller.dart';
 import 'guard.dart';
 import 'push.dart';
 
-const appVersion = '2.2.0';
+const appVersion = '2.3.0';
 
 class ValidationError implements Exception {
   ValidationError(this.message);

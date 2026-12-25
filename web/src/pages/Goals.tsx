@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { GOAL_CATEGORIES, GOAL_STATUSES, goalProgress, type Goal } from '@kairo/contracts';
+import { GOAL_CATEGORIES, GOAL_STATUSES, goalPace, goalProgress, type Goal } from '@kairo/contracts';
 import { useData } from '../data/store';
 import { ValidationError } from '../data/actions';
 import { fmtDay, fromInputDate, toInputDate } from '../lib/format';
@@ -12,12 +12,14 @@ const CAT: Record<string, string> = {
   academics: 'Academics', career: 'Career', learning: 'Technical learning', aiml: 'AI / ML', opensource: 'Open source',
   projects: 'Projects', personal: 'Personal development', lifestyle: 'Lifestyle',
 };
+const PACE: Record<string, string> = { achieved: 'Done', dropped: 'Dropped', paused: 'Paused', no_tasks: 'Needs tasks', no_target: 'No target date', ahead: 'Ahead', on_track: 'On track', behind: 'Behind', overdue: 'Past target' };
 const STATUS: Record<string, string> = { active: 'Active', paused: 'Paused', achieved: 'Achieved', dropped: 'Dropped' };
 
 export function GoalsPage() {
   const { state, now } = useData();
   const [editing, setEditing] = useState<Goal | null | 'new'>(null);
   const [taskFor, setTaskFor] = useState<Partial<Task> | null>(null);
+  const [editTask, setEditTask] = useState<Task | null>(null);
   const tz = state.prefs.timezone;
   return (
     <>
@@ -32,6 +34,7 @@ export function GoalsPage() {
           {[...state.goals].sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1) || (a.targetDate ?? Infinity) - (b.targetDate ?? Infinity)).map((g) => {
             const linked = state.tasks.filter((t) => t.goalId === g.id);
             const pct = goalProgress(g, state.tasks);
+            const pace = goalPace(g, state.tasks, now);
             const overdue = g.targetDate != null && g.targetDate < now && g.status === 'active';
             return (
               <div key={g.id} className="task" style={{ alignItems: 'flex-start', cursor: 'default' }} data-testid="goal-row">
@@ -44,6 +47,8 @@ export function GoalsPage() {
                     {g.targetDate != null && <span className={overdue ? 'overdue' : ''}>{overdue ? 'Past target · ' : 'Target '}{fmtDay(g.targetDate, tz)}</span>}
                     <span>{linked.filter((t) => t.status === 'completed').length}/{linked.length} tasks done</span></div>
                   <div className="row"><div className="grow"><ProgressBar value={pct} /></div><b style={{ width: 40, textAlign: 'right' }}>{pct}%</b></div>
+                  {g.status === 'active' && <div className="small" data-testid="goal-pace"><span className={`pace pace-${pace.state}`}>{PACE[pace.state]}</span> <span className="muted">{pace.why}</span></div>}
+                  {g.status === 'active' && pace.nextTask && <div className="small muted">Next: <button className="linklike" onClick={() => setEditTask(pace.nextTask)}>{pace.nextTask.title}</button>{pace.nextTask.dueAt != null ? ` · due ${fmtDay(pace.nextTask.dueAt, tz)}` : ''}</div>}
                 </div>
               </div>
             );
@@ -52,6 +57,7 @@ export function GoalsPage() {
       )}
       {editing && <GoalEditor goal={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       {taskFor && <TaskEditor task={null} initial={taskFor} onClose={() => setTaskFor(null)} />}
+      {editTask && <TaskEditor task={editTask} onClose={() => setEditTask(null)} />}
     </>
   );
 }

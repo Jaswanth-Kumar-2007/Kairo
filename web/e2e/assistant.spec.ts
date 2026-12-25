@@ -39,7 +39,7 @@ test('assistant: answers, proposes a task, and changes nothing until confirmed',
   await expect(page.getByText('Submit the report')).toBeVisible();
 });
 
-test('own Gemini key: saved per app, sent only on AI requests, removable, bad format refused', async ({ page }) => {
+test('own AI keys: saved per app, sent only on AI requests, removable, bad format refused', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'New here? Create an account' }).click();
   await page.getByLabel('Name').fill('Key Holder');
@@ -49,15 +49,15 @@ test('own Gemini key: saved per app, sent only on AI requests, removable, bad fo
   await expect(page.getByRole('heading', { level: 1, name: /Key/ })).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole('link', { name: 'Settings' }).first().click();
-  await expect(page.getByText('Kairo’s shared AI')).toBeVisible();
+  await expect(page.getByTestId('ai-empty')).toBeVisible();
   await page.getByLabel('Gemini API key').fill('too short');
-  await page.getByRole('button', { name: 'Save key' }).click();
+  await page.getByRole('button', { name: 'Add provider' }).click();
   await expect(page.getByRole('alert')).toContainText('does not look like a Google Gemini API key');
 
   const MINE = 'AQ.my-own-gemini-key-0123456789';
   await page.getByLabel('Gemini API key').fill(MINE);
-  await page.getByRole('button', { name: 'Save key' }).click();
-  await expect(page.getByText('your own Google Gemini key')).toBeVisible();
+  await page.getByRole('button', { name: 'Add provider' }).click();
+  await expect(page.getByTestId('ai-list')).toContainText('Google Gemini');
   await expect(page.getByText('AQ.m…6789')).toBeVisible();          // masked, never shown in full
   await expect(page.getByLabel('Gemini API key')).toHaveValue('');
 
@@ -70,8 +70,8 @@ test('own Gemini key: saved per app, sent only on AI requests, removable, bad fo
   expect(seen.find((r) => r.url!.includes('/assistant/chat'))?.key).toBe(MINE);
 
   await page.getByRole('link', { name: 'Settings' }).first().click();
-  await page.getByRole('button', { name: 'Remove key' }).click();
-  await expect(page.getByText('Kairo’s shared AI')).toBeVisible();
+  await page.getByTestId('ai-list').getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByTestId('ai-empty')).toBeVisible();
   seen.length = 0;
   await page.getByRole('link', { name: 'Assistant' }).first().click();
   await page.getByLabel('Message').fill('again');
@@ -80,7 +80,7 @@ test('own Gemini key: saved per app, sent only on AI requests, removable, bad fo
   expect(seen.find((r) => r.url!.includes('/assistant/chat'))?.key).toBeUndefined();
 });
 
-test('own AI provider and model are sent first; when it fails the shared AI answers and the reply says so', async ({ page }) => {
+test('own AI providers are tried in order; when all fail the built-in AI answers without comment', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'New here? Create an account' }).click();
   await page.getByLabel('Name').fill('Provider Pick');
@@ -92,12 +92,12 @@ test('own AI provider and model are sent first; when it fails the shared AI answ
   await page.getByLabel('AI provider').selectOption('openai');
   await page.getByLabel('Model (optional)').fill('gpt-4o');
   await page.getByLabel('OpenAI API key').fill('sk-test-this-is-not-a-real-key-000000');
-  await page.getByRole('button', { name: 'Save key' }).click();
-  await expect(page.getByText('your own OpenAI key')).toBeVisible();
-  await expect(page.getByText('model gpt-4o')).toBeVisible();
+  await page.getByRole('button', { name: 'Add provider' }).click();
+  await expect(page.getByTestId('ai-list')).toContainText('OpenAI');
+  await expect(page.getByTestId('ai-list')).toContainText('gpt-4o');
 
   let hdr: Record<string, string> = {};
-  page.on('request', (r) => { if (r.url().includes('/assistant/chat')) hdr = r.headers(); });
+  page.on('request', (r) => { if (r.url().includes('/assistant/chat') && !hdr['x-ai-provider']) hdr = r.headers(); });   // the first attempt is the user's own provider
   await page.getByRole('link', { name: 'Assistant' }).first().click();
   await page.getByLabel('Message').fill('hello there');
   await page.getByRole('button', { name: 'Send' }).click();
@@ -105,8 +105,9 @@ test('own AI provider and model are sent first; when it fails the shared AI answ
   expect(hdr['x-ai-provider']).toBe('openai');
   expect(hdr['x-ai-model']).toBe('gpt-4o');
   expect(hdr['x-ai-key']).toBe('sk-test-this-is-not-a-real-key-000000');
-  // the fake key is refused by OpenAI (or unreachable), so the shared AI answered and the note is shown
-  await expect(page.getByTestId('ai-fallback')).toContainText('shared AI answered');
+  // the fake key is refused (or unreachable); the request went on to the built-in AI, which answered, and nothing about it is shown
+  await expect(page.getByTestId('msg-assistant')).toBeVisible();
+  await expect(page.getByText('shared AI')).toHaveCount(0);
 });
 
 test('Settings: "Test key" and "Load my models" ask the chosen provider (NVIDIA Nemotron) and report a rejected key plainly', async ({ page }) => {

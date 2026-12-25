@@ -135,7 +135,6 @@ export function AssistantPage() {
                     </div>))}
                 </div>)}
               {m.auto && <div className="sub" data-testid="auto-applied" style={{ marginTop: 6 }}>Applied automatically (you turned on “Let the assistant make changes without asking”).</div>}
-              {m.ai?.fellBack && <div className="sub" data-testid="ai-fallback" style={{ marginTop: 6 }}>Your own AI did not work ({m.ai.reason ?? 'it failed'}), so Kairo’s shared AI answered. Check Settings → AI provider.</div>}
               {m.warnings && m.warnings.length > 0 && <div className="sub" style={{ marginTop: 6 }}>{m.warnings.join(' ')}</div>}
             </div>))}
           {busy && <div className="bubble" role="status" style={{ alignSelf: 'flex-start', padding: '10px 14px' }}>Thinking…</div>}
@@ -158,7 +157,7 @@ export function AssistantPage() {
           Let the assistant make changes without asking (add, finish and move tasks, save notes; it can never delete anything)
         </label>
         {gmail.ok ? <div className="sub">Gmail: press “Find to-dos in my Gmail” to sign in with Google (read-only). Kairo’s server reads only sender, subject and a short preview of recent primary mail, passes them to the AI, stores nothing, and every to-do needs your Confirm.</div> : <div className="sub" data-testid="gmail-note">Gmail: {gmail.why}</div>}
-        <div className="sub">Your open tasks, this week’s classes, upcoming events, goals and any notes that match your question are sent to the AI provider you chose in Settings (Kairo’s shared Gemini if you chose none) to answer. Kairo’s server stores nothing.</div>
+        <div className="sub">Your open tasks, this week’s classes, upcoming events, goals and any notes that match your question are sent to the AI providers you added in Settings to answer. Kairo’s server stores nothing.</div>
       </div>
     </>
   );

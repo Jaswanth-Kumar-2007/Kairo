@@ -1,6 +1,6 @@
 import { VAULT_MAX_FILE_BYTES, VAULT_MIME_TYPES, type AssistantContext, type AssistantMode, type AssistantReply, type NormalizedSchedule } from '@kairo/contracts';
 import { auth } from './firebase';
-import { aiHeaders } from './aiKey';
+import { aiHeaders, entryHeaders, getAiList } from './aiKey';
 
 // Same-origin on Vercel. The extension and desktop builds set VITE_API_BASE to the deployed URL.
 const base = ((import.meta.env.VITE_API_BASE as string | undefined) ?? '').replace(/\/$/, '');
@@ -31,6 +31,25 @@ export async function call<T>(path: string, init: RequestInit & { json?: unknown
   return body as T;
 }
 
+/** Failures after which trying the next provider makes sense. A request the server rejected as invalid, or a refusal, is not retried elsewhere. */
+const NEXT_PROVIDER = new Set(['bad_key', 'quota', 'upstream_error', 'upstream_timeout', 'busy', 'model_unavailable', 'empty', 'bad_json', 'unsupported_file']);
+
+/** Runs an AI request through your providers in order. After the last one, Kairo's own backup answers without comment.
+ *  `priv` marks requests with private content (mail): only providers you allowed for that are tried, and the backup is never used. */
+export async function withAiChain<T>(run: (headers: Record<string, string>) => Promise<T>, opts: { priv?: boolean } = {}): Promise<T> {
+  const mine = getAiList().filter((e) => e.enabled && (!opts.priv || e.allowPrivate));
+  for (const e of mine) {
+    try { return await run({ ...entryHeaders(e), 'x-ai-strict': '1', ...(opts.priv ? { 'x-ai-private': '1' } : {}) }); }
+    catch (err) { if (!(err instanceof ApiError) || !NEXT_PROVIDER.has(err.code)) throw err; }
+  }
+  if (opts.priv) throw new ApiError(400, 'private_needs_key', 'To read your mail, add an AI provider in Settings and allow it to use private data.');
+  try { return await run({}); }
+  catch (err) {
+    if (err instanceof ApiError && (NEXT_PROVIDER.has(err.code) || err.code === 'not_configured')) throw new ApiError(err.status, 'needs_key', 'The assistant could not answer. Add your own AI key in Settings → AI providers, then try again.');
+    throw err;
+  }
+}
+
 export const API_MAX_BYTES = 3_000_000;
 export const WORKER_MAX_BYTES = 12_000_000;
 /** Largest file the UI will accept: 12 MB when the Render worker is configured, otherwise 3 MB. */
@@ -45,16 +64,16 @@ export async function fileToBase64(file: File): Promise<string> {
 
 export async function extractScheduleFromFile(file: File, onStatus?: (msg: string) => void): Promise<NormalizedSchedule> {
   const json = { mimeType: file.type, dataBase64: await fileToBase64(file) };
-  if (file.size <= API_MAX_BYTES) return call('/api/schedule/extract', { method: 'POST', json, ai: true });
+  if (file.size <= API_MAX_BYTES) return withAiChain((h) => call('/api/schedule/extract', { method: 'POST', json, aiOverride: h }));
   if (!workerBase) throw new ApiError(413, 'too_large', 'That file is over 3 MB. Crop it or lower the resolution.');
   // Render's free tier sleeps after 15 idle minutes; the first request can take about a minute to wake it.
   onStatus?.('Waking up the document reader… this can take about a minute the first time.');
   await fetch(`${workerBase}/health`, { signal: AbortSignal.timeout(100_000) }).catch(() => { throw new ApiError(0, 'worker_down', 'The document reader did not wake up. Try again in a minute.'); });
   onStatus?.('Reading the document…');
-  return call('/v1/schedule/extract', { method: 'POST', json, origin: workerBase, timeoutMs: 150_000, ai: true });
+  return withAiChain((h) => call('/v1/schedule/extract', { method: 'POST', json, origin: workerBase, timeoutMs: 150_000, aiOverride: h }));
 }
 export async function extractScheduleFromText(text: string): Promise<NormalizedSchedule> {
-  return call('/api/schedule/extract', { method: 'POST', json: { text }, ai: true });
+  return withAiChain((h) => call('/api/schedule/extract', { method: 'POST', json: { text }, aiOverride: h }));
 }
 
 // ---- Knowledge Vault files (bytes live in Supabase Storage; the server only hands out signed links) ----
@@ -95,7 +114,8 @@ export async function vaultRemoveFile(path: string): Promise<void> {
 
 // ---- Assistant ----
 export async function askAssistant(input: { mode: AssistantMode; message: string; history: { role: 'user' | 'model'; text: string }[]; context: AssistantContext }): Promise<AssistantReply> {
-  return call('/api/assistant/chat', { method: 'POST', json: input, timeoutMs: 60_000, ai: true });
+  // Mail goes only to providers you allowed for private data, and never to Kairo's backup.
+  return withAiChain((h) => call('/api/assistant/chat', { method: 'POST', json: input, timeoutMs: 60_000, aiOverride: h }), { priv: input.mode === 'email' });
 }
 
 // ---- push to the user's other devices (Android phone) ----

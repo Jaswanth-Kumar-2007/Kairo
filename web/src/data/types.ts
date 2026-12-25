@@ -21,4 +21,6 @@ export interface DataState {
   /** true when the latest snapshot came from the local cache only (offline or not yet synced) */
   fromCache: boolean;
   pendingWrites: boolean;
+  /** Epoch ms of the last time the server confirmed our data; 0 if never. */
+  lastSyncAt: number;
 }

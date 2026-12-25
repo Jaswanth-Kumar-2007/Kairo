@@ -8,7 +8,7 @@ A personal operating system for academics and daily execution that runs on five 
 
 Strongest: shared tested rules (TypeScript contracts ported to Kotlin and Dart with golden tests), Firestore rules with 28 emulator tests, a CI that runs every suite, and a release workflow that publishes all installers.
 
-Weakest: most platform behaviour has been run only on one Windows machine and one Android phone; the Android and extension screens added in 2.1.0 have not been used by hand; there is no per-user rate limit on the shared AI key; two dependency advisories need a major upgrade.
+Weakest: most platform behaviour has been run only on one Windows machine and one Android phone; the Android and extension screens added in 2.1.0 have not been used by hand; the per-user limit on the assistant (80 requests an hour) is kept in each server instance's memory, so it resets when the instance restarts and is not shared between instances; two dependency advisories need a major upgrade.
 
 ## 2. What changed in 2.2.0
 
@@ -17,6 +17,9 @@ Weakest: most platform behaviour has been run only on one Windows machine and on
 | **Calendar** (website only): month, week and day views, filters, plan for the day. Weekly classes repeat on their weekday for every week of the semester and only inside it; also exams, quizzes, assignments, events, holidays, task deadlines, goal target dates and semester start/end | Asked for; one place to see the whole plan | `packages/contracts/src/calendar.ts`, `web/src/pages/Calendar.tsx` | 4 unit tests (four Monday classes on every Monday, edges of the semester, no-semester classes, deleted items), 1 Playwright test |
 | **This week** on the dashboard: tasks done by weekday, focus time per course, deadlines, and recommendations that each list the numbers behind them ("Why am I seeing this?") | Weekly review without a made-up score | `packages/contracts/src/review.ts`, `Dashboard.tsx` | 5 unit tests |
 | **Export and restore**: one JSON file; restore validates every entry with the app's own schemas, skips bad ones and says why, clears links to items missing from the file, and only adds what is missing (never overwrites or deletes) | A user must not be locked in; restores must not corrupt relationships | `packages/contracts/src/backup.ts`, Settings → Your data | 5 unit tests, 1 Playwright test (export, read back, restore adds 0) |
+| **Several AI providers per app**, tried in order; if all fail the built-in backup answers without comment. Mail (Gmail) is only sent to providers the user allowed for private data and never to the backup, enforced on the server too | Keys must work with more than one provider; mail must not leak | `web/src/lib/aiKey.ts`, `api.ts` (`withAiChain`), `api/_lib/ai.ts`, `api/assistant/chat.ts` | API tests (strict and private headers, mail refused without own key), Playwright |
+| **Home summary box** (today, goals with pace, yesterday, 3-4 line summary built on the device, no AI) and **goal pace** (ahead / on track / behind / needs tasks, with the numbers) | Goal tracking that explains itself | `packages/contracts/src/brief.ts` | 7 unit tests, Playwright |
+| Info page (a guide per page, About, star link), sticky *Save changes* bar (and a fix: Settings always looked unsaved after saving), last-sync time, reconnect on regaining the network, one row per app in *Your devices*, remove old entries, clear history on this device | Asked for; found bugs | `web/src/pages/Info.tsx`, `Settings.tsx`, `store.tsx` | Playwright |
 | Saved links and YouTube videos, rich notes, online devices, show password, upload progress (2.1.0) | See README | | Playwright, rules tests |
 
 Not changed: the data model for existing collections, the free-tier stack, Orbive.
@@ -68,7 +71,7 @@ Checked in this pass:
 - Secrets: keys are never in the repo; the CI release uses public Firebase web identifiers only.
 
 Open findings (not fixed here):
-1. **No per-user rate limit** on the API. A signed-in user could spend the shared Gemini key. Mitigation to build: a small per-uid counter in a Firestore document, checked in the assistant route. *Essential before a public release.*
+1. **Per-user rate limit is per instance.** `/api/assistant/chat` limits each user to 80 requests an hour (one question can try several of the user's providers), but the counter lives in memory on each serverless instance. It stops runaway loops, not a determined abuser. A shared counter would need a datastore; accepted for now because the shared AI key is only the last-resort backup and every user can add their own keys. *Revisit before a public release.*
 2. `npm audit` reports advisories that need major upgrades: **zod < 4.6.6** (memory use on oversized collections; request bodies are already size-limited by the host), **react-router < 7.18.3** (open redirect through `<Link>`/`navigate` with attacker-controlled targets; Kairo only navigates to fixed in-app paths), and **tar** (reached through a build-time dependency, not shipped). Upgrade zod and react-router together with their tests. *Important before a public release.*
 3. Android and the extension keep their own copy of export/restore logic: none yet. Restore does not recreate reminders; they come back when tasks or classes are edited.
 4. Linux has been built and started under a virtual display only. The Android notification-while-killed path depends on each phone maker's battery rules (documented in Settings).
@@ -83,7 +86,7 @@ Open findings (not fixed here):
 
 ## 7. Roadmap
 
-**Essential before a public release:** per-user rate limit on the shared AI key; zod and react-router upgrades; try the 2.1.0 and 2.2.0 screens on a real phone and in a real browser; Windows and Ubuntu walk-through with a real account.
+**Essential before a public release:** a shared (not per-instance) rate limit if the shared AI key is exposed publicly; zod and react-router upgrades; try the 2.1.0 and 2.2.0 screens on a real phone and in a real browser; Windows and Ubuntu walk-through with a real account.
 **Important after release:** syllabus tracking, connected knowledge, smart scheduling proposals, Android export, .ics export.
 **Optional:** desktop OS notifications, timetable sharing, provider and model sync.
 **Rejected:** social, email client, marketplace, AI that acts without Confirm.

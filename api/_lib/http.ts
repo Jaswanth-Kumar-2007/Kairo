@@ -6,7 +6,7 @@ export class HttpError extends Error {
 const CORS: Record<string, string> = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, OPTIONS',
-  'access-control-allow-headers': 'authorization, content-type, x-gemini-key, x-ai-provider, x-ai-model, x-ai-key',
+  'access-control-allow-headers': 'authorization, content-type, x-gemini-key, x-ai-provider, x-ai-model, x-ai-key, x-ai-strict, x-ai-private',
   'access-control-max-age': '86400',
 };
 

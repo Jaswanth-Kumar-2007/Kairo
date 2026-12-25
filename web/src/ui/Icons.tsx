@@ -26,3 +26,5 @@ export const OrbitMark = ({ size = 160, label = 'Kairo' }: { size?: number; labe
     <g className="orbit-dot"><circle cx="50" cy="23" r="6.8" fill="#fff" /></g>
   </svg>
 );
+
+export const Info = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8v.01" /></svg>;

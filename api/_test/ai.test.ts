@@ -24,6 +24,13 @@ describe('resolveAi', () => {
     expect(() => r({ 'x-ai-key': 'short' })).toThrowError(expect.objectContaining({ status: 400 }));
     expect(() => r({ 'x-ai-key': KEY, 'x-ai-model': 'bad model;rm -rf' })).toThrowError(expect.objectContaining({ status: 400 }));
   });
+  it('strict mode drops the shared key; private mode never uses it and needs the caller\'s own key', () => {
+    const r = (h: Record<string, string>) => resolveAi(new Request('http://x', { headers: h }), { GEMINI_API_KEY: 'shared-key-value-123456' });
+    expect(r({ 'x-ai-key': KEY, 'x-ai-strict': '1' }).shared).toBeUndefined();
+    expect(r({ 'x-ai-strict': '1' }).shared?.apiKey).toBe('shared-key-value-123456');   // strict without a key of one's own changes nothing
+    expect(r({ 'x-ai-key': KEY, 'x-ai-private': '1' }).shared).toBeUndefined();
+    expect(() => r({ 'x-ai-private': '1' })).toThrowError(expect.objectContaining({ status: 400, code: 'private_needs_key' }));
+  });
   it('parses JSON wrapped in prose or a fence', () => {
     expect(parseJsonLoose('```json\n{"a":1}\n```')).toEqual({ a: 1 });
     expect(parseJsonLoose('Sure! {"a":1} hope that helps')).toEqual({ a: 1 });

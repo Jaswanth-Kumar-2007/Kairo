@@ -10,7 +10,7 @@ const modelReply = (o: unknown) => new Response(JSON.stringify({ candidates: [{ 
 describe('POST /api/assistant/chat', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
   let token: string;
-  const post = (body: unknown, t: string | null = token) => handle(new Request('http://x/api/assistant/chat', { method: 'POST', headers: { 'content-type': 'application/json', ...(t ? { authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify(body) }));
+  const post = (body: unknown, t: string | null = token, extra: Record<string, string> = {}) => handle(new Request('http://x/api/assistant/chat', { method: 'POST', headers: { 'content-type': 'application/json', ...extra, ...(t ? { authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify(body) }));
   const sentBody = () => JSON.parse((fetchMock.mock.calls.at(-1)![1] as RequestInit).body as string);
 
   beforeEach(() => {
@@ -126,16 +126,19 @@ describe('POST /api/assistant/chat', () => {
   });
 
   it('rate-limits per user', async () => {
-    for (let i = 0; i < 40; i++) expect((await post({ mode: 'chat', message: 'x', context: ctx })).status).toBe(200);
+    for (let i = 0; i < 80; i++) expect((await post({ mode: 'chat', message: 'x', context: ctx })).status).toBe(200);
     expect((await post({ mode: 'chat', message: 'x', context: ctx })).status).toBe(429);
   });
 
   it('email mode accepts a long list of emails (up to 7000 characters), uses the email prompt, and refuses anything longer', async () => {
     const mails = Array.from({ length: 30 }, (_, i) => `${i + 1}. From Prof Rao | CS201 assignment ${i} due Friday | Please submit on the portal`).join('\n');
-    const ok = await post({ mode: 'email', message: mails, context: ctx });
+    const own = { 'x-ai-key': 'k'.repeat(30), 'x-ai-provider': 'gemini' };   // mail is only ever sent to the caller's own provider
+    const ok = await post({ mode: 'email', message: mails, context: ctx }, token, own);
     expect(ok.status).toBe(200);
     expect(sentBody().systemInstruction.parts[0].text).toContain('MODE email');
-    expect((await post({ mode: 'email', message: 'x'.repeat(7001), context: ctx })).status).toBe(413);
+    expect((await post({ mode: 'email', message: 'x'.repeat(7001), context: ctx }, token, own)).status).toBe(413);
+    const noKey = await post({ mode: 'email', message: mails, context: ctx });
+    expect(noKey.status).toBe(400); expect(((await noKey.json()) as { error: string }).error).toBe('private_needs_key');   // never falls to the shared key
     expect((await post({ mode: 'chat', message: 'x'.repeat(1001), context: ctx })).status).toBe(413);   // the normal limit is unchanged
   });
 });

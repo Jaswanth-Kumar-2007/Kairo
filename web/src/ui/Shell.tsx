@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Calendar, GradeCap, Month, Home, Logo, Settings, Target, Sparkle, Tasks, Timer, Vault } from './Icons';
+import { Calendar, GradeCap, Info, Month, Home, Logo, Settings, Target, Sparkle, Tasks, Timer, Vault } from './Icons';
 import { useFocusTicker } from '../data/useFocusTicker';
 import { useData } from '../data/store';
 import { Toasts } from './common';
@@ -18,6 +18,7 @@ const NAV = [
   { to: '/vault', label: 'Vault', icon: Vault },
   { to: '/assistant', label: 'Assistant', icon: Sparkle },
   { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/info', label: 'Info', icon: Info, sideOnly: true as boolean | undefined },
 ];
 
 export function Shell() {
@@ -41,6 +42,7 @@ export function Shell() {
     <div className="status-bar" role="status">
       <span className={`dot ${offline || state.pendingWrites ? 'off' : ''}`} />
       {offline ? 'Offline: changes saved on this device' : state.pendingWrites ? 'Syncing…' : 'Synced'}
+      {state.lastSyncAt > 0 && <span className="faint" data-testid="last-sync"> · last sync {new Date(state.lastSyncAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>}
     </div>
   );
   return (
@@ -58,7 +60,7 @@ export function Shell() {
         <Outlet />
       </main>
       <nav className="tabbar" aria-label="Primary">
-        {NAV.map(({ to, label, icon: I, end }) => <NavLink key={to} to={to} end={end}><I />{label}</NavLink>)}
+        {NAV.filter((n) => !('sideOnly' in n && n.sideOnly)).map(({ to, label, icon: I, end }) => <NavLink key={to} to={to} end={end}><I />{label}</NavLink>)}
       </nav>
       <Toasts />
     </div>
