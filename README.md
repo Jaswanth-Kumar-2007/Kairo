@@ -44,6 +44,7 @@ The debug APK talks to the emulators at `10.0.2.2`. Cleartext HTTP is allowed in
 | 06 | [Roadmap, risks, open decisions](docs/06-roadmap-risks.md) | Phases, complexity, blockers |
 | 07 | [Spark-first vs Blaze](docs/07-spark-first-decision.md) | Quotas, cost analysis, billing risks, migration path |
 | 08 | [Implementation report](docs/08-implementation-report.md) | What was built, tests run and their results, known bugs, not built |
+| 09 | [Free-platform plan](docs/09-free-platform-plan.md) | Vercel, Render, Supabase, Firebase, GitHub: limits, one-login design, build order |
 | - | [Feature tracker](FEATURE_TRACKER.md) | Status of every feature |
 
 ## Layout
