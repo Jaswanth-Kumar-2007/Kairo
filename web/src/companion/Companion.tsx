@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  activeAlerts, chooseMood, inQuietHours, isOpen, pruneAlertState, remainingMs, visibleAlerts, zonedParts,
+  activeAlerts, chooseMood, inQuietHours, isOpen, pruneAlertState, progress, remainingMs, visibleAlerts, zonedParts,
   type AlertState, type CompanionAlert,
 } from '@kairo/contracts';
 import { useData } from '../data/store';
@@ -8,7 +8,7 @@ import { focusStore, useFocusPlan, useFocusRun } from '../data/focusStore';
 import { fmtClock, useFocusTicker } from '../data/useFocusTicker';
 import { focusSource } from '../lib/platform';
 import { Mascot, MOOD_LABEL } from './Mascot';
-import { fitCompanion, getAnim, savePositions, listenTauri, markPlaced, mascotEnabled, openMain, placeCompanionDefault, setMascotEnabled, setMascotVisible, wasPlaced, type AnimLevel } from './bridge';
+import { fitCompanion, getAnim, getRoam, savePositions, setRoamState, listenTauri, markPlaced, mascotEnabled, openMain, placeCompanionDefault, setMascotEnabled, setMascotVisible, wasPlaced, type AnimLevel } from './bridge';
 import './companion.css';
 
 const ALERTS = 'kairo.companion.alerts';
@@ -28,6 +28,9 @@ export function Companion() {
   const [menu, setMenu] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
   const root = useRef<HTMLDivElement>(null);
+  const [roam, setRoam] = useState<{ moving: boolean; dir: -1 | 1 }>({ moving: false, dir: 1 });
+  const [roamOn, setRoamOn] = useState(getRoam);
+  const [dragging, setDragging] = useState(false);
 
   useEffect(() => { document.documentElement.classList.add('companion-root'); return () => document.documentElement.classList.remove('companion-root'); }, []);
   // Follow the main app's theme.
@@ -40,7 +43,7 @@ export function Companion() {
   // One clock: every second while focusing (the timer is on screen), every 15 s otherwise.
   useEffect(() => { const t = setInterval(() => setClock(Date.now()), run ? 1000 : 15000); return () => clearInterval(t); }, [run !== null]);
   useEffect(() => { const on = () => setOnline(true), off = () => setOnline(false); addEventListener('online', on); addEventListener('offline', off); return () => { removeEventListener('online', on); removeEventListener('offline', off); }; }, []);
-  useEffect(() => { const f = (e: StorageEvent) => { if (e.key === 'kairo.companion.anim') setAnimLevel(getAnim()); if (e.key === ALERTS) setAlertState(loadAlerts()); }; addEventListener('storage', f); return () => removeEventListener('storage', f); }, []);
+  useEffect(() => { const f = (e: StorageEvent) => { if (e.key === 'kairo.companion.anim') setAnimLevel(getAnim()); if (e.key === 'kairo.companion.roam') setRoamOn(getRoam()); if (e.key === ALERTS) setAlertState(loadAlerts()); }; addEventListener('storage', f); return () => removeEventListener('storage', f); }, []);
 
   const celebrate = useCallback(() => setCelebrateAt(Date.now()), []);
   useFocusTicker(celebrate);
@@ -53,7 +56,9 @@ export function Companion() {
     })();
     let un = () => {};
     listenTauri<boolean>('kairo-mascot-visible', (v) => setMascotEnabled(v)).then((u) => { un = u; });
-    return () => un();
+    let un2 = () => {};
+    listenTauri<{ moving: boolean; dir: number }>('kairo-roam', (r) => setRoam({ moving: r.moving, dir: r.dir < 0 ? -1 : 1 })).then((u) => { un2 = u; });
+    return () => { un(); un2(); };
   }, []);
 
   const tz = state.prefs.timezone;
@@ -64,6 +69,16 @@ export function Companion() {
   const hasWork = state.tasks.some(isOpen);
   const dueSoon = state.tasks.some((t) => isOpen(t) && t.dueAt != null && t.dueAt < clock + 24 * 3600_000);
   const mood = chooseMood({ now: clock, online, quiet, focus: run, shown, hasWork, dueSoon, justCompletedAt: celebrateAt, hourLocal: zonedParts(clock, tz).hour });
+
+  // Kai wanders along the screen only when nothing needs you: no bubbles, no focus session, not asleep, not being dragged, menu closed.
+  const idleEnough = shown.length === 0 && !run && mood !== 'sleeping' && !menu && !dragging && mood !== 'celebrating';
+  useEffect(() => { setRoamState(roamOn, !idleEnough); }, [roamOn, idleEnough]);
+  useEffect(() => {
+    if (!dragging) return;
+    const up = () => setTimeout(() => setDragging(false), 8000);
+    addEventListener('pointerup', up, { once: true });
+    return () => removeEventListener('pointerup', up);
+  }, [dragging]);
 
   // Celebration lasts a few seconds; make sure a re-render happens when it ends.
   useEffect(() => { if (!celebrateAt) return; const t = setTimeout(() => setClock(Date.now()), 6100); return () => clearTimeout(t); }, [celebrateAt]);
@@ -125,8 +140,8 @@ export function Companion() {
       )}
       <div className="stage">
         {run && <span className="chip-timer" data-testid="mascot-timer" aria-label={run.phase === 'focus' ? 'Focus time left' : 'Break time left'}>{fmtClock(remainingMs(run, clock))}</span>}
-        <button className="kai-btn" data-tauri-drag-region aria-label="Kairo companion: drag to move, press Enter for the menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)} title={MOOD_LABEL[mood]}>
-          <span data-tauri-drag-region style={{ display: 'block', pointerEvents: 'none' }}><Mascot mood={mood} /></span>
+        <button className="kai-btn" data-tauri-drag-region aria-label="Kairo companion: drag to move, press Enter for the menu" aria-expanded={menu} onPointerDown={() => setDragging(true)} onClick={() => setMenu((m) => !m)} title={MOOD_LABEL[mood]}>
+          <span data-tauri-drag-region style={{ display: 'block', pointerEvents: 'none' }}><Mascot mood={mood} progress={run ? progress(run, clock) : null} facing={roam.dir} walking={roam.moving && idleEnough} /></span>
         </button>
       </div>
     </div>

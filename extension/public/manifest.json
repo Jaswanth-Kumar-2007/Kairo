@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Kairo",
-  "version": "0.1.0",
-  "description": "Your tasks, deadlines and reminders from Kairo, one click away.",
+  "version": "0.2.0",
+  "description": "Your tasks, deadlines and reminders from Kairo, with a toolbar badge and focus nudges.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -17,10 +17,22 @@
       "32": "icons/icon32.png"
     }
   },
-  "permissions": [],
+  "permissions": [
+    "alarms",
+    "storage",
+    "notifications",
+    "scripting"
+  ],
   "host_permissions": [
     "https://*.googleapis.com/*",
     "https://*.firebaseio.com/*"
   ],
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsuT+3CszdDHb2mn08FcQP40PldyHna1kph0VoYlM7btF5QMemijMK2nf8+SHZQCOPBYkQ4pBKaYOfTumu59XJNUOh/uCcffQGEtWQvJdVqZXIs00rCESUA5yLbLo+f3VfMY8TRyFHLJxiotoSr/iaFHwqEMDAzlABGx4WfiIFfwvlyQURvEKsK9vA0jtQ4O1G6kB4NwR8n8pcdSO86n2/El1H11gnT3S4n5VFcd2G7xyZop2JPslg5HMdqFLribqZ0BRJF+Yon3CRAXY5cgW6l6eu2rUPMEKHT1wsWDDDfjcfsNfuKy7ysPFKzkobF1SrKIgltG3h6vze5qpBWzM7QIDAQAB"
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsuT+3CszdDHb2mn08FcQP40PldyHna1kph0VoYlM7btF5QMemijMK2nf8+SHZQCOPBYkQ4pBKaYOfTumu59XJNUOh/uCcffQGEtWQvJdVqZXIs00rCESUA5yLbLo+f3VfMY8TRyFHLJxiotoSr/iaFHwqEMDAzlABGx4WfiIFfwvlyQURvEKsK9vA0jtQ4O1G6kB4NwR8n8pcdSO86n2/El1H11gnT3S4n5VFcd2G7xyZop2JPslg5HMdqFLribqZ0BRJF+Yon3CRAXY5cgW6l6eu2rUPMEKHT1wsWDDDfjcfsNfuKy7ysPFKzkobF1SrKIgltG3h6vze5qpBWzM7QIDAQAB",
+  "optional_host_permissions": [
+    "*://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  }
 }

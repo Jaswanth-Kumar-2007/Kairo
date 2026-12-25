@@ -81,10 +81,21 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 | Focus timer: Pomodoro 25/5, Deep work 50/10, custom lengths, link to a task or course | Tested (browser e2e, saves with source `web`) · **Verified in the desktop app** (Windows, live project) | **Verified (emulator, live services)** | Based on wall-clock end times, so it survives the app being killed. End-of-block notification from a native alarm. Every 4th break is long |
 | Focus history and summary (today, 7 days, share of sessions finished) | Tested (browser e2e) | Verified (emulator, live Firestore) | Minutes are real elapsed time. Synced through `focusSessions` |
 
+### Browser extension: background reminders and focus nudges
+| Feature | Status | Notes |
+|---|---|---|
+| Toolbar badge with the number of reminders that need you (red if something is overdue), even with the popup closed | **Tested** (Edge, emulators) | A once-a-minute alarm re-evaluates data stored on the computer, so it works offline |
+| One notification per reminder, with Snooze and Dismiss; none during quiet hours or focus | **Tested** | Same rules as the desktop mascot (shared code) |
+| Schedule refreshed from Firestore by the worker every 30 minutes (and whenever the popup is open) | **Tested**: a task written to Firestore with the popup closed appeared on the badge | About 5 small reads per refresh, far under the Spark quota |
+| Focus mode (25 min) with minutes left on the badge; finished blocks are saved the next time the popup opens | **Tested** | Saved as source `web` (the extension has no source of its own yet) |
+| **Focus nudges**: while focusing, a card on sites you add (YouTube, Netflix, Instagram…) shows your goal, with "Back to work" and "5 more minutes" | **Tested** with a pretend site; the browser asks you to allow each site | Reads nothing from pages: no history, titles or screenshots. Not tried on the real YouTube/Netflix/Instagram, and the permission prompt itself was not clicked (Playwright cannot) |
+| Extension works while the browser is closed | **No**: browsers do not run extensions then | |
+
 ### Desktop companion (Windows)
 | Feature | Status | Notes |
 |---|---|---|
-| **Kai**, an animated SVG mascot with 11 states: idle, focused, working, upcoming reminder, overdue, class, break, completed, celebrating, offline, sleeping | **Verified** in `app.exe` (states seen: reminder, celebrating, focused; all eleven seen in the gallery page) | Motion is CSS only. Settings → Animation: full, calm or off; the system "reduce motion" setting is respected |
+| **Kai**, built from the Kairo ring icon with eyes and expressions: an animated SVG with 11 states: idle, focused, working, upcoming reminder, overdue, class, break, completed, celebrating, offline, sleeping. The dot on the ring counts your focus block, and Kai rolls when walking | **Verified** in `app.exe` (states seen: reminder, celebrating, focused; all eleven seen in the gallery page) | Motion is CSS only. Settings → Animation: full, calm or off; the system "reduce motion" setting is respected |
+| **Wanders across the screen** when nothing needs you (no bubble, no focus, not asleep, not being dragged); switch off in Settings | **Verified** (window moved to 3 different spots in 40 s in `app.exe`) | Horizontal walk at the height where you left it; faces the way it walks |
 | Transparent, frameless, always-on-top, draggable window; stays out of the taskbar | **Verified** (Windows 11, screenshot and window rectangle) | The window is only as tall as Kai plus any bubbles, so it hides almost nothing |
 | Position is remembered, also after the app is killed | **Verified** (moved the window, hard-killed the app, relaunched: same spot) | First run places it at the bottom right |
 | Reminder bubbles drawn by the app (**no OS notifications**): Done (tasks), Snooze, Open, Dismiss | **Verified** in `app.exe` against the live project | Works from the data cached on the device, so offline too (offline path is unit-tested; not run with the network cut in the desktop app) |
@@ -116,7 +127,7 @@ Settings → **AI key (optional)** on each app (web, desktop, Android): paste yo
 |---|---|---|
 | **Web** (React) on Vercel | Live | https://kairo-pi-sepia.vercel.app |
 | **Android** (Flutter + Kotlin) | Assistant, import, Vault and Focus verified on an emulator; the release APK signed in to the **live** project and used live Gemini, Firestore and the focus alarm | No physical phone tried. Earlier screen checks used local emulators; the live run covered sign-in, assistant quick add, two confirmed tasks and a focus session. Files over 3 MB cannot be imported on Android yet (web only). Signed with the debug key, so not Play-ready |
-| **Browser extension** (Edge / Chrome, MV3) | Tested (Edge) | Popup: sign in, quick add, today, upcoming, complete. No background reminders or badge yet |
+| **Browser extension** (Edge / Chrome, MV3) | Tested in Edge with the real built extension and a real service worker | Popup plus **background reminders**: toolbar badge (red when overdue), one notification per reminder, snooze and dismiss, focus mode with a minutes-left badge, and focus nudges on sites you choose. Not tried on Chrome, not tried against the live project, not on any store |
 | **Desktop** (Tauri 2, Windows and Linux) | Windows `app.exe` run, signed in to the live project, mascot, reminders, focus, tray behaviour exercised | The MSI and setup.exe were built locally but never installed. Linux was never run. Unsigned, so SmartScreen will warn |
 | **Release `v0.1.0`** (draft) | Installers, extension zip and APK attached | |
 

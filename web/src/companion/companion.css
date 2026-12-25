@@ -1,9 +1,9 @@
 /* The mascot window: fully transparent page, so only Kai and the bubbles are visible on the desktop. */
 html.companion-root, html.companion-root body, html.companion-root #root { background: transparent !important; height: auto; overflow: hidden; }
-.comp { --kai-hi: #ff9b6a; --kai-lo: #e0561b; --kai-cheek: #ff6f6f; --kai-ink: #2a1a12; --kai-leaf: #5fae6e; --kai-leaf-dark: #2f7d4f;
-  --kai-gold: #f2b84b; --kai-ok: #2f7d4f; --kai-danger: #c2372e; --kai-surface: #fff;
+.comp { --kai-hi: #ff8a55; --kai-lo: #e0561b; --kai-cheek: #ff8a8a; --kai-face: #17181c; --kai-cream: #faf8f4;
+  --kai-gold: #f2b84b; --kai-ok: #2f7d4f; --kai-danger: #c2372e; 
   display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding: 6px; width: 100%; font-family: var(--font); user-select: none; }
-:root[data-theme="dark"] .comp { --kai-hi: #ffa27a; --kai-lo: #e86a30; --kai-ink: #20120c; }
+:root[data-theme="dark"] .comp { --kai-hi: #ffa27a; --kai-lo: #f07a3a; --kai-face: #0e0f12; }
 
 .bubbles { display: flex; flex-direction: column; gap: 8px; width: 100%; align-items: flex-end; }
 .bubble { width: 100%; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 14px; padding: 10px 12px; box-shadow: var(--shadow);
@@ -32,7 +32,9 @@ html.companion-root, html.companion-root body, html.companion-root #root { backg
 .kai { display: block; overflow: visible; }
 .kai-float { transform-origin: 60px 104px; animation: kai-bob 3.6s ease-in-out infinite; }
 .kai-eye { transform-origin: center; transform-box: fill-box; animation: kai-blink 5.5s infinite; }
-.kai-leaf { transform-origin: 60px 24px; animation: kai-sway 4.5s ease-in-out infinite; }
+.kai-dot { transform-box: fill-box; transform-origin: center; animation: kai-pulse 3.2s ease-in-out infinite; }
+.kai-walking .kai-ringg { animation: kai-roll .9s linear infinite; }
+.kai-walking .kai-float { animation: kai-step .45s ease-in-out infinite; }
 .kai-shadow { transform-origin: 60px 110px; animation: kai-shadow 3.6s ease-in-out infinite; }
 .kai-working .kai-float { animation-duration: 5s; }
 .kai-working .kai-pencil { animation: kai-write 1s ease-in-out infinite; transform-origin: 3px 30px; }
@@ -50,7 +52,9 @@ html.companion-root, html.companion-root body, html.companion-root #root { backg
 @keyframes kai-bob { 0%,100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-5px) scale(1.015, .985); } }
 @keyframes kai-shadow { 0%,100% { transform: scaleX(1); opacity: .16; } 50% { transform: scaleX(.88); opacity: .1; } }
 @keyframes kai-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.08); } }
-@keyframes kai-sway { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(5deg); } }
+@keyframes kai-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+@keyframes kai-roll { to { transform: rotate(360deg); } }
+@keyframes kai-step { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 @keyframes kai-write { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg) translateY(2px); } }
 @keyframes kai-ring { 0%,60%,100% { transform: rotate(0); } 10%,30% { transform: rotate(14deg); } 20%,40% { transform: rotate(-14deg); } }
 @keyframes kai-fret { 0%,100% { transform: translateX(-1.4px); } 50% { transform: translateX(1.4px); } }

@@ -8,6 +8,7 @@ import { fmtWhen, fromInputDateTime, greeting, longDate } from '@web/lib/format'
 import { TaskEditor, TaskRow } from '@web/ui/TaskParts';
 import { Empty, Field, Skeleton, Toasts } from '@web/ui/common';
 import { Logo } from '@web/ui/Icons';
+import { FocusPanel, Reminders, useBackgroundSync } from './panels';
 import '@web/styles.css';
 import './popup.css';
 
@@ -48,6 +49,7 @@ function SignIn() {
 
 function Main() {
   const { state, actions, now } = useData();
+  useBackgroundSync();
   const tz = state.prefs.timezone;
   const [title, setTitle] = useState('');
   const [due, setDue] = useState('');
@@ -90,6 +92,8 @@ function Main() {
 
       {!state.ready ? <div className="section"><Skeleton rows={4} /></div> : (
         <>
+          <Reminders />
+          <FocusPanel />
           <div className="section">
             <div className="section-head"><h2>Today</h2><span className="muted">{todayTasks.length} to do</span></div>
             {todayTasks.length === 0 ? <Empty title="Nothing due today" hint="Add a task above." />

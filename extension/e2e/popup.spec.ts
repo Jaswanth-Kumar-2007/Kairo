@@ -39,7 +39,7 @@ test('popup: wrong password, sign in, add a task due today, complete it, sign ou
   await page.getByLabel('Quick task title').fill('Extension task');
   await page.getByLabel('Quick task deadline').fill(local);
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByText('Extension task')).toBeVisible();
+  await expect(page.getByTestId('task-row').getByText('Extension task')).toBeVisible();
 
   await page.getByRole('button', { name: 'Complete Extension task' }).click();
   await expect(page.getByText('Extension task')).toHaveCount(0);

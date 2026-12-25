@@ -1,10 +1,74 @@
-use tauri::{
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tauri::{State, 
   menu::{MenuBuilder, MenuItemBuilder},
   tray::TrayIconBuilder,
   AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WindowEvent,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
+
+/// Wander mode. The page decides when Kai may move (nothing needs attention, not focusing, not dragged);
+/// this side only does the walking so it is smooth and costs no page work.
+#[derive(Default)]
+struct Roam { enabled: bool, paused: bool }
+type RoamState = Arc<Mutex<Roam>>;
+
+#[tauri::command]
+fn set_roam(state: State<RoamState>, enabled: bool, paused: bool) {
+  if let Ok(mut r) = state.lock() { r.enabled = enabled; r.paused = paused; }
+}
+
+fn start_roaming(app: AppHandle, state: RoamState) {
+  std::thread::spawn(move || {
+    let mut seed: u64 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(88172645463325252) | 1;
+    let mut rnd = move || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed };
+    let mut target: Option<f64> = None;
+    let mut wait_until = Instant::now() + Duration::from_secs(4);
+    let mut moving = false;
+    let mut dir: i32 = 1;
+    let mut x_f: f64 = 0.0;
+    let tick = Duration::from_millis(33);
+    loop {
+      std::thread::sleep(tick);
+      let (enabled, paused) = state.lock().map(|r| (r.enabled, r.paused)).unwrap_or((false, true));
+      let Some(w) = app.get_webview_window("companion") else { continue };
+      let active = enabled && !paused && w.is_visible().unwrap_or(false);
+      if !active {
+        if moving { moving = false; target = None; let _ = app.emit_to("companion", "kairo-roam", serde_json::json!({ "moving": false, "dir": dir })); }
+        wait_until = Instant::now() + Duration::from_secs(3);
+        continue;
+      }
+      let (Ok(pos), Ok(size), Ok(Some(mon))) = (w.outer_position(), w.outer_size(), w.current_monitor()) else { continue };
+      let wa = mon.work_area();
+      let left = wa.position.x as f64 + 8.0;
+      let right = (wa.position.x + wa.size.width as i32) as f64 - size.width as f64 - 8.0;
+      if !moving {
+        if Instant::now() < wait_until { continue; }
+        // pick a new spot somewhere along the screen, at least 120 px away
+        let span = (right - left).max(1.0);
+        let mut t = left + (rnd() % 10_000) as f64 / 10_000.0 * span;
+        if (t - pos.x as f64).abs() < 120.0 { t = if (pos.x as f64) > left + span / 2.0 { left } else { right }; }
+        target = Some(t); x_f = pos.x as f64; dir = if t > x_f { 1 } else { -1 }; moving = true;
+        let _ = app.emit_to("companion", "kairo-roam", serde_json::json!({ "moving": true, "dir": dir }));
+      }
+      if let Some(t) = target {
+        // if the user dragged the window meanwhile, continue from where it is now
+        if (x_f - pos.x as f64).abs() > 6.0 { x_f = pos.x as f64; }
+        let step = 70.0 * mon.scale_factor() * 0.033;
+        x_f += step * dir as f64;
+        let done = (dir > 0 && x_f >= t) || (dir < 0 && x_f <= t);
+        if done { x_f = t; }
+        let _ = w.set_position(PhysicalPosition::new(x_f.round() as i32, pos.y));
+        if done {
+          moving = false; target = None;
+          wait_until = Instant::now() + Duration::from_secs(5 + rnd() % 10);
+          let _ = app.emit_to("companion", "kairo-roam", serde_json::json!({ "moving": false, "dir": dir }));
+        }
+      }
+    }
+  });
+}
 
 /// Shows the main window and asks it to open `path` (a route such as "/tasks").
 #[tauri::command]
@@ -90,11 +154,14 @@ pub fn run() {
         .build(),
     )
     .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
-    .invoke_handler(tauri::generate_handler![open_main, set_mascot_visible, fit_companion, place_companion_default, save_positions, set_autostart, get_autostart])
+    .manage(RoamState::default())
+    .invoke_handler(tauri::generate_handler![set_roam, open_main, set_mascot_visible, fit_companion, place_companion_default, save_positions, set_autostart, get_autostart])
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(tauri_plugin_log::Builder::default().level(log::LevelFilter::Info).build())?;
       }
+
+      start_roaming(app.handle().clone(), app.state::<RoamState>().inner().clone());
 
       // Started by "start with the computer": go straight to the tray and the mascot.
       let minimized = std::env::args().any(|a| a == "--minimized");

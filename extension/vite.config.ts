@@ -9,5 +9,9 @@ export default defineConfig({
   base: './',
   envDir: fileURLToPath(new URL('../web', import.meta.url)),
   resolve: { alias: { '@web': fileURLToPath(new URL('../web/src', import.meta.url)) } },
-  build: { outDir: 'dist', emptyOutDir: true, sourcemap: false, chunkSizeWarningLimit: 900, rollupOptions: { input: { popup: 'popup.html' } } },
+  build: { outDir: 'dist', emptyOutDir: true, sourcemap: false, chunkSizeWarningLimit: 900, rollupOptions: {
+    input: { popup: 'popup.html', background: 'src/background.ts', nudge: 'src/nudge.ts' },
+    // The worker and the content script must have fixed file names (the manifest and registerContentScripts point at them).
+    output: { entryFileNames: (c) => (c.name === 'background' || c.name === 'nudge' ? '[name].js' : 'assets/[name]-[hash].js') },
+  } },
 });

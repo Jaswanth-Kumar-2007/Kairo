@@ -10,6 +10,7 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T |
 export const openMain = (path?: string) => call('open_main', { path });
 export const setMascotVisible = (visible: boolean) => call('set_mascot_visible', { visible });
 export const fitCompanion = (height: number) => call('fit_companion', { height });
+export const setRoamState = (enabled: boolean, paused: boolean) => call('set_roam', { enabled, paused });
 export const savePositions = () => call('save_positions');
 export const placeCompanionDefault = () => call('place_companion_default');
 export const getAutostart = async () => (await call<boolean>('get_autostart')) ?? false;
@@ -30,3 +31,5 @@ export const mascotEnabled = () => localStorage.getItem(ENABLED) !== 'false';
 export const setMascotEnabled = (v: boolean) => localStorage.setItem(ENABLED, String(v));
 export const wasPlaced = () => localStorage.getItem(PLACED) === '1';
 export const markPlaced = () => localStorage.setItem(PLACED, '1');
+export const getRoam = () => localStorage.getItem('kairo.companion.roam') !== 'false';
+export const setRoamPref = (v: boolean) => localStorage.setItem('kairo.companion.roam', String(v));

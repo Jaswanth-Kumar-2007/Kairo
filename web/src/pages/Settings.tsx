@@ -12,7 +12,7 @@ import { vaultRemoveFile } from '../lib/api';
 import { clearAiKey, getAiKey, maskKey, setAiKey } from '../lib/aiKey';
 
 import { isDesktop } from '../lib/platform';
-import { getAnim, getAutostart, mascotEnabled, setAnim, setAutostart, setMascotEnabled, setMascotVisible, type AnimLevel } from '../companion/bridge';
+import { getAnim, getAutostart, getRoam, setRoamPref, mascotEnabled, setAnim, setAutostart, setMascotEnabled, setMascotVisible, type AnimLevel } from '../companion/bridge';
 const COLLECTIONS = ['tasks', 'goals', 'semesters', 'courses', 'timetableEntries', 'academicEvents', 'vaultItems', 'focusSessions', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
 
 export function SettingsPage() {
@@ -142,6 +142,7 @@ function DeleteAccount({ onClose }: { onClose: () => void }) {
 function DesktopSection() {
   const [shown, setShown] = useState(mascotEnabled());
   const [anim, setAnimState] = useState<AnimLevel>(getAnim());
+  const [roam, setRoamS] = useState(getRoam());
   const [auto, setAuto] = useState<boolean | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => { getAutostart().then(setAuto).catch(() => setAuto(false)); }, []);
@@ -149,6 +150,7 @@ function DesktopSection() {
     <section className="stack"><h2>Desktop companion</h2>
       <div className="muted small">Kai, the mascot, stays on top of your windows and shows reminders as bubbles. It only uses what is already stored on this computer, so it keeps working offline.</div>
       <label className="row"><input type="checkbox" checked={shown} onChange={(e) => { setShown(e.target.checked); setMascotEnabled(e.target.checked); setMascotVisible(e.target.checked); }} /> Show the mascot</label>
+      <label className="row"><input type="checkbox" checked={roam} onChange={(e) => { setRoamS(e.target.checked); setRoamPref(e.target.checked); }} /> Let Kai wander along the bottom of the screen when nothing needs you</label>
       <Field label="Animation">
         <select className="input" style={{ maxWidth: 220 }} value={anim} onChange={(e) => { const v = e.target.value as AnimLevel; setAnimState(v); setAnim(v); }}>
           <option value="full">Full</option><option value="calm">Calm (slow, little movement)</option><option value="off">Off (still)</option>

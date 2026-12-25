@@ -1,0 +1,36 @@
+import { initializeApp } from 'firebase/app';
+import { connectAuthEmulator, getAuth } from 'firebase/auth';
+import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, initializeFirestore, query, where } from 'firebase/firestore';
+import { PreferencesSchema, type AcademicEvent, type Course, type Task, type TimetableEntry } from '@kairo/contracts';
+import type { Snapshot } from './shared';
+
+// The service worker has no window, so it cannot use the web app's persistent-cache setup. It reads with a plain memory cache
+// and shares the signed-in user with the popup through IndexedDB (same extension origin).
+const env = import.meta.env;
+const app = initializeApp({
+  apiKey: env.VITE_FIREBASE_API_KEY || 'demo-key', authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || 'demo-kairo.firebaseapp.com',
+  projectId: env.VITE_FIREBASE_PROJECT_ID || 'demo-kairo', appId: env.VITE_FIREBASE_APP_ID || 'demo-app',
+});
+const auth = getAuth(app);
+const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+if (env.VITE_USE_EMULATORS === 'true') { connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true }); connectFirestoreEmulator(db, 'localhost', 8080); }
+
+/** One refresh = 5 small queries. Called at most every 30 minutes to stay far inside the free Spark read quota. */
+export async function fetchSnapshot(): Promise<Snapshot | null> {
+  await auth.authStateReady();
+  const u = auth.currentUser; if (!u) return null;
+  const live = (name: string) => query(collection(db, `users/${u.uid}/${name}`), where('deletedAt', '==', null));
+  const [tasks, events, entries, courses, prefs] = await Promise.all([
+    getDocs(live('tasks')), getDocs(live('academicEvents')), getDocs(live('timetableEntries')), getDocs(live('courses')), getDoc(doc(db, `users/${u.uid}/preferences/main`)),
+  ]);
+  const p = prefs.exists() ? PreferencesSchema.safeParse(prefs.data()) : null;
+  const pr = p?.success ? p.data : null;
+  return {
+    uid: u.uid, at: Date.now(), tz: pr?.timezone ?? 'UTC', snoozeMin: pr?.snoozeMinutes ?? 10,
+    quiet: pr?.quietHours ?? { enabled: false, startMin: 1320, endMin: 420 },
+    tasks: tasks.docs.map((d) => d.data() as Task).filter((t) => t.status !== 'completed' && t.status !== 'cancelled'),
+    events: events.docs.map((d) => d.data() as AcademicEvent), entries: entries.docs.map((d) => d.data() as TimetableEntry),
+    courses: courses.docs.map((d) => { const c = d.data() as Course; return { id: c.id, label: `${c.code ? c.code + ' ' : ''}${c.name}` }; }),
+  };
+}
+export const currentUid = async () => { await auth.authStateReady(); return auth.currentUser?.uid ?? null; };
