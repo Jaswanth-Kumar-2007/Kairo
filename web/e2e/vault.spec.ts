@@ -52,6 +52,7 @@ test('vault: note, file upload, search, open, delete (and storage is cleaned up)
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByTestId('vault-row')).toHaveCount(2);
   await expect.poll(async () => (await stored()).length).toBe(1);
+  await expect.poll(async () => (await docs('vaultItems')).some((d) => d.kind === 'file')).toBe(true);   // the row shows before the write lands
   const fileDoc = (await docs('vaultItems')).find((d) => d.kind === 'file')!;
   expect(fileDoc.file.path).toMatch(new RegExp(`^${uid}/[0-9a-f]{12}-notes\\.txt$`));
   expect(fileDoc.file.sizeBytes).toBe(11);
@@ -75,5 +76,5 @@ test('vault: note, file upload, search, open, delete (and storage is cleaned up)
   await page.getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByTestId('vault-row')).toHaveCount(1);
   await expect.poll(async () => (await stored()).length).toBe(0);
-  expect((await docs('vaultItems')).find((d) => d.kind === 'file')!.deletedAt).not.toBeNull();
+  await expect.poll(async () => (await docs('vaultItems')).find((d) => d.kind === 'file')?.deletedAt ?? null).not.toBeNull();
 });

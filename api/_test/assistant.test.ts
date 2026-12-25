@@ -129,4 +129,13 @@ describe('POST /api/assistant/chat', () => {
     for (let i = 0; i < 40; i++) expect((await post({ mode: 'chat', message: 'x', context: ctx })).status).toBe(200);
     expect((await post({ mode: 'chat', message: 'x', context: ctx })).status).toBe(429);
   });
+
+  it('email mode accepts a long list of emails (up to 7000 characters), uses the email prompt, and refuses anything longer', async () => {
+    const mails = Array.from({ length: 30 }, (_, i) => `${i + 1}. From Prof Rao | CS201 assignment ${i} due Friday | Please submit on the portal`).join('\n');
+    const ok = await post({ mode: 'email', message: mails, context: ctx });
+    expect(ok.status).toBe(200);
+    expect(sentBody().systemInstruction.parts[0].text).toContain('MODE email');
+    expect((await post({ mode: 'email', message: 'x'.repeat(7001), context: ctx })).status).toBe(413);
+    expect((await post({ mode: 'chat', message: 'x'.repeat(1001), context: ctx })).status).toBe(413);   // the normal limit is unchanged
+  });
 });

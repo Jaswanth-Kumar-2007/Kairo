@@ -200,16 +200,33 @@ Web, desktop, Android and the extension sign in to the same Firebase account and
 | Firestore security rules (deny by default, tombstones, owner only) | Tested (27 rules tests) and deployed |
 | CI (typecheck, tests, builds, Flutter, Gradle) | Green on GitHub |
 
-### Not built yet, and why
-- **Gmail integration:** needs a Google OAuth client (and, for the Gmail scope, Google's app verification) that only you can create. Workaround that works today: paste an email into the assistant's Quick add and it extracts the tasks.
-- **Push to the browser and desktop:** not built. Android receives push. Web push needs a service worker and a notification-permission flow I could not verify end to end here, and the desktop webview does not support it.
-- **Extension reminders while the browser is closed:** impossible, browsers do not run extensions then. (Android alarms and the desktop mascot cover that.)
-- **Real dictation:** the microphone button is built and its failure messages tested, but the emulator has no microphone; it needs trying on a physical phone.
-- **Real-account walkthrough on every client:** done for web (e2e), Android (live account on an emulator) and the API (live). Not done for the installed desktop app and the extension against the live project.
+### Gmail, browser push and voice typing (built, not tested against the real services)
+These three were built defensively: if something is missing or blocked they show one plain sentence and do nothing else. A web e2e test checks that they cannot crash the page. **None of them has been run against real Google, a real push service or a real microphone**, so please verify them (see the checklist below).
 
-## Ideas welcome
+| Feature | How it works | What you must do | Status |
+|---|---|---|---|
+| **Gmail to-do finder** (website) | In Assistant press **Find to-dos in my Gmail**. Google's sign-in pop-up asks for *read-only* Gmail. Kairo reads only the sender, subject and Gmail's short preview of recent **primary** inbox mail (last 7 days, not seen before), sends that text to your AI provider (the new `email` assistant mode) and shows the real to-dos as proposals. **Every one needs your Confirm, even with "make changes without asking" on.** The access token lives in memory only; Kairo's server never sees it; mail is not stored. | Create a Google OAuth client (below) and set `VITE_GOOGLE_CLIENT_ID` on Vercel, then redeploy. Until then the page says "Gmail is not set up on this server yet". | Built. API email mode tested (60 API tests); the Google sign-in, Gmail fetch and the AI result on real mail **not run** |
+| **Browser push** (Chrome, Edge, Firefox on the website) | Settings → Push → **Show Kairo notifications in this browser**. Uses Firebase Cloud Messaging web push (free); the browser's address is saved with your other push addresses, so "Send a test" and "tell my phone when I add a task" also reach it. | `VITE_FIREBASE_MESSAGING_SENDER_ID` is already set on Vercel (it is the Firebase project number, public). A web push key pair is optional (`VITE_FIREBASE_VAPID_KEY`); without it Firebase uses its default key. | Built. Shows a note when unsupported or not configured (tested). **Permission prompt, token and a delivered notification not run.** Not in the desktop app (its web view has no push) or the extension |
+| **Voice typing** (website and desktop app where the web view allows it) | The **Speak** button in Assistant uses the browser's own speech recognition (Chrome/Edge). Kairo never records audio. Android has had its own mic button since earlier. | Allow the microphone when asked | Built. Tested with a stubbed speech engine (words land in the message box; button hidden when unsupported). **Real microphone not tried**, and the desktop web view may not provide speech recognition |
 
-This README is the full list on purpose, so you can see the gaps. Good next candidates: a morning digest, assistant on Android, "what changed" weekly review, study-session timer tied to a course, calendar (ICS) export and import, share a read-only timetable link, Gmail deadline extraction, widgets.
+**Create the Gmail client (about 10 minutes, free):** Google Cloud Console → create or pick a project → *APIs & Services* → enable **Gmail API** → *OAuth consent screen* (External, Testing) → add your own Google account as a **test user** → *Credentials* → *Create credentials → OAuth client ID → Web application* → Authorized JavaScript origins: `https://kairo-pi-sepia.vercel.app` and `http://localhost:5173` → copy the client id → Vercel project → Settings → Environment Variables → `VITE_GOOGLE_CLIENT_ID` → redeploy. Gmail read access is a "restricted" scope: while the app stays in *Testing* only the test users you list can sign in, and Google makes the sign-in expire after 7 days. Making it public for other people needs Google's app verification, which is a separate process.
+
+### Not built, and why
+- **Extension reminders while the browser is closed:** impossible, browsers do not run extensions then. You chose to leave it; Android alarms and the desktop mascot cover reminders.
+- **Real-account walkthrough on the installed desktop app:** not done by me. Steps for you are in the checklist. The extension is left out on purpose.
+- **Push to the desktop app:** not possible in its web view; the mascot shows reminders instead.
+
+### Your verification checklist
+1. **Semesters:** add a semester that ended last month with a course and a class: it should say *Ended*, the class should be hidden from Week/Day and Home, and no reminder should ring for it. Edit a running semester's end date to yesterday: its class reminders should stop.
+2. **Tasks / productivity:** add a task with a deadline and reminders, complete it on one device, check it on another; run a Focus session and see it in the history; check Grades and the CGPA with the IIT Bhilai scale (A+ 10, A 10, A- 9).
+3. **AI brain:** Settings → AI provider → pick a provider, **Load my models**, choose one, **Test key**; ask the assistant to plan your day; add a task with Quick add; turn on **Make changes without asking** and repeat; type a wrong key and check that Kairo's shared AI answers and says so.
+4. **Desktop (Windows) walkthrough:** install the app, sign in, see the mascot, add a task due in a few minutes and watch the bubble, start Focus, open Settings → Your devices (it should list "Desktop app").
+5. **Gmail:** create the client (above) and press the button; confirm only real to-dos are proposed.
+6. **Browser push:** turn it on in Settings, then press "Send a test to my phone" (it goes to every registered address including this browser) and close the tab.
+7. **Voice typing:** press Speak and say a sentence (website), and use the mic on Android.
+
+## Ideas for later
+Not started, in no particular order: a morning digest, "what changed" weekly review, study-session timer tied to a course, calendar (ICS) export and import, share a read-only timetable link, widgets, Gmail on Android, sync the chosen AI provider and model (not the key) across devices, push to the desktop app through a native notification, a Content-Security-Policy for the website, Google verification so other people can use the Gmail feature, repeat-course rules in the CGPA, installers that are signed.
 
 ## How the keep-alive works
 

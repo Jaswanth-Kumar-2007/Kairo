@@ -11,7 +11,7 @@ export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
 }
 
-async function call<T>(path: string, init: RequestInit & { json?: unknown; origin?: string; timeoutMs?: number; ai?: boolean; aiOverride?: Record<string, string> } = {}): Promise<T> {
+export async function call<T>(path: string, init: RequestInit & { json?: unknown; origin?: string; timeoutMs?: number; ai?: boolean; aiOverride?: Record<string, string> } = {}): Promise<T> {
   const user = auth.currentUser;
   if (!user) throw new ApiError(401, 'unauthenticated', 'Sign in first.');
   const token = await user.getIdToken();

@@ -5,6 +5,8 @@ import { ApiError, askAssistant } from '../lib/api';
 import { buildAssistantContext } from '../lib/assistantContext';
 import { fmtWhen, fromInputDateTime } from '../lib/format';
 import { Sparkle } from '../ui/Icons';
+import { connectGmail, fetchRecentMail, gmailSupported, mailToText, markSeen } from '../lib/gmail';
+import { dictationSupported, startDictation, type Dictation } from '../lib/dictation';
 
 interface Msg { id: number; role: 'user' | 'model'; text: string; actions?: AssistantAction[]; warnings?: string[]; ai?: AiMeta; done?: Record<number, 'done' | 'dismissed'>; error?: boolean; auto?: boolean }
 const CHIPS: { label: string; mode: AssistantMode; text: string }[] = [
@@ -25,6 +27,16 @@ export function AssistantPage() {
   const [busy, setBusy] = useState(false);
   const [auto, setAuto] = useState(getAuto);
   const seq = useRef(0);
+  const rec = useRef<Dictation | null>(null);
+  const [listening, setListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState('');
+  useEffect(() => () => rec.current?.stop(), []);
+  function mic() {
+    if (listening) { rec.current?.stop(); return; }
+    const base = text.trim(); setVoiceNote('');
+    setListening(true);
+    rec.current = startDictation((t) => setText((base ? base + ' ' : '') + t), (note) => { setListening(false); if (note) setVoiceNote(note); });
+  }
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }); }, [msgs, busy]);
 
@@ -43,6 +55,25 @@ export function AssistantPage() {
       setMsgs((p) => [...p, { id: ++seq.current, role: 'model', error: true, text: e instanceof ApiError ? e.message : 'Something went wrong. Try again.' }]);
     } finally { setBusy(false); }
   }
+  /** Reads recent Gmail previews (after the user signs in with Google) and asks the assistant for real to-dos. Always needs Confirm. */
+  async function checkGmail() {
+    if (busy) return;
+    setBusy(true); setVoiceNote('');
+    try {
+      const token = await connectGmail();
+      const mail = await fetchRecentMail(token);
+      if (mail.length === 0) { setMsgs((p) => [...p, { id: ++seq.current, role: 'model', text: 'No new mail in your primary inbox from the last 7 days that I have not already looked at.' }]); return; }
+      const { text: body, used } = mailToText(mail);
+      setMsgs((p) => [...p, { id: ++seq.current, role: 'user', text: `Check my Gmail (${used.length} recent email${used.length === 1 ? '' : 's'})` }]);
+      const r = await askAssistant({ mode: 'email', message: body, history: [], context: buildAssistantContext(state, now, '') });
+      markSeen(used.map((m) => m.id));
+      const only = r.actions.filter((a) => a.type === 'create_task');   // from email, only new tasks, and always confirmed
+      setMsgs((p) => [...p, { id: ++seq.current, role: 'model', text: r.reply, actions: only, warnings: r.warnings, ai: r.ai, done: {} }]);
+    } catch (e) {
+      setMsgs((p) => [...p, { id: ++seq.current, role: 'model', error: true, text: e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Try again.' }]);
+    } finally { setBusy(false); }
+  }
+  const gmail = gmailSupported();
   function submit(e: FormEvent) {
     e.preventDefault();
     const t = text.trim(); if (!t) return;
@@ -117,12 +148,16 @@ export function AssistantPage() {
           </div>
           <input className="input grow" aria-label="Message" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} disabled={busy}
             placeholder={mode === 'chat' ? 'Ask about your tasks and schedule' : 'e.g. submit lab report Friday 5pm, call mom Sunday evening'} />
+          {gmail.ok && <button type="button" className="btn" disabled={busy} onClick={() => void checkGmail()}>Find to-dos in my Gmail</button>}
+          {dictationSupported() && <button type="button" className="btn" aria-pressed={listening} aria-label={listening ? 'Stop listening' : 'Speak'} disabled={busy} onClick={mic}>{listening ? 'Stop' : 'Speak'}</button>}
           <button className="btn primary" type="submit" disabled={busy || !text.trim()}>Send</button>
         </form>
+        {voiceNote && <div role="status" className="sub" data-testid="voice-note">{voiceNote}</div>}
         <label className="row small" style={{ gap: 8 }}>
           <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); try { localStorage.setItem(AUTO_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ } }} aria-label="Let the assistant make changes without asking" />
           Let the assistant make changes without asking (add, finish and move tasks, save notes; it can never delete anything)
         </label>
+        {gmail.ok ? <div className="sub">Gmail: press “Find to-dos in my Gmail” to sign in with Google (read-only). Only sender, subject and a short preview of recent primary mail go to the AI, nothing is stored, and every to-do needs your Confirm.</div> : <div className="sub" data-testid="gmail-note">Gmail: {gmail.why}</div>}
         <div className="sub">Your open tasks, this week’s classes, upcoming events, goals and any notes that match your question are sent to the AI provider you chose in Settings (Kairo’s shared Gemini if you chose none) to answer. Kairo’s server stores nothing.</div>
       </div>
     </>

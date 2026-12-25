@@ -24,7 +24,8 @@ export const handle = route('POST', async (req) => {
   if (!ASSISTANT_MODES.includes(mode)) throw new HttpError(400, 'Invalid request.', 'bad_request');
   const message = isStr(b.message) ? b.message.trim() : '';
   if (mode !== 'plan' && !message) throw new HttpError(400, 'Type a message first.', 'bad_request');
-  if (message.length > ASSISTANT_LIMITS.message) throw new HttpError(413, `Keep it under ${ASSISTANT_LIMITS.message} characters.`, 'too_large');
+  const maxMessage = mode === 'email' ? ASSISTANT_LIMITS.emailMessage : ASSISTANT_LIMITS.message;
+  if (message.length > maxMessage) throw new HttpError(413, `Keep it under ${maxMessage} characters.`, 'too_large');
 
   const c = b.context as Partial<AssistantContext> | undefined;
   if (!c || !isStr(c.nowLocal) || !isStr(c.tz) || !Array.isArray(c.tasks)) throw new HttpError(400, 'Invalid request.', 'bad_request');

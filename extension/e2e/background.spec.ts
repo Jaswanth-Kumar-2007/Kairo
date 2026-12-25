@@ -8,14 +8,14 @@ import key from '../scripts/key.json' with { type: 'json' };
 // refresh from Firestore while the popup is closed, snooze, focus mode and the focus nudge card on a chosen site.
 // Needs the Auth + Firestore emulators (see `npm run test:e2e:ext` at the repo root).
 const email = `bg${Date.now()}@test.dev`, password = 'passw0rd!';
-let ctx: BrowserContext, sw: Worker, uid = '', idToken = '';
+let ctx: BrowserContext, sw: Worker, uid = '';
 
 test.beforeAll(async () => {
   const r = await fetch('http://localhost:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password, displayName: 'Bg User', returnSecureToken: true }),
   });
   expect(r.ok).toBeTruthy();
-  const j = await r.json(); uid = j.localId; idToken = j.idToken;
+  const j = await r.json(); uid = j.localId;
 
   // A copy of the build that may also inject on the pretend site nudge.test (the real extension asks the user for each site).
   const dir = mkdtempSync(join(tmpdir(), 'kairo-ext-build-'));
@@ -32,7 +32,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await ctx?.close(); });
 
 const badge = () => sw.evaluate(() => chrome.action.getBadgeText({}));
-const notes = () => sw.evaluate(() => chrome.notifications.getAll().then((o) => Object.keys(o)));
+const notes = () => sw.evaluate(() => new Promise<string[]>((res) => chrome.notifications.getAll((o) => res(Object.keys(o)))));
 const local = (offsetMin: number) => { const d = new Date(Date.now() + offsetMin * 60_000); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
 async function addTask(page: Page, title: string, offsetMin: number) {
   await page.getByLabel('Quick task title').fill(title);

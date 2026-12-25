@@ -15,6 +15,7 @@ import { clearAiConfig, getAiConfig, maskKey, setAiConfig } from '../lib/aiKey';
 import { getStyle, setStyle, type KaiStyle } from '../companion/Kai';
 import { isDesktop } from '../lib/platform';
 import { getDeviceId } from '../lib/device';
+import { disableWebPush, enableWebPush, webPushEnabled, webPushSupported } from '../lib/webpush';
 import { getAnim, getAutostart, getReactions, setReactionsPref, getTrack, setTrackPref, applyWatch, getRoam, setRoamPref, mascotEnabled, setAnim, setAutostart, setMascotEnabled, setMascotVisible, type AnimLevel } from '../companion/bridge';
 const COLLECTIONS = ['tasks', 'goals', 'semesters', 'courses', 'assessments', 'finalGrades', 'timetableEntries', 'academicEvents', 'vaultItems', 'focusSessions', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
 
@@ -269,6 +270,30 @@ function PushSection() {
         catch (e) { setNote((e as Error).message); } finally { setBusy(false); }
       }}>Send a test to my phone</button></div>
       {note && <div role="status" className="muted small">{note}</div>}
+      <BrowserPush />
     </section>
+  );
+}
+
+/** Notifications on this browser (not the phone). Each browser opts in for itself. */
+function BrowserPush() {
+  const support = webPushSupported();
+  const [on, setOn] = useState(webPushEnabled());
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="stack" style={{ marginTop: 8 }} data-testid="browser-push">
+      <b>Notifications in this browser</b>
+      {!support.ok ? <div className="muted small">{support.why}</div> : (
+        <>
+          <div className="muted small">Messages from your other devices appear as browser notifications, even when this tab is closed (the browser itself must be running). Each browser turns this on for itself.</div>
+          <label className="check"><input type="checkbox" checked={on} disabled={busy} aria-label="Notifications in this browser" onChange={async (e) => {
+            setBusy(true); setNote('');
+            if (e.target.checked) { const r = await enableWebPush(); setOn(r.ok); setNote(r.message); } else { await disableWebPush(); setOn(false); setNote('Turned off for this browser.'); }
+            setBusy(false);
+          }} /> Show Kairo notifications in this browser</label>
+        </>)}
+      {note && <div role="status" className="muted small">{note}</div>}
+    </div>
   );
 }

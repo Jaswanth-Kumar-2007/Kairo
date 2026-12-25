@@ -157,3 +157,32 @@ test('assistant control: with "make changes without asking" on, the task is crea
   await page.getByRole('link', { name: 'Assistant' }).first().click();
   await expect(page.getByLabel('Let the assistant make changes without asking')).toBeChecked();
 });
+
+test('Gmail, browser push and voice typing never crash: clear notes when not set up, and dictation fills the message box', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    class FakeRec {
+      lang = ''; interimResults = false; continuous = false;
+      onresult: ((e: unknown) => void) | null = null; onerror: ((e: unknown) => void) | null = null; onend: (() => void) | null = null;
+      start() { setTimeout(() => { this.onresult?.({ results: [[{ transcript: 'call the dentist tomorrow 5pm' }]] }); this.onend?.(); }, 50); }
+      stop() { this.onend?.(); } abort() { this.onend?.(); }
+    }
+    Object.assign(window as unknown as Record<string, unknown>, { webkitSpeechRecognition: FakeRec, SpeechRecognition: FakeRec });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New here? Create an account' }).click();
+  await page.getByLabel('Name').fill('Safe Guard');
+  await page.getByLabel('Email').fill(`safe${Date.now()}@example.com`);
+  await page.getByLabel('Password').fill('correct-horse-9');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /Safe/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('link', { name: 'Assistant' }).first().click();
+  await expect(page.getByTestId('gmail-note')).toContainText('not set up');
+  await expect(page.getByRole('button', { name: 'Find to-dos in my Gmail' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Speak' }).click();
+  await expect(page.getByLabel('Message')).toHaveValue('call the dentist tomorrow 5pm');
+  await page.getByRole('link', { name: 'Settings' }).first().click();
+  await expect(page.getByTestId('browser-push')).toContainText(/not configured|does not support/);
+  expect(errors).toEqual([]);
+});
