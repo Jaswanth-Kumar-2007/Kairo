@@ -255,3 +255,21 @@ describe('grades and push tokens', () => {
     await assertFails(getDocs(collection(alice(), 'users/alice/pushTokens')));
   });
 });
+
+describe('usage', () => {
+  const u = { id: '2026-12-26_dev1', day: '2026-12-26', deviceId: 'dev1', kind: 'android', name: 'Android app', items: { YouTube: 600 }, updatedAt: 1000 };
+  it('owner writes and reads own usage; others cannot', async () => {
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/usage/2026-12-26_dev1'), u));
+    await assertSucceeds(getDoc(doc(alice(), 'users/alice/usage/2026-12-26_dev1')));
+    await assertFails(getDoc(doc(bob(), 'users/alice/usage/2026-12-26_dev1')));
+    await assertFails(setDoc(doc(bob(), 'users/alice/usage/2026-12-26_dev1'), u));
+    await assertFails(getDoc(doc(anon(), 'users/alice/usage/2026-12-26_dev1')));
+  });
+  it('validates shape: id, kind, day, extra fields, size', async () => {
+    await assertFails(setDoc(doc(alice(), 'users/alice/usage/wrong'), u));
+    await assertFails(setDoc(doc(alice(), 'users/alice/usage/2026-12-26_dev1'), { ...u, kind: 'toaster' }));
+    await assertFails(setDoc(doc(alice(), 'users/alice/usage/2026-12-26_dev1'), { ...u, title: 'Secret page title' }));
+    await assertFails(setDoc(doc(alice(), 'users/alice/usage/2026-12-26_dev1'), { ...u, items: Object.fromEntries(Array.from({ length: 301 }, (_, i) => ['a' + i, 1])) }));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/usage/2026-12-26_dev1'), { ...u, items: Object.fromEntries(Array.from({ length: 300 }, (_, i) => ['a' + i, 1])) }));
+  });
+});

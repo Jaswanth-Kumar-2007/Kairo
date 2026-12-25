@@ -9,6 +9,7 @@ export * from './assistant';
 export * from './focus';
 export * from './companion';
 export * from './siteKinds';
+export * from './usage';
 export * from './grades';
 export * from './aiProviders';
 export * from './semesters';

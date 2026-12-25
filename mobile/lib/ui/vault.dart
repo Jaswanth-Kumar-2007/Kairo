@@ -44,7 +44,7 @@ class _VaultScreenState extends State<VaultScreen> {
       ),
       body: !s.ready
           ? const Skeleton()
-          : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 96), children: [
+          : CustomScrollView(slivers: [SliverPadding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), sliver: SliverList(delegate: SliverChildListDelegate([
               TextField(decoration: const InputDecoration(labelText: 'Search the vault', prefixIcon: Icon(Icons.search)), onChanged: (v) => setState(() => _q = v)),
               Padding(padding: const EdgeInsets.only(top: 8), child: Wrap(spacing: 6, children: [
                 for (final k in const [('all', 'All'), ('note', 'Notes'), ('link', 'Links'), ('file', 'Files')])
@@ -55,19 +55,17 @@ class _VaultScreenState extends State<VaultScreen> {
               const SizedBox(height: 8),
               if (s.vault.isEmpty) const Empty('Your vault is empty', hint: 'Keep notes, links, YouTube videos and files (PNG, JPEG, WebP, PDF, text) in one searchable place.')
               else if (list.isEmpty) const Empty('Nothing matches', hint: 'Try a different search or tag.'),
-              for (final v in list)
-                ListTile(
+            ]))), SliverPadding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 96), sliver: SliverList.builder(itemCount: list.length, itemBuilder: (_, i) { final v = list[i]; return ListTile(
                   key: const Key('vault-row'), contentPadding: EdgeInsets.zero,
                   leading: Icon(v.kind == 'file' ? Icons.insert_drive_file_outlined : v.kind == 'link' ? (isYouTubeUrl(v.url ?? '') ? Icons.smart_display_outlined : Icons.link) : Icons.sticky_note_2_outlined),
                   title: Text(v.title),
                   subtitle: Text([
-                    if (v.kind == 'file') '${v.file!.name} · ${_size(v.file!.sizeBytes)}' else if (v.kind == 'link') '${v.url}' else if (v.body.isNotEmpty) v.body.replaceAll(RegExp(r'[#*`>\[\]()-]'), '').replaceAll('\n', ' '),
+                    if (v.kind == 'file') (v.file == null ? 'File' : '${v.file!.name} · ${_size(v.file!.sizeBytes)}') else if (v.kind == 'link') '${v.url}' else if (v.body.isNotEmpty) v.body.replaceAll(RegExp(r'[#*`>\[\]()-]'), '').replaceAll('\n', ' '),
                     if (v.tags.isNotEmpty) v.tags.map((t) => '#$t').join(' '),
                   ].join('\n'), maxLines: 3, overflow: TextOverflow.ellipsis),
                   isThreeLine: v.tags.isNotEmpty,
                   onTap: () => v.kind == 'file' ? _fileSheet(v) : v.kind == 'link' ? _linkSheet(v) : _editNote(v),
-                ),
-            ]),
+                ); }))]),
     );
   }
 
@@ -119,7 +117,7 @@ class _VaultScreenState extends State<VaultScreen> {
       context: context, showDragHandle: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(title: Text(v.title), subtitle: Text('${v.file!.name} · ${_size(v.file!.sizeBytes)}')),
+          ListTile(title: Text(v.title), subtitle: Text(v.file == null ? 'File' : '${v.file!.name} · ${_size(v.file!.sizeBytes)}')),
           ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Open'), onTap: () { Navigator.pop(c); _open(v); }),
           ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit title, tags, course'), onTap: () { Navigator.pop(c); _form(prev: v, file: null); }),
         ]),

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_FOCUS_PLAN, isOpen, remainingMs, type FinishedFocus, type FocusRun } from '@kairo/contracts';
 import { useData } from '@web/data/store';
 import {
-  evaluate, get, HOST_RE, K, loadAlertState, loadFocus, saveAlertState, set, startExtFocus, stopExtFocus, SUGGESTED_SITES,
+  clampFocusMin, evaluate, FOCUS_MAX, FOCUS_MIN, get, HOST_RE, K, loadAlertState, loadFocus, saveAlertState, set, startExtFocus, stopExtFocus, SUGGESTED_SITES,
   type NudgeConfig, type Snapshot,
 } from './shared';
 
@@ -76,6 +76,9 @@ export function FocusPanel() {
   const [granted, setGranted] = useState<Record<string, boolean>>({});
   const [custom, setCustom] = useState('');
   const [msg, setMsg] = useState('');
+  const [mins, setMins] = useState(String(DEFAULT_FOCUS_PLAN.focusMin));
+  const [usageOn, setUsageOn] = useState(false);
+  useEffect(() => { void get<boolean>(K.usageOn, false).then(setUsageOn); void get<number>('kairo.focus.mins', DEFAULT_FOCUS_PLAN.focusMin).then((m) => setMins(String(m))); }, []);
 
   const reload = useCallback(async () => {
     setRun(await loadFocus());
@@ -88,7 +91,8 @@ export function FocusPanel() {
   useEffect(() => { reload(); const l = () => { reload(); }; chrome.storage.onChanged.addListener(l); return () => chrome.storage.onChanged.removeListener(l); }, [reload]);
   useEffect(() => { if (!run) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [run]);
 
-  const start = async () => { await startExtFocus(state.tasks.find((t) => t.id === taskId)?.title ?? '', DEFAULT_FOCUS_PLAN.focusMin); await send('kairo-tick'); };
+  const start = async () => { const m = clampFocusMin(mins); setMins(String(m)); await set('kairo.focus.mins', m); await startExtFocus(state.tasks.find((t) => t.id === taskId)?.title ?? '', m); await send('kairo-tick'); };
+  const toggleUsage = async (on: boolean) => { setUsageOn(on); await set(K.usageOn, on); if (on) await send('kairo-usage-sync'); };
   const stop = async () => { const f = await stopExtFocus(); if (f) actions.saveFocusSession(f, 'web'); await chrome.storage.local.remove(K.pending); await send('kairo-tick'); };
 
   // Permission prompts must come straight from a click, so each site has its own "Allow" button.
@@ -115,7 +119,10 @@ export function FocusPanel() {
           <select className="input" aria-label="Focus task" value={taskId} onChange={(e) => setTaskId(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
             <option value="">No task</option>{state.tasks.filter(isOpen).map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
           </select>
-          <button className="btn primary sm" onClick={start}>Focus 25 min</button>
+          <label className="muted small" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <input className="input" type="number" inputMode="numeric" min={FOCUS_MIN} max={FOCUS_MAX} aria-label="Focus minutes" value={mins} onChange={(e) => setMins(e.target.value)} style={{ width: 56 }} />min
+          </label>
+          <button className="btn primary sm" onClick={start}>Start focus</button>
         </div>
       )}
       <details style={{ marginTop: 10 }}>
@@ -136,6 +143,10 @@ export function FocusPanel() {
           <button className="btn sm" onClick={addSite}>Add</button>
         </div>
         {msg && <div className="err" role="alert">{msg}</div>}
+        <label className="row" style={{ marginTop: 10, gap: 8, alignItems: 'flex-start' }}>
+          <input type="checkbox" checked={usageOn} onChange={(e) => void toggleUsage(e.target.checked)} aria-label="Sync time on these sites" style={{ marginTop: 3 }} />
+          <span className="small">Count my time on the sites above and show it with my other devices in Kairo.<br /><span className="muted">Only the site name and seconds are saved, never pages, titles or history. Off by default.</span></span>
+        </label>
       </details>
     </div>
   );

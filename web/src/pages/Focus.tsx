@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { dayKey, isOpen, progress, remainingMs, summarizeFocus } from '@kairo/contracts';
+import { dayKey, fmtDuration, isOpen, progress, remainingMs, summarizeFocus, summarizeUsage } from '@kairo/contracts';
 import { useData } from '../data/store';
 import { focusStore, useFocusPlan, useFocusRun } from '../data/focusStore';
 import { fmtClock, useFocusTicker, useSecondClock } from '../data/useFocusTicker';
 import { focusSource } from '../lib/platform';
 import { Field, Empty } from '../ui/common';
 import { isDesktop } from '../lib/platform';
+import { getUsageShare, setUsageShare, useUsage } from '../data/usage';
 import { activityClear, activityRecent, getTrack } from '../companion/bridge';
 
 const PRESETS = [
@@ -42,8 +43,33 @@ function ActivityCard() {
   );
 }
 
+/** Today's time from every device that shares (phone, browser extension, computer), on one list. */
+function UsageCard({ uid, tz }: { uid: string; tz: string }) {
+  const all = useUsage(uid);
+  const [share, setShare] = useState(getUsageShare());
+  const today = dayKey(Date.now(), tz);
+  const sum = useMemo(() => summarizeUsage(all.filter((d) => d.day === today)), [all, today]);
+  return (
+    <div className="card" data-testid="usage-card">
+      <div className="kicker" style={{ marginBottom: 6 }}>Your time today, all devices</div>
+      {sum.devices.length === 0 ? <div className="muted small">Nothing shared yet. Turn on sharing in the Android app (Screen time), the browser extension (Focus nudges) or here on the computer.</div> : (
+        <>
+          {sum.items.slice(0, 8).map((i) => (
+            <div key={i.name} className="usage"><span className="usage-n">{i.name}</span><span className="usage-bar"><i style={{ width: `${Math.round((i.seconds / sum.items[0]!.seconds) * 100)}%` }} /></span><span className="muted small">{fmtDuration(i.seconds)}</span></div>
+          ))}
+          <div className="muted small" style={{ marginTop: 8 }}>{sum.devices.map((d) => `${d.name}: ${fmtDuration(d.seconds)}`).join(' · ')}</div>
+        </>)}
+      {isDesktop() && (
+        <label className="row" style={{ marginTop: 10, gap: 8, alignItems: 'flex-start' }}>
+          <input type="checkbox" checked={share} aria-label="Share this computer's program time" onChange={(e) => { setUsageShare(e.target.checked); setShare(e.target.checked); }} />
+          <span className="small">Share this computer's program time with my other apps<br /><span className="muted">Needs the program log in Settings. Only program names and seconds are saved to your account.</span></span>
+        </label>)}
+    </div>
+  );
+}
+
 export function FocusPage() {
-  const { state, actions, now: slowNow } = useData();
+  const { state, actions, now: slowNow, uid } = useData();
   const run = useFocusRun();
   const fast = useSecondClock(run !== null);
   const now = run ? fast : slowNow;
@@ -127,6 +153,7 @@ export function FocusPage() {
               {summary.days.map((d) => <div key={d.day} className="fb"><i style={{ height: `${Math.round((d.min / maxDay) * 100)}%` }} /><span>{new Date(d.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "short" }).slice(0, 2)}</span></div>)}
             </div>
           </div>
+          <UsageCard uid={uid} tz={tz} />
           {isDesktop() && <ActivityCard />}
           <div className="card">
             <div className="kicker" style={{ marginBottom: 6 }}>History</div>

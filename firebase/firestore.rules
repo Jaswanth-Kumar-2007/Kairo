@@ -153,6 +153,13 @@ service cloud.firestore {
         && inList(d.platform, ['android','web']) && str(d.name, 0, 80) && ms(d.lastSeenAt) && str(d.appVersion, 0, 32);
     }
 
+    function usageOk(d, docId) {
+      return d.keys().hasOnly(['id','day','deviceId','kind','name','items','updatedAt']) && d.id == docId
+        && d.day is string && d.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && str(d.deviceId, 1, 64) && docId == d.day + '_' + d.deviceId
+        && inList(d.kind, ['android','web','windows','linux','extension']) && str(d.name, 0, 60)
+        && d.items is map && d.items.size() <= 300 && ms(d.updatedAt);
+    }
+
     match /users/{uid} {
       allow read, write: if false; // no profile doc; profile lives in preferences/main
 
@@ -237,6 +244,11 @@ service cloud.firestore {
         allow create: if isOwner(uid) && activityOk(request.resource.data, docId);
         allow update: if false;       // append-only feed
         allow delete: if isOwner(uid); // clients prune to the latest N
+      }
+      match /usage/{docId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && usageOk(request.resource.data, docId);
+        allow delete: if isOwner(uid);
       }
       match /devices/{docId} {
         allow read: if isOwner(uid);

@@ -11,6 +11,8 @@ export const openMain = (path?: string) => call('open_main', { path });
 export const setMascotVisible = (visible: boolean) => call('set_mascot_visible', { visible });
 export const fitCompanion = (height: number) => call('fit_companion', { height });
 export const setRoamState = (enabled: boolean, paused: boolean) => call('set_roam', { enabled, paused });
+/** Tells the desktop app's local bridge whether a focus block is running, so the browser extension can nudge you. One short line, nothing else. */
+export const setFocusState = (line: string) => call('set_focus_state', { line });
 export const savePositions = () => call('save_positions');
 export const placeCompanionDefault = () => call('place_companion_default');
 export const getAutostart = async () => (await call<boolean>('get_autostart')) ?? false;

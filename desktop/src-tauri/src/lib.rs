@@ -173,7 +173,7 @@ pub fn run() {
     .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
     .manage(RoamState::default())
     .manage(watch::WatchState::default())
-    .invoke_handler(tauri::generate_handler![watch::set_watch, watch::activity_recent, watch::activity_clear, set_roam, open_main, set_mascot_visible, fit_companion, place_companion_default, save_positions, set_autostart, get_autostart])
+    .invoke_handler(tauri::generate_handler![watch::set_watch, watch::activity_recent, watch::activity_clear, set_roam, open_main, set_mascot_visible, fit_companion, place_companion_default, save_positions, set_autostart, get_autostart, bridge::set_focus_state])
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(tauri_plugin_log::Builder::default().level(log::LevelFilter::Info).build())?;

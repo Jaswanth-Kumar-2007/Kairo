@@ -14,7 +14,7 @@ import 'focus_controller.dart';
 import 'guard.dart';
 import 'push.dart';
 
-const appVersion = '3.1.0';
+const appVersion = '3.2.0';
 
 class ValidationError implements Exception {
   ValidationError(this.message);
@@ -32,7 +32,7 @@ class AppStore extends ChangeNotifier {
   final String uid, deviceId;
   final _db = FirebaseFirestore.instance;
   final _subs = <StreamSubscription>[];
-  Timer? _syncDebounce, _tick, _beat;
+  Timer? _syncDebounce, _tick, _beat, _usageTimer;
 
   List<Task> tasks = [];
   List<Goal> goals = [];
@@ -49,6 +49,10 @@ class AppStore extends ChangeNotifier {
   List<Map<String, dynamic>> activity = [];
   /// Every app signed in to this account (id, name, platform, lastSeenAt), for the "Your devices" list.
   List<Map<String, dynamic>> devices = [];
+  /// Usage documents of every device for roughly the last day and a half (app names and seconds only), for the shared usage list.
+  List<Map<String, dynamic>> usage = [];
+  /// Whether this phone uploads its app time (off by default; the switch is on the Screen time page).
+  bool usageSync = false;
   Prefs prefs;
   final _loaded = <String>{};
   bool fromCache = false, pendingWrites = false;
@@ -104,6 +108,9 @@ class AppStore extends ChangeNotifier {
     beat();
     _beat = Timer.periodic(const Duration(seconds: 60), (_) => beat());
     _subs.add(_col('devices').snapshots().listen((s) { devices = s.docs.map((d) => d.data()).toList()..sort((a, b) => ((b['lastSeenAt'] as num?) ?? 0).compareTo((a['lastSeenAt'] as num?) ?? 0)); notifyListeners(); }, onError: (Object _) {}));
+    _subs.add(_col('usage').where('updatedAt', isGreaterThan: DateTime.now().millisecondsSinceEpoch - 36 * 3600 * 1000).snapshots().listen((s) { usage = s.docs.map((d) => d.data()).toList(); notifyListeners(); }, onError: (Object _) {}));
+    SharedPreferences.getInstance().then((p) { usageSync = p.getBool('kairo.usage.sync') ?? false; notifyListeners(); if (usageSync) pushUsage(); }).catchError((Object _) {});
+    _usageTimer = Timer.periodic(const Duration(minutes: 10), (_) { if (usageSync) pushUsage(); });
     Query<Map<String, dynamic>> live(String n) => _col(n).where('deletedAt', isNull: true);
     listen('tasks', live('tasks'), (d) => tasks = d.map(Task.fromMap).toList());
     listen('goals', live('goals'), (d) => goals = d.map(Goal.fromMap).toList());
@@ -143,6 +150,26 @@ class AppStore extends ChangeNotifier {
     });
   }
 
+  Future<void> setUsageSync(bool on) async {
+    usageSync = on; notifyListeners();
+    final p = await SharedPreferences.getInstance(); await p.setBool('kairo.usage.sync', on);
+    if (on) await pushUsage();
+  }
+
+  /// Uploads today's app time for this phone: an app's name and whole seconds, nothing else. Needs Usage access; does nothing without it.
+  Future<void> pushUsage() async {
+    try {
+      if ((await Native.guardStatus())['usage'] != true) return;
+      final rows = await Native.usageToday();
+      final items = <String, int>{};
+      for (final r in rows) { final sec = (r.ms / 1000).round(); if (sec > 0 && r.label.trim().isNotEmpty) items[r.label.trim()] = sec > 86400 ? 86400 : sec; }
+      final top = (items.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).take(300);
+      final d = DateTime.now();
+      final day = '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      await _ref('usage', '${day}_$deviceId').set({'id': '${day}_$deviceId', 'day': day, 'deviceId': deviceId, 'kind': 'android', 'name': 'Android app', 'items': {for (final e in top) e.key: e.value}, 'updatedAt': d.millisecondsSinceEpoch});
+    } catch (_) { /* offline or no access: the next round tries again */ }
+  }
+
   void _pushPrefs() => Native.setPrefs({
         'notificationsEnabled': prefs.notificationsEnabled, 'snoozeMinutes': prefs.snoozeMinutes, 'quietEnabled': prefs.quietEnabled,
         'quietStartMin': prefs.quietStartMin, 'quietEndMin': prefs.quietEndMin, 'timezone': prefs.timezone,
@@ -157,6 +184,7 @@ class AppStore extends ChangeNotifier {
     _syncDebounce?.cancel();
     _tick?.cancel();
     _beat?.cancel();
+    _usageTimer?.cancel();
     errors.close();
     super.dispose();
   }

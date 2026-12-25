@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
-import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, initializeFirestore, query, where } from 'firebase/firestore';
-import { PreferencesSchema, type AcademicEvent, type Course, type Task, type TimetableEntry } from '@kairo/contracts';
+import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, initializeFirestore, query, setDoc, where } from 'firebase/firestore';
+import { PreferencesSchema, type UsageDay, type AcademicEvent, type Course, type Task, type TimetableEntry } from '@kairo/contracts';
 import type { Snapshot } from './shared';
 
 // The service worker has no window, so it cannot use the web app's persistent-cache setup. It reads with a plain memory cache
@@ -34,3 +34,11 @@ export async function fetchSnapshot(): Promise<Snapshot | null> {
   };
 }
 export const currentUid = async () => { await auth.authStateReady(); return auth.currentUser?.uid ?? null; };
+
+/** Writes this browser's usage for one day (names and seconds only). Returns false if nobody is signed in. */
+export async function uploadUsage(d: UsageDay): Promise<boolean> {
+  await auth.authStateReady();
+  const u = auth.currentUser; if (!u) return false;
+  await setDoc(doc(db, `users/${u.uid}/usage/${d.id}`), d);
+  return true;
+}

@@ -3,6 +3,7 @@ import {
   advance, DEFAULT_FOCUS_PLAN, normalizePlan, parseRun, startFocus, stopFocus,
   type FinishedFocus, type FocusPlan, type FocusRun,
 } from '@kairo/contracts';
+import { setFocusState } from '../companion/bridge';
 
 /**
  * Focus timer state. Lives in localStorage (so a restart or crash never loses a running session) and is
@@ -17,6 +18,7 @@ let run: FocusRun | null = parseRun(localStorage.getItem(RUN));
 let plan: FocusPlan = readPlan();
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
+shareWithExtension();
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
@@ -24,7 +26,13 @@ if (typeof window !== 'undefined') {
     if (e.key === PLAN) { plan = readPlan(); emit(); }
   });
 }
+/** The browser extension (if installed) asks the desktop app whether you are focusing; see desktop/src-tauri/src/bridge.rs. */
+function shareWithExtension() {
+  const line = run && run.phase === 'focus' && run.phaseEnd > Date.now() ? `focus|${run.phaseEnd}|${(run.label ?? '').slice(0, 100)}` : 'none';
+  void setFocusState(line).catch(() => {});
+}
 function persistRun() {
+  shareWithExtension();
   if (run) localStorage.setItem(RUN, JSON.stringify(run)); else localStorage.removeItem(RUN);
   emit();
 }

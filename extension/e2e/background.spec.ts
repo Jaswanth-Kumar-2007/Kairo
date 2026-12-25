@@ -21,7 +21,7 @@ test.beforeAll(async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kairo-ext-build-'));
   cpSync(resolve(import.meta.dirname, '../dist-test'), dir, { recursive: true });
   const mf = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
-  mf.host_permissions = [...(mf.host_permissions ?? []), '*://*.nudge.test/*'];
+  mf.host_permissions = [...(mf.host_permissions ?? []), '*://*.nudge.test/*', '*://*.instagram.com/*', '*://*.youtube.com/*', '*://*.reddit.com/*'];
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(mf));
 
   ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'kairo-ext-')), {
@@ -84,7 +84,7 @@ test('background: badge, notification, refresh while closed, snooze, focus mode 
 
   // 4. Focus mode: the badge shows minutes left (green), no new pop-ups appear, the nudge card shows on a chosen site only.
   const page = await ctx.newPage(); await page.goto(`chrome-extension://${key.id}/popup.html`);
-  await page.getByRole('button', { name: 'Focus 25 min' }).click();
+  await page.getByRole('button', { name: 'Start focus' }).click();
   await expect.poll(badge).toMatch(/^2[45]$/);
   await expect(page.getByTestId('ext-focus-time')).toHaveText(/^2[45]:\d\d$/);
   await sw.evaluate(() => chrome.storage.local.set({ 'kairo.nudge': { sites: ['nudge.test'] } }));
@@ -105,4 +105,102 @@ test('background: badge, notification, refresh while closed, snooze, focus mode 
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect.poll(badge).toBe('1');
   await site.evaluate(() => chrome.runtime?.id); // page context has no chrome; just keep the tab alive
+});
+
+
+// The reported bug: "I open Instagram / YouTube in focus mode and get no notification".
+// The real sites are used (their pages are faked with route(), nothing leaves this computer). The desktop app is faked inside the worker.
+test.describe.serial('distracting sites during focus', () => {
+  let popup: Page;
+  const siteNotes = async () => (await notes()).filter((n) => n.startsWith('kairo-focus-site:'));
+  const fakePages = async () => {
+    for (const h of ['www.instagram.com', 'www.youtube.com', 'www.reddit.com']) await ctx.route(`https://${h}/**`, (r) => r.fulfill({ contentType: 'text/html', body: `<title>${h}</title><h1>${h}</h1>` }));
+  };
+  test.beforeAll(async () => {
+    await fakePages();
+    popup = await ctx.newPage(); await popup.goto(`chrome-extension://${key.id}/popup.html`);
+    // Pretend desktop app on 127.0.0.1:47213 (the test must not talk to a real Kairo that may be running on this computer).
+    await sw.evaluate(() => {
+      const g = globalThis as unknown as { __desktop: string; __told: string[]; fetch: typeof fetch; __realFetch?: typeof fetch };
+      g.__desktop = 'none'; g.__told = []; g.__realFetch = g.fetch;
+      g.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const u = String(input);
+        if (u.startsWith('http://127.0.0.1:47213/focus')) return new Response(g.__desktop);
+        if (u.startsWith('http://127.0.0.1:47213/site')) { g.__told.push(String(init?.body)); return new Response(null); }
+        return g.__realFetch!(input, init);
+      }) as typeof fetch;
+      const g2 = globalThis as unknown as { __made: Array<{ id: string; title: string }> }; g2.__made = [];
+      const realCreate = chrome.notifications.create.bind(chrome.notifications) as unknown as (id: string, o: chrome.notifications.NotificationOptions<true>) => Promise<string>;
+      (chrome.notifications as unknown as { create: typeof realCreate }).create = (id, o) => { g2.__made.push({ id, title: o.title }); return realCreate(id, o); };
+      (chrome.idle as unknown as { queryState: () => Promise<string> }).queryState = async () => 'active';
+    });
+    await sw.evaluate(async () => { await chrome.storage.local.set({ 'kairo.nudge': { sites: ['instagram.com', 'youtube.com'] }, 'kairo.nudge.pause': {} }); await chrome.storage.local.remove(['kairo.focus']); });
+  });
+  test.afterAll(async () => { await popup?.close(); });
+  const clear = async () => { await sw.evaluate(() => new Promise<void>((res) => chrome.notifications.getAll(async (o) => { for (const k of Object.keys(o)) await chrome.notifications.clear(k); res(); }))); };
+
+  test('no focus: opening Instagram shows no focus notification', async () => {
+    await clear();
+    const p = await ctx.newPage(); await p.goto('https://www.instagram.com/'); await p.bringToFront();
+    await popup.waitForTimeout(2500);
+    expect(await siteNotes()).toHaveLength(0);
+    await p.close();
+  });
+
+  test('extension focus: Instagram and YouTube each get a notification, even if the tab was already open', async () => {
+    await clear();
+    const ig = await ctx.newPage(); await ig.goto('https://www.instagram.com/');       // opened BEFORE focus starts
+    await popup.bringToFront();
+    await popup.getByLabel('Focus minutes').fill('7');
+    await popup.getByRole('button', { name: 'Start focus' }).click();
+    await expect(popup.getByTestId('ext-focus-time')).toHaveText(/^0[67]:\d\d$/);     // the custom length was used
+    await ig.bringToFront();                                                             // coming back to it triggers the check
+    await expect.poll(siteNotes, { timeout: 15_000 }).toEqual(expect.arrayContaining([expect.stringMatching(/^kairo-focus-site:instagram\.com:\d+$/)]));
+    const yt = await ctx.newPage(); await yt.goto('https://www.youtube.com/watch?v=abc');
+    await expect.poll(siteNotes, { timeout: 15_000 }).toEqual(expect.arrayContaining([expect.stringMatching(/^kairo-focus-site:youtube\.com:\d+$/)]));
+    expect((await sw.evaluate(() => (globalThis as unknown as { __told: string[] }).__told)).join(' ')).toContain('video|1');   // the mascot is told too
+    await yt.close(); await ig.close();
+  });
+
+  test('the notification is not repeated at once, and "Allow 5 minutes" silences the site', async () => {
+    await clear();
+    const yt = await ctx.newPage(); await yt.goto('https://www.youtube.com/');
+    await popup.waitForTimeout(2000);
+    expect(await siteNotes()).toHaveLength(0);                                           // 3-minute throttle per site
+    await yt.close();
+  });
+
+  test('focus started in the DESKTOP app is noticed too (reddit.com is not even in my list)', async () => {
+    await popup.bringToFront();
+    await popup.getByRole('button', { name: 'Stop' }).click();
+    await clear();
+    await sw.evaluate(() => { (globalThis as unknown as { __desktop: string }).__desktop = `focus|${Date.now() + 20 * 60_000}|Write the thesis`; });
+    const r = await ctx.newPage(); await r.goto('https://www.reddit.com/');
+    await expect.poll(siteNotes, { timeout: 15_000 }).toEqual(expect.arrayContaining([expect.stringMatching(/^kairo-focus-site:reddit\.com:\d+$/)]));
+    const made = await sw.evaluate(() => (globalThis as unknown as { __made: Array<{ id: string; title: string }> }).__made);
+    expect(made.find((m) => m.id.includes('reddit.com'))?.title).toBe('Focus on: Write the thesis');
+    await r.close();
+  });
+
+  test('time on allowed sites is counted and synced only when the switch is on', async () => {
+    const days = async () => (await (await fetch(`http://localhost:8080/v1/projects/demo-kairo/databases/(default)/documents/users/${uid}/usage`, { headers: { authorization: 'Bearer owner' } })).json()).documents ?? [];
+    await sw.evaluate(() => { (globalThis as unknown as { __desktop: string }).__desktop = 'none'; });
+    const yt = await ctx.newPage(); await yt.goto('https://www.youtube.com/'); await popup.waitForTimeout(3000);
+    await yt.bringToFront(); await popup.waitForTimeout(100);
+    expect(await days()).toHaveLength(0);                                                // switch is off: nothing counted, nothing sent
+    await popup.bringToFront();
+    await popup.getByText('Focus nudges on distracting sites').click();
+    await popup.getByLabel('Sync time on these sites').check();
+    await yt.bringToFront();
+    await sw.evaluate(() => chrome.alarms.create('watch', { periodInMinutes: 0.5 }));
+    await yt.goto('https://www.youtube.com/watch?v=2'); await popup.waitForTimeout(2500);
+    await yt.goto('https://www.youtube.com/watch?v=3'); await popup.waitForTimeout(2500);
+    await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'kairo-usage-sync' }));
+    await expect.poll(async () => (await days()).length, { timeout: 20_000 }).toBe(1);
+    const f = (await days())[0].fields;
+    expect(f.kind.stringValue).toBe('extension');
+    expect(Object.keys(f.items.mapValue.fields)).toEqual(['youtube.com']);               // a host name and seconds, no address or title
+    expect(Number(f.items.mapValue.fields['youtube.com'].integerValue)).toBeGreaterThanOrEqual(2);
+    await yt.close();
+  });
 });

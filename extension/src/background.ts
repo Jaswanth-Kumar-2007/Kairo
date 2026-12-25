@@ -1,6 +1,6 @@
-import { classifySite, encodeSiteMessage, remainingMs } from '@kairo/contracts';
-import { fetchSnapshot, currentUid } from './bgFirebase';
-import { MAX_CAPTURES, cleanCapture, evaluate, get, K, loadAlertState, loadFocus, saveAlertState, set, tickExtFocus, type Snapshot } from './shared';
+import { classifySite, encodeSiteMessage, remainingMs, cleanUsageItems, usageDocId } from '@kairo/contracts';
+import { fetchSnapshot, currentUid, uploadUsage } from './bgFirebase';
+import { MAX_CAPTURES, cleanCapture, evaluate, get, K, loadAlertState, hostMatches, loadFocus, saveAlertState, set, tickExtFocus, type Snapshot } from './shared';
 
 /**
  * Background worker: wakes once a minute (chrome.alarms) and
@@ -72,7 +72,9 @@ chrome.contextMenus.onClicked.addListener((info) => { if (info.menuItemId === 'k
 
 chrome.runtime.onInstalled.addListener(() => { registerMenu(); chrome.alarms.create('tick', { periodInMinutes: 1 }); void tick(); void registerNudges(); });
 chrome.runtime.onStartup.addListener(() => { chrome.alarms.create('tick', { periodInMinutes: 1 }); void tick(); void registerNudges(); });
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'tick') void tick(); });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'tick') void tick(); if (a.name === 'watch') void watchTab(); });
+chrome.runtime.onInstalled.addListener(() => chrome.alarms.create('watch', { periodInMinutes: 0.5 }));
+chrome.runtime.onStartup.addListener(() => chrome.alarms.create('watch', { periodInMinutes: 0.5 }));
 
 chrome.notifications.onButtonClicked.addListener(async (id, button) => {
   if (id.startsWith('kairo-focus-site:')) {   // from the "you opened a distracting site" notification
@@ -107,25 +109,93 @@ async function tellMascot(msg: string, force = false) {
 }
 const NOTE_EVERY_MS = 3 * 60_000;
 const noted = new Map<string, number>();
+
+/** A focus block that is running right now: the one started in this extension, or else the one the Kairo desktop app reports. */
+async function currentFocus(): Promise<{ label: string; end: number } | null> {
+  const run = await loadFocus(); const now = Date.now();
+  if (run && run.phase === 'focus' && run.phaseEnd > now) return { label: run.label ?? '', end: run.phaseEnd };
+  try {
+    const r = await fetch('http://127.0.0.1:47213/focus', { cache: 'no-store', signal: AbortSignal.timeout(1500) });
+    if (!r.ok) return null;
+    const [kind, end, ...label] = (await r.text()).trim().split('|');
+    const e = Number(end);
+    return kind === 'focus' && e > now ? { label: label.join('|'), end: e } : null;
+  } catch { return null; }   // the desktop app is not running
+}
+
 async function siteSeen(host: string, here: boolean, tabId?: number) {
-  const run = await loadFocus();
-  const focusing = !!run && run.phase === 'focus' && run.phaseEnd > Date.now();
+  const f = await currentFocus();
+  const focusing = !!f;
   const kind = classifySite(host);
   await tellMascot(here ? encodeSiteMessage(kind, focusing) : 'clear', here);   // a heartbeat refreshes the mascot's memory
-  // Opened a time-sink site you chose while a focus block is running: a desktop notification (at most one per site every 3 minutes, and not while snoozed).
-  if (here && focusing && run && (kind === 'social' || kind === 'video')) {
+  // A time-sink site is in front of you while a focus block runs (any site you chose to watch, plus well-known social and video sites):
+  // a desktop notification, at most one per site every 3 minutes and not while you allowed it for 5 minutes.
+  const chosen = (await get<{ sites: string[] }>(K.nudge, { sites: [] })).sites.some((s) => hostMatches(host, s));
+  if (here && f && (chosen || kind === 'social' || kind === 'video')) {
     const pause = await get<Record<string, number>>(K.pause, {});
     const now = Date.now();
     if ((pause[host] ?? 0) > now || now - (noted.get(host) ?? 0) < NOTE_EVERY_MS) return;
     noted.set(host, now);
-    const left = Math.max(1, Math.ceil(remainingMs(run, now) / 60_000));
+    const left = Math.max(1, Math.ceil((f.end - now) / 60_000));
     await chrome.notifications.create(`kairo-focus-site:${host}:${tabId ?? 0}`, {
       type: 'basic', iconUrl: 'icons/icon128.png', priority: 2, requireInteraction: false,
-      title: run.label ? `Focus on: ${run.label}` : 'You are in a focus session',
+      title: f.label ? `Focus on: ${f.label}` : 'You are in a focus session',
       message: `You opened ${host}. ${left} min left in this block. Get back to it!`,
       buttons: [{ title: 'Close this tab' }, { title: 'Allow 5 minutes' }],
     });
   }
+}
+
+/**
+ * Looks at the tab in front of you. The browser only gives us a tab's address for sites you allowed, so this works exactly for those
+ * and nothing else. Only the host name is used: it is classified, counted in seconds (if usage sync is on) and dropped.
+ */
+let lastSample = 0, watching = false;
+async function watchTab() {
+  if (watching) return; watching = true;
+  try {
+    const now = Date.now(); const elapsed = lastSample ? Math.min(60_000, now - lastSample) : 0; lastSample = now;
+    let host = ''; let tabId: number | undefined;
+    const w = await chrome.windows.getLastFocused().catch(() => null);
+    if (w?.focused) {
+      const [tab] = await chrome.tabs.query({ active: true, windowId: w.id });
+      if (tab?.url && /^https?:/.test(tab.url)) { try { host = new URL(tab.url).hostname.replace(/^www\./, ''); tabId = tab.id; } catch { /* odd url */ } }
+    }
+    if (host) {
+      await siteSeen(host, true, tabId);
+      if (elapsed && (await get<boolean>(K.usageOn, false)) && (await chrome.idle.queryState(120)) === 'active') await addUsage(host, elapsed / 1000);
+    } else await tellMascot('clear');
+    await maybeUploadUsage(false);
+  } finally { watching = false; }
+}
+chrome.tabs.onActivated.addListener(() => void watchTab());
+chrome.tabs.onUpdated.addListener((_id, info) => { if (info.url || info.status === 'complete') void watchTab(); });
+chrome.windows.onFocusChanged.addListener(() => void watchTab());
+
+// ---- usage: seconds on the sites you allowed (opt-in; synced with the other apps) ----
+const dayKey = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+async function addUsage(host: string, seconds: number) {
+  const today = dayKey();
+  let cur = await get<{ day: string; items: Record<string, number> }>(K.usageDay, { day: today, items: {} });
+  if (cur.day !== today) { await maybeUploadUsage(true); cur = { day: today, items: {} }; }
+  cur.items[host] = (cur.items[host] ?? 0) + seconds;
+  await set(K.usageDay, cur);
+}
+let lastUpload = 0;
+async function maybeUploadUsage(force: boolean) {
+  const now = Date.now();
+  if (!force && now - lastUpload < 5 * 60_000) return;
+  if (!(await get<boolean>(K.usageOn, false))) return;
+  const cur = await get<{ day: string; items: Record<string, number> } | null>(K.usageDay, null);
+  if (!cur || !Object.keys(cur.items).length) return;
+  const sent = await get<string>(K.usageSent, '');
+  const items = cleanUsageItems(cur.items);
+  const sig = `${cur.day}:${JSON.stringify(items)}`;
+  if (sig === sent) return;
+  lastUpload = now;
+  let dev = await get<string>(K.usageDevice, '');
+  if (!dev) { dev = `ext-${crypto.randomUUID().slice(0, 8)}`; await set(K.usageDevice, dev); }
+  try { if (await uploadUsage({ id: usageDocId(cur.day, dev), day: cur.day, deviceId: dev, kind: 'extension', name: 'Browser extension', items, updatedAt: now })) await set(K.usageSent, sig); } catch { /* offline; the next round retries */ }
 }
 
 // ---- messages from the popup ----
@@ -135,7 +205,8 @@ chrome.runtime.onMessage.addListener((msg: { type?: string; host?: string; text?
     if (msg.type === 'kairo-tick') { await releaseSnoozed(Date.now()); await tick(); reply({ ok: true }); }
     else if (msg.type === 'kairo-refresh') { await refreshIfStale(true); await tick(); reply({ ok: true }); }
     else if (msg.type === 'kairo-capture' && sender.id === chrome.runtime.id && !!sender.url?.startsWith(chrome.runtime.getURL(''))) { reply({ ok: await capture((msg as { text?: unknown }).text) }); }
-    else if (msg.type === 'kairo-nudges') { await registerNudges(); reply({ ok: true }); }
+    else if (msg.type === 'kairo-nudges') { await registerNudges(); void watchTab(); reply({ ok: true }); }
+    else if (msg.type === 'kairo-usage-sync') { await maybeUploadUsage(true); reply({ ok: true }); }
     else if (msg.type === 'kairo-close-tab' && sender.tab?.id) { await chrome.tabs.remove(sender.tab.id); reply({ ok: true }); }
     else reply({ ok: false });
   })();

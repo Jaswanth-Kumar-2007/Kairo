@@ -15,10 +15,19 @@ export interface NudgeConfig { sites: string[] }
 export const K = {
   snapshot: 'kairo.snapshot', alerts: 'kairo.alerts', focus: 'kairo.focus', pending: 'kairo.focus.pending',
   nudge: 'kairo.nudge', pause: 'kairo.nudge.pause', captures: 'kairo.captures',
+  usageOn: 'kairo.usage.on', usageDay: 'kairo.usage.day', usageDevice: 'kairo.usage.device', usageSent: 'kairo.usage.sent',
 } as const;
 
 /** Sites suggested in the popup. Nothing is watched until the user grants access to a site. */
 export const SUGGESTED_SITES = ['youtube.com', 'netflix.com', 'instagram.com', 'primevideo.com', 'hotstar.com', 'reddit.com', 'x.com', 'facebook.com', 'tiktok.com'];
+/** Smallest and largest focus block the popup accepts (minutes). */
+export const FOCUS_MIN = 1, FOCUS_MAX = 180;
+export const clampFocusMin = (v: unknown, fallback = DEFAULT_FOCUS_PLAN.focusMin) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(FOCUS_MAX, Math.max(FOCUS_MIN, n)) : fallback;
+};
+/** True when `host` is `site` or one of its sub-domains (m.youtube.com for youtube.com). */
+export const hostMatches = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
 export const HOST_RE = /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/;
 
 export const get = async <T>(key: string, fallback: T): Promise<T> => ((await chrome.storage.local.get(key))[key] as T | undefined) ?? fallback;
