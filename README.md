@@ -155,14 +155,31 @@ Also on Android (Assistant tab). Android was exercised on an emulator against a 
 The assistant sends your open tasks, this week's classes, near events, goals and notes that match your question to Google Gemini (`gemini-3.5-flash-lite`). Kairo's server keeps none of it. Live quality was checked on 2026-12-25 against the real API with invented data (planning, capture, reschedule, an injected "ignore previous instructions" note, an unanswerable question). It has not been tried by real users on their own data.
 
 ### Your own AI (provider, model and key)
-Settings → **AI provider** on the web, desktop and Android apps, like Orbive: pick a provider (Google Gemini, OpenAI, Anthropic Claude, Groq or OpenRouter), optionally a model (suggestions are listed; you can type any model name) and paste your key. **Your own AI is tried first.** If it fails (wrong key, no credits, rate limit, model not found, timeout, bad answer), Kairo's shared Gemini on Vercel answers instead, and the assistant tells you so ("Your own AI did not work (...), so Kairo's shared AI answered"). If you set nothing, the shared AI is used. A safety refusal from your provider is shown as a refusal, not retried elsewhere. Each app keeps its own setting; the key stays on that device and is sent only with assistant and import requests (never stored or logged by the server; the server only talks to the fixed provider hosts, so a key cannot be sent to an address you type).
+Settings → **AI provider** on the web, desktop and Android apps, like Orbive: pick a provider (Google Gemini, OpenAI, Anthropic Claude, Groq, OpenRouter or **NVIDIA NIM for Nemotron**), paste your key, press **Load my models** to see every model that provider offers, optionally pick or type one, and press **Test key** to prove it works before you rely on it (one tiny real request, no fallback, so the answer is about your setup only). **Your own AI is tried first.** If it fails (wrong key, no credits, rate limit, model not found, timeout, bad answer), Kairo's shared Gemini on Vercel answers instead, and the assistant tells you so ("Your own AI did not work (...), so Kairo's shared AI answered"). If you set nothing, the shared AI is used. A safety refusal from your provider is shown as a refusal, not retried elsewhere. Each app keeps its own setting; the key stays on that device and is sent only with assistant and import requests (never stored or logged by the server; the server only talks to the fixed provider hosts, so a key cannot be sent to an address you type).
 
 | Check | Result |
 |---|---|
 | Server: provider calls, error mapping, fallback, no key echo | Tested (11 new + updated API tests) |
-| Web | Browser e2e: a fake OpenAI key was sent first, the **real OpenAI API rejected it**, the shared AI answered and the note appeared |
-| Android | Settings tile (provider list, model, key) opens on the emulator; unit-tested. **A request with a real own key was not run on the device** |
+| Web / desktop | Browser e2e: a fake OpenAI key was sent first, the **real OpenAI API rejected it**, the shared AI answered and the note appeared. Test key and Load my models are e2e-tested too. The desktop app shares this page; its requests were blocked by the server's CORS list until now (`x-ai-*` headers were missing), **fixed and checked with a preflight against the live server** |
+| Live server (2026-12-25) | With the test account: NVIDIA, OpenAI and Anthropic with fake keys → "rejected your key"; NVIDIA lists its models (Nemotron included); Gemini with the project's real key lists 45 models. **Found and fixed by this check:** the NVIDIA default model I had picked was retired (HTTP 410), so the default is now `nvidia/nemotron-3.5-lightning-30b-a3b`, 410 is reported as "model not offered", and image/voice/music/embedding models are hidden from the lists. **Not tested: a chat with a real paid key of any non-Gemini provider** |
+| Android | **Run on the emulator against the live server:** pick NVIDIA, Test key with nothing typed → "Enter your API key first", with a fake key → "NVIDIA (Nemotron, NIM) rejected your key", Load my models → 17 models. A chat with a real own key was not run |
 | Limits | Importing a PDF needs Gemini or Claude; OpenAI, Groq and OpenRouter fall back to the shared AI for PDFs. Not tested with a working paid key of each provider |
+
+### Assistant control
+The assistant can add tasks, mark them done, move their deadlines and save notes. By default it only **proposes** and you press Confirm. **Make changes without asking** (web, desktop and Android, off by default, per app) applies them at once through the same validated writes and says "Applied automatically". It can never delete anything. Verified: web e2e (task appears with no Confirm, setting survives a reload) and on the Android emulator against the live Gemini ("Email the warden about room repair Tuesday 3pm" became a task for Tue 29 Dec 15:00 and synced to the account).
+
+<p align="center"><img src="docs/images/android-assistant-auto.png" alt="Android assistant applying a task automatically" width="280"> <img src="docs/images/android-ai-test.png" alt="Android AI provider: NVIDIA, Test key and Load my models" width="280"></p>
+
+### Semesters
+| Behaviour | Status |
+|---|---|
+| A semester is **Upcoming / Current / Ended** from its dates (both days included, in your timezone); the one running today is "Current", the marked one during a break | Unit-tested (contracts and Dart share the same cases), e2e, seen on the phone ("Sem GradeTest · Ended") |
+| Saving checks: a name, real dates, end after start, no duplicate names; overlapping terms are allowed with a note | Unit + e2e |
+| The timetable, Home "Up next" and the assistant show **only the running semester's classes** (plus classes with no semester); a switch shows other terms | e2e (web), unit (Android logic); the Android timetable switch was not driven by hand |
+| A class reminder never starts before its term and is **switched off when the term ends** (synced to every device; whichever app is open first does it). New courses default to the running term. A class with no semester still clashes with every class at the same time | e2e + unit. **Limit:** the Android alarm engine re-arms weekly alarms itself; it stops once the cancelled reminder syncs, which needs the app (or the web) opened once after the term ends |
+
+### One account everywhere
+Web, desktop, Android and the extension sign in to the same Firebase account and read and write the same documents (tasks, semesters, courses, grades, reminders, settings). Settings → **Your devices** lists every app that has checked in (this includes Android now; before, only the website registered). Verified live: the Android phone's task and device appear in the account. The AI key is deliberately per app and never synced.
 
 ### Everywhere
 | Surface | Status | Notes |
@@ -183,8 +200,12 @@ Settings → **AI provider** on the web, desktop and Android apps, like Orbive: 
 | Firestore security rules (deny by default, tombstones, owner only) | Tested (27 rules tests) and deployed |
 | CI (typecheck, tests, builds, Flutter, Gradle) | Green on GitHub |
 
-### Not built yet
-(Focus guard, screen time, app-time log, voice capture, push to Android, grades and the AI provider choice are built; see above.) Gmail integration (needs a Google OAuth client that only you can create) · push to the browser and desktop (needs a web push key pair) · extension reminders while the browser is closed (browsers do not allow it) · real-account walkthrough on every client · real dictation on a physical phone.
+### Not built yet, and why
+- **Gmail integration:** needs a Google OAuth client (and, for the Gmail scope, Google's app verification) that only you can create. Workaround that works today: paste an email into the assistant's Quick add and it extracts the tasks.
+- **Push to the browser and desktop:** not built. Android receives push. Web push needs a service worker and a notification-permission flow I could not verify end to end here, and the desktop webview does not support it.
+- **Extension reminders while the browser is closed:** impossible, browsers do not run extensions then. (Android alarms and the desktop mascot cover that.)
+- **Real dictation:** the microphone button is built and its failure messages tested, but the emulator has no microphone; it needs trying on a physical phone.
+- **Real-account walkthrough on every client:** done for web (e2e), Android (live account on an emulator) and the API (live). Not done for the installed desktop app and the extension against the live project.
 
 ## Ideas welcome
 
