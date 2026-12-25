@@ -1,0 +1,20 @@
+import type {
+  AcademicEvent, Activity, Course, Goal, Preferences, Reminder, Semester, Task, TimetableEntry,
+} from '@kairo/contracts';
+
+export interface DataState {
+  tasks: Task[];
+  goals: Goal[];
+  semesters: Semester[];
+  courses: Course[];
+  entries: TimetableEntry[];
+  events: AcademicEvent[];
+  reminders: Reminder[];
+  activity: Activity[];
+  prefs: Preferences;
+  /** true once every listener has delivered its first snapshot (from cache or server) */
+  ready: boolean;
+  /** true when the latest snapshot came from the local cache only (offline or not yet synced) */
+  fromCache: boolean;
+  pendingWrites: boolean;
+}

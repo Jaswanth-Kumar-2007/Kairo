@@ -1,0 +1,187 @@
+rules_version = '2';
+// Kairo security rules. Every document lives under users/{uid}; everything else is denied.
+// Times are epoch-ms integers written by clients. We do not enforce `rev` monotonicity: stale offline writes
+// must not be silently rejected on replay (that would lose user data); clients use field-level updates instead.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    function ms(v) { return v is int && v >= 0; }
+    function msOrNull(v) { return v == null || ms(v); }
+    function strOrNull(v, max) { return v == null || (v is string && v.size() >= 1 && v.size() <= max); }
+    function idLike(v) { return v is string && v.size() >= 1 && v.size() <= 128 && v.matches('^[A-Za-z0-9_\\-:.]+$'); }
+    function idOrNull(v) { return v == null || idLike(v); }
+    function inList(v, l) { return v in l; }
+    function offsets(v) { return v is list && v.size() <= 5; }
+
+    // Fields common to synced docs, and invariants on update.
+    function baseOk(d, docId) {
+      return d.id == docId && d.schemaVersion == 1 && ms(d.createdAt) && ms(d.updatedAt) && d.rev is int
+        && msOrNull(d.deletedAt) && d.lastWriterDeviceId is string && d.lastWriterDeviceId.size() <= 128;
+    }
+    function immutableOk() {
+      return request.resource.data.createdAt == resource.data.createdAt && request.resource.data.id == resource.data.id;
+    }
+    // Hard delete is only allowed for tombstoned docs (soft-deleted first), preventing accidental purges.
+    function canPurge() { return resource.data.deletedAt != null; }
+
+    function taskOk(d, docId) {
+      return baseOk(d, docId)
+        && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','title','description','categoryId','subcategory','priority','status','startAt','dueAt','estimateMin','tags','courseId','goalId','recurrence','seriesId','reminderOffsetsMin','completedAt'])
+        && d.keys().hasAll(['title','description','categoryId','priority','status','startAt','dueAt','tags','recurrence','reminderOffsetsMin','completedAt'])
+        && str(d.title, 1, 200) && str(d.description, 0, 5000) && str(d.subcategory, 0, 80)
+        && inList(d.categoryId, ['academics','career','learning','personal','projects','opensource','clubs','general'])
+        && inList(d.priority, ['low','medium','high','urgent'])
+        && inList(d.status, ['not_started','in_progress','completed','deferred','cancelled'])
+        && msOrNull(d.startAt) && msOrNull(d.dueAt) && msOrNull(d.completedAt)
+        && (d.estimateMin == null || (d.estimateMin is int && d.estimateMin >= 0 && d.estimateMin <= 100000))
+        && d.tags is list && d.tags.size() <= 20
+        && idOrNull(d.courseId) && idOrNull(d.goalId) && idOrNull(d.seriesId)
+        && offsets(d.reminderOffsetsMin)
+        && (d.recurrence == null || (d.recurrence is map && d.recurrence.freq in ['daily','weekly','monthly']
+              && d.recurrence.interval is int && d.recurrence.interval >= 1 && d.recurrence.interval <= 52));
+    }
+    function semesterOk(d, docId) {
+      return baseOk(d, docId)
+        && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','name','startDate','endDate','isCurrent'])
+        && str(d.name, 1, 80) && str(d.startDate, 10, 10) && str(d.endDate, 10, 10) && d.isCurrent is bool;
+    }
+    function courseOk(d, docId) {
+      return baseOk(d, docId)
+        && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','semesterId','code','name','credits','faculty','color'])
+        && idOrNull(d.semesterId) && str(d.code, 0, 30) && str(d.name, 1, 120) && str(d.faculty, 0, 120)
+        && (d.credits == null || (d.credits is number && d.credits >= 0 && d.credits <= 40))
+        && d.color is string && d.color.matches('^#[0-9a-fA-F]{6}$');
+    }
+    function entryOk(d, docId) {
+      return baseOk(d, docId)
+        && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','courseId','title','kind','weekday','startMin','endMin','room','faculty','remindBeforeMin','tz'])
+        && idOrNull(d.courseId) && str(d.title, 1, 120) && inList(d.kind, ['lecture','tutorial','lab','break','other'])
+        && d.weekday is int && d.weekday >= 1 && d.weekday <= 7
+        && d.startMin is int && d.startMin >= 0 && d.startMin <= 1439
+        && d.endMin is int && d.endMin > d.startMin && d.endMin <= 1440
+        && str(d.room, 0, 60) && str(d.faculty, 0, 120) && str(d.tz, 1, 64)
+        && (d.remindBeforeMin == null || (d.remindBeforeMin is int && d.remindBeforeMin >= 0 && d.remindBeforeMin <= 1440));
+    }
+    function eventOk(d, docId) {
+      return baseOk(d, docId)
+        && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','courseId','title','kind','startAt','endAt','location','notes','reminderOffsetsMin'])
+        && idOrNull(d.courseId) && str(d.title, 1, 160) && inList(d.kind, ['assignment','exam','quiz','event','holiday'])
+        && ms(d.startAt) && msOrNull(d.endAt) && str(d.location, 0, 100) && str(d.notes, 0, 2000) && offsets(d.reminderOffsetsMin);
+    }
+    function goalOk(d, docId) {
+      return baseOk(d, docId)
+        && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','title','description','category','targetDate','status','manualProgress'])
+        && str(d.title, 1, 160) && str(d.description, 0, 3000)
+        && inList(d.category, ['academics','career','learning','aiml','opensource','projects','personal','lifestyle'])
+        && msOrNull(d.targetDate) && inList(d.status, ['active','paused','achieved','dropped'])
+        && d.manualProgress is int && d.manualProgress >= 0 && d.manualProgress <= 100;
+    }
+    function reminderOk(d, docId) {
+      return baseOk(d, docId)
+        && d.keys().hasOnly(['id','schemaVersion','createdAt','updatedAt','rev','deletedAt','lastWriterDeviceId','source','title','body','fireAtUtc','tz','state','weekly'])
+        && d.source is map && d.source.type in ['task','event','class'] && idLike(d.source.id)
+        && str(d.title, 1, 200) && str(d.body, 0, 300) && ms(d.fireAtUtc) && str(d.tz, 1, 64)
+        && inList(d.state, ['scheduled','delivered','acknowledged','snoozed','completed','cancelled','delivery_failed'])
+        && (d.weekly == null || (d.weekly is map && d.weekly.weekday is int && d.weekly.weekday >= 1 && d.weekly.weekday <= 7));
+    }
+    function deliveryOk(d, docId) {
+      return d.keys().hasOnly(['reminderId','deviceId','state','deliveredAt','acknowledgedAt','snoozedUntil','failureReason','updatedAt'])
+        && docId == d.reminderId + '_' + d.deviceId
+        && inList(d.state, ['scheduled','delivered','acknowledged','snoozed','completed','cancelled','delivery_failed'])
+        && msOrNull(d.deliveredAt) && msOrNull(d.acknowledgedAt) && msOrNull(d.snoozedUntil) && ms(d.updatedAt)
+        && (d.failureReason == null || str(d.failureReason, 0, 200));
+    }
+    function prefsOk(d) {
+      return d.keys().hasOnly(['schemaVersion','updatedAt','displayName','timezone','theme','notificationsEnabled','quietHours','defaultReminderOffsetsMin','snoozeMinutes'])
+        && d.schemaVersion == 1 && ms(d.updatedAt) && str(d.displayName, 0, 80) && str(d.timezone, 1, 64)
+        && inList(d.theme, ['system','light','dark']) && d.notificationsEnabled is bool
+        && d.quietHours is map && d.quietHours.enabled is bool
+        && d.quietHours.startMin is int && d.quietHours.startMin >= 0 && d.quietHours.startMin <= 1439
+        && d.quietHours.endMin is int && d.quietHours.endMin >= 0 && d.quietHours.endMin <= 1439
+        && offsets(d.defaultReminderOffsetsMin) && d.snoozeMinutes is int && d.snoozeMinutes >= 1 && d.snoozeMinutes <= 1440;
+    }
+    function activityOk(d, docId) {
+      return d.keys().hasOnly(['id','at','kind','label','refId']) && d.id == docId && ms(d.at)
+        && inList(d.kind, ['task_created','task_completed','task_reopened','task_deleted','goal_created','course_created','entry_created','event_created'])
+        && str(d.label, 0, 200) && idOrNull(d.refId);
+    }
+    function deviceOk(d, docId) {
+      return d.keys().hasOnly(['id','platform','name','lastSeenAt','appVersion']) && d.id == docId
+        && inList(d.platform, ['android','web']) && str(d.name, 0, 80) && ms(d.lastSeenAt) && str(d.appVersion, 0, 32);
+    }
+
+    match /users/{uid} {
+      allow read, write: if false; // no profile doc; profile lives in preferences/main
+
+      match /tasks/{docId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && taskOk(request.resource.data, docId);
+        allow update: if isOwner(uid) && taskOk(request.resource.data, docId) && immutableOk();
+        allow delete: if isOwner(uid) && canPurge();
+      }
+      match /semesters/{docId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && semesterOk(request.resource.data, docId);
+        allow update: if isOwner(uid) && semesterOk(request.resource.data, docId) && immutableOk();
+        allow delete: if isOwner(uid) && canPurge();
+      }
+      match /courses/{docId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && courseOk(request.resource.data, docId);
+        allow update: if isOwner(uid) && courseOk(request.resource.data, docId) && immutableOk();
+        allow delete: if isOwner(uid) && canPurge();
+      }
+      match /timetableEntries/{docId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && entryOk(request.resource.data, docId);
+        allow update: if isOwner(uid) && entryOk(request.resource.data, docId) && immutableOk();
+        allow delete: if isOwner(uid) && canPurge();
+      }
+      match /academicEvents/{docId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && eventOk(request.resource.data, docId);
+        allow update: if isOwner(uid) && eventOk(request.resource.data, docId) && immutableOk();
+        allow delete: if isOwner(uid) && canPurge();
+      }
+      match /goals/{docId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && goalOk(request.resource.data, docId);
+        allow update: if isOwner(uid) && goalOk(request.resource.data, docId) && immutableOk();
+        allow delete: if isOwner(uid) && canPurge();
+      }
+      match /reminders/{docId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && reminderOk(request.resource.data, docId);
+        allow update: if isOwner(uid) && reminderOk(request.resource.data, docId) && immutableOk();
+        allow delete: if isOwner(uid);  // reminders are derived data; purge of old terminal reminders is allowed
+      }
+      match /deliveries/{docId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && deliveryOk(request.resource.data, docId);
+        allow delete: if isOwner(uid);
+      }
+      match /preferences/{docId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && docId == 'main' && prefsOk(request.resource.data);
+        allow delete: if isOwner(uid) && docId == 'main'; // needed by account deletion; app re-seeds defaults if it is ever missing
+      }
+      match /activity/{docId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && activityOk(request.resource.data, docId);
+        allow update: if false;       // append-only feed
+        allow delete: if isOwner(uid); // clients prune to the latest N
+      }
+      match /devices/{docId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && deviceOk(request.resource.data, docId);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}

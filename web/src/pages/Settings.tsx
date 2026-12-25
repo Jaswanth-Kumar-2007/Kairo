@@ -1,0 +1,126 @@
+import { useMemo, useState } from 'react';
+import { collection, getDocs, writeBatch } from 'firebase/firestore';
+import { deleteUser, EmailAuthProvider, reauthenticateWithCredential, signOut } from 'firebase/auth';
+import { isValidTimeZone, type Preferences } from '@kairo/contracts';
+import { auth, db } from '../lib/firebase';
+import { useData } from '../data/store';
+import { lifecycle } from '../data/lifecycle';
+import { ValidationError } from '../data/actions';
+import { hhmmToMin, minToHHMM } from '../lib/format';
+import { Field, Modal } from '../ui/common';
+
+const COLLECTIONS = ['tasks', 'goals', 'semesters', 'courses', 'timetableEntries', 'academicEvents', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
+
+export function SettingsPage() {
+  const { state, actions, uid, email } = useData();
+  const p = state.prefs;
+  const [draft, setDraft] = useState<Preferences>(p);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const zones = useMemo(() => {
+    const z = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? [];
+    return z.includes(p.timezone) ? z : [p.timezone, ...z];
+  }, [p.timezone]);
+  const set = <K extends keyof Preferences>(k: K, v: Preferences[K]) => { setDraft((d) => ({ ...d, [k]: v })); setSaved(false); };
+  const dirty = JSON.stringify(draft) !== JSON.stringify(p);
+
+  function save() {
+    setError('');
+    if (!draft.displayName.trim()) return setError('Enter a display name.');
+    if (!isValidTimeZone(draft.timezone)) return setError('Unknown time zone.');
+    try { actions.savePreferences({ ...draft, displayName: draft.displayName.trim() }); setSaved(true); }
+    catch (e) { setError(e instanceof ValidationError ? e.message : 'Could not save settings.'); }
+  }
+  const OFFSETS: [number, string][] = [[0, 'At due time'], [10, '10 min'], [60, '1 hour'], [1440, '1 day']];
+
+  return (
+    <>
+      <div className="page-head"><div><h1>Settings</h1><div className="sub">{email}</div></div>
+        <div className="row">{saved && !dirty && <span className="small muted" role="status">Saved</span>}<button className="btn primary" onClick={save} disabled={!dirty}>Save changes</button></div></div>
+      {error && <div className="banner" role="alert">{error}</div>}
+      <div className="stack" style={{ maxWidth: 640, gap: 28 }}>
+        <section className="stack"><h2>Profile</h2>
+          <Field label="Display name"><input className="input" value={draft.displayName} onChange={(e) => set('displayName', e.target.value)} maxLength={80} aria-label="Display name" /></Field>
+          <Field label="Time zone"><select className="input" value={draft.timezone} onChange={(e) => set('timezone', e.target.value)} aria-label="Time zone">
+            {zones.map((z) => <option key={z} value={z}>{z}</option>)}</select></Field>
+          <div className="muted small">Deadlines, class times and reminders are interpreted in this zone. Changing it re-plans class reminders.</div>
+        </section>
+        <section className="stack"><h2>Appearance</h2>
+          <div className="segmented" role="group" aria-label="Theme" style={{ alignSelf: 'flex-start' }}>
+            {(['system', 'light', 'dark'] as const).map((t) => <button key={t} aria-pressed={draft.theme === t} onClick={() => set('theme', t)}>{t[0].toUpperCase() + t.slice(1)}</button>)}</div>
+        </section>
+        <section className="stack"><h2>Notifications</h2>
+          <label className="row"><input type="checkbox" checked={draft.notificationsEnabled} onChange={(e) => set('notificationsEnabled', e.target.checked)} /> Reminders enabled</label>
+          <div className="muted small">Reminders are delivered by the Android app, even when it is closed. The website plans and syncs them but does not show notifications itself.</div>
+          <div className="field"><span className="label">Default reminders for new tasks with a deadline</span><div className="chips">{OFFSETS.map(([m, l]) => (
+            <button key={m} className="chip" aria-pressed={draft.defaultReminderOffsetsMin.includes(m)} onClick={() => set('defaultReminderOffsetsMin', draft.defaultReminderOffsetsMin.includes(m) ? draft.defaultReminderOffsetsMin.filter((x) => x !== m) : [...draft.defaultReminderOffsetsMin, m])}>{l}</button>))}</div></div>
+          <Field label="Snooze length (minutes)"><input className="input" style={{ maxWidth: 140 }} inputMode="numeric" value={draft.snoozeMinutes} onChange={(e) => set('snoozeMinutes', Math.max(1, Math.min(1440, Number(e.target.value.replace(/\D/g, '')) || 1)))} aria-label="Snooze minutes" /></Field>
+          <label className="row"><input type="checkbox" checked={draft.quietHours.enabled} onChange={(e) => set('quietHours', { ...draft.quietHours, enabled: e.target.checked })} /> Quiet hours</label>
+          {draft.quietHours.enabled && <div className="grid2" style={{ maxWidth: 360 }}>
+            <Field label="From"><input className="input" type="time" value={minToHHMM(draft.quietHours.startMin)} onChange={(e) => e.target.value && set('quietHours', { ...draft.quietHours, startMin: hhmmToMin(e.target.value) })} /></Field>
+            <Field label="Until"><input className="input" type="time" value={minToHHMM(draft.quietHours.endMin)} onChange={(e) => e.target.value && set('quietHours', { ...draft.quietHours, endMin: hhmmToMin(e.target.value) })} /></Field></div>}
+        </section>
+        <section className="stack"><h2>Account</h2>
+          <div className="row"><button className="btn" onClick={() => signOut(auth)}>Sign out</button><button className="btn danger" onClick={() => setDeleting(true)}>Delete account…</button></div>
+          <div className="faint small">User id: {uid}</div>
+        </section>
+      </div>
+      {deleting && <DeleteAccount onClose={() => setDeleting(false)} />}
+    </>
+  );
+}
+
+function DeleteAccount({ onClose }: { onClose: () => void }) {
+  const { uid, email } = useData();
+  const [pw, setPw] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function run() {
+    setErr(''); setBusy(true);
+    try {
+      const user = auth.currentUser!;
+      if (user.providerData.some((p) => p.providerId === 'password') && email) {
+        await reauthenticateWithCredential(user, EmailAuthProvider.credential(email, pw));
+      }
+      lifecycle.deleting = true;
+      // Delete all of the user's documents first (security rules only allow tombstoned deletes for core docs,
+      // so tombstone then purge in two passes), then the auth user.
+      for (const name of COLLECTIONS) {
+        const snap = await getDocs(collection(db, `users/${uid}/${name}`));
+        const docs = snap.docs;
+        for (let i = 0; i < docs.length; i += 400) {
+          const b = writeBatch(db);
+          docs.slice(i, i + 400).forEach((d) => {
+            if (d.data().deletedAt === null) b.update(d.ref, { deletedAt: Date.now() });
+          });
+          await b.commit().catch(() => {});
+        }
+        for (let i = 0; i < docs.length; i += 400) {
+          const b = writeBatch(db);
+          docs.slice(i, i + 400).forEach((d) => b.delete(d.ref));
+          await b.commit();
+        }
+      }
+      await deleteUser(user);
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      setErr(code === 'auth/invalid-credential' || code === 'auth/wrong-password' ? 'Password is incorrect.'
+        : code === 'auth/requires-recent-login' ? 'Please sign out, sign in again, and retry.' : 'Deletion failed. Some data may remain; try again.');
+      lifecycle.deleting = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title="Delete account" onClose={onClose} footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+      <button className="btn danger" onClick={run} disabled={busy || confirm !== 'DELETE'}>{busy ? 'Deleting…' : 'Delete everything'}</button></>}>
+      <div className="modal-body">
+        <p style={{ margin: 0 }}>This permanently deletes your account and all tasks, courses, goals and reminders on every device. It cannot be undone.</p>
+        {auth.currentUser?.providerData.some((p) => p.providerId === 'password') && <Field label="Password"><input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" aria-label="Confirm password" /></Field>}
+        <Field label="Type DELETE to confirm"><input className="input" value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-label="Type DELETE" /></Field>
+        {err && <div className="err" role="alert">{err}</div>}
+      </div>
+    </Modal>
+  );
+}

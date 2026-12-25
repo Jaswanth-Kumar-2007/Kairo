@@ -1,0 +1,261 @@
+import { doc, increment, setDoc, writeBatch, type WriteBatch } from 'firebase/firestore';
+import {
+  AcademicEventSchema, CourseSchema, GoalSchema, SemesterSchema, TaskSchema, TimetableEntrySchema, completeTask,
+  diffReminders, newId, planClassReminder, planEventReminders, planTaskReminders, reopenTask, SCHEMA_VERSION,
+  type AcademicEvent, type Activity, type Course, type Goal, type Reminder, type Semester, type Task, type TimetableEntry,
+  type Preferences, PreferencesSchema,
+} from '@kairo/contracts';
+import { db } from '../lib/firebase';
+import type { DataState } from './types';
+import { reportError } from '../lib/errors';
+
+interface ActionCtx { uid: string; deviceId: string; state: () => DataState }
+
+export class ValidationError extends Error {}
+
+type EditableTask = Omit<Task, 'schemaVersion' | 'createdAt' | 'updatedAt' | 'rev' | 'deletedAt' | 'lastWriterDeviceId'>;
+
+/**
+ * All writes go through here. Principles:
+ *  - field-level updates (never whole-doc overwrite) so concurrent edits on different fields merge;
+ *  - `rev: increment(1)` is applied server-side, so offline edits from two devices both count;
+ *  - task + its reminders + activity are one atomic batch, so a completed task can never leave live reminders;
+ *  - commits are not awaited by the UI (offline writes queue); failures surface through reportError.
+ */
+export class Actions {
+  constructor(private c: ActionCtx) {}
+
+  private get s() { return this.c.state(); }
+  private get tz() { return this.s.prefs.timezone; }
+  private ref(name: string, id: string) { return doc(db, `users/${this.c.uid}/${name}/${id}`); }
+  private meta(now: number) { return { updatedAt: now, rev: increment(1), lastWriterDeviceId: this.c.deviceId }; }
+
+  private commit(b: WriteBatch, what: string): void {
+    b.commit().catch((e) => reportError(`Couldn't save ${what}`, e));
+  }
+
+  private log(b: WriteBatch, kind: Activity['kind'], label: string, refId: string | null, now: number) {
+    const id = newId('a');
+    b.set(this.ref('activity', id), { id, at: now, kind, label: label.slice(0, 200), refId });
+    const old = this.s.activity;
+    if (old.length >= 40) old.slice(30).forEach((a) => b.delete(this.ref('activity', a.id)));
+  }
+
+  private applyReminders(b: WriteBatch, sourceId: string, desired: Reminder[], now: number) {
+    const existing = this.s.reminders.filter((r) => r.source.id === sourceId);
+    const diff = diffReminders(existing, desired, now, this.c.deviceId);
+    for (const r of diff.upsert) b.set(this.ref('reminders', r.id), r);
+    for (const id of diff.cancel) b.update(this.ref('reminders', id), { state: 'cancelled', ...this.meta(now) });
+  }
+
+  private cancelAll(b: WriteBatch, sourceId: string, now: number) {
+    this.applyReminders(b, sourceId, [], now);
+  }
+
+  // ---- tasks ----
+  createTask(input: Partial<EditableTask> & { title: string }): string {
+    const now = Date.now();
+    const base: Task = {
+      id: input.id ?? newId('t'), schemaVersion: SCHEMA_VERSION, createdAt: now, updatedAt: now, rev: 0, deletedAt: null,
+      lastWriterDeviceId: this.c.deviceId, title: input.title.trim(), description: input.description ?? '',
+      categoryId: input.categoryId ?? 'general', subcategory: input.subcategory ?? '', priority: input.priority ?? 'medium',
+      status: input.status ?? 'not_started', startAt: input.startAt ?? null, dueAt: input.dueAt ?? null,
+      estimateMin: input.estimateMin ?? null, tags: input.tags ?? [], courseId: input.courseId ?? null, goalId: input.goalId ?? null,
+      recurrence: input.recurrence ?? null, seriesId: input.seriesId ?? null,
+      reminderOffsetsMin: input.reminderOffsetsMin ?? (input.dueAt ? this.s.prefs.defaultReminderOffsetsMin : []), completedAt: null,
+    };
+    const parsed = TaskSchema.safeParse(base);
+    if (!parsed.success) throw new ValidationError(parsed.error.issues[0].message);
+    const b = writeBatch(db);
+    b.set(this.ref('tasks', base.id), base);
+    this.applyReminders(b, base.id, planTaskReminders(base, this.tz, now, this.c.deviceId), now);
+    this.log(b, 'task_created', `Created “${base.title}”`, base.id, now);
+    this.commit(b, 'task');
+    return base.id;
+  }
+
+  updateTask(prev: Task, patch: Partial<EditableTask>): void {
+    const now = Date.now();
+    const next = { ...prev, ...patch };
+    const parsed = TaskSchema.safeParse({ ...next, title: next.title.trim() });
+    if (!parsed.success) throw new ValidationError(parsed.error.issues[0].message);
+    const changed: Record<string, unknown> = {};
+    for (const k of Object.keys(patch) as (keyof EditableTask)[]) {
+      if (JSON.stringify(patch[k]) !== JSON.stringify(prev[k])) changed[k] = k === 'title' ? next.title.trim() : patch[k];
+    }
+    if (Object.keys(changed).length === 0) return;
+    const b = writeBatch(db);
+    b.update(this.ref('tasks', prev.id), { ...changed, ...this.meta(now) });
+    this.applyReminders(b, prev.id, planTaskReminders({ ...next, title: next.title.trim() }, this.tz, now, this.c.deviceId), now);
+    this.commit(b, 'task');
+  }
+
+  setStatus(task: Task, status: Task['status']): void {
+    if (status === 'completed') return this.complete(task);
+    if (task.status === 'completed') return this.reopen(task, status);
+    this.updateTask(task, { status });
+  }
+
+  complete(task: Task): void {
+    const now = Date.now();
+    const { completed, next } = completeTask(task, this.tz, this.c.deviceId, now);
+    const b = writeBatch(db);
+    b.update(this.ref('tasks', task.id), {
+      status: 'completed', completedAt: now, ...(completed.seriesId !== task.seriesId ? { seriesId: completed.seriesId } : {}), ...this.meta(now),
+    });
+    this.cancelAll(b, task.id, now);
+    if (next) {
+      b.set(this.ref('tasks', next.id), next);
+      this.applyReminders(b, next.id, planTaskReminders(next, this.tz, now, this.c.deviceId), now);
+    }
+    this.log(b, 'task_completed', `Completed “${task.title}”`, task.id, now);
+    this.commit(b, 'completion');
+  }
+
+  reopen(task: Task, status: Task['status'] = 'not_started'): void {
+    const now = Date.now();
+    const reopened = { ...reopenTask(task, this.c.deviceId, now), status };
+    const b = writeBatch(db);
+    b.update(this.ref('tasks', task.id), { status, completedAt: null, ...this.meta(now) });
+    this.applyReminders(b, task.id, planTaskReminders(reopened, this.tz, now, this.c.deviceId), now);
+    this.log(b, 'task_reopened', `Reopened “${task.title}”`, task.id, now);
+    this.commit(b, 'task');
+  }
+
+  deleteTask(task: Task): void {
+    const now = Date.now();
+    const b = writeBatch(db);
+    b.update(this.ref('tasks', task.id), { deletedAt: now, ...this.meta(now) });
+    this.cancelAll(b, task.id, now);
+    this.log(b, 'task_deleted', `Deleted “${task.title}”`, task.id, now);
+    this.commit(b, 'deletion');
+  }
+
+  // ---- generic synced entities ----
+  private upsert<T extends { id: string }>(coll: string, schema: { safeParse: (v: unknown) => { success: boolean; error?: { issues: { message: string }[] } } },
+    prev: (T & { rev: number }) | null, full: T, fields: string[], what: string): WriteBatch {
+    const parsed = schema.safeParse(full);
+    if (!parsed.success) throw new ValidationError(parsed.error!.issues[0].message);
+    const now = Date.now();
+    const b = writeBatch(db);
+    if (!prev) b.set(this.ref(coll, full.id), full);
+    else {
+      const changed: Record<string, unknown> = {};
+      for (const k of fields) if (JSON.stringify((full as never)[k]) !== JSON.stringify((prev as never)[k])) changed[k] = (full as never)[k];
+      if (Object.keys(changed).length) b.update(this.ref(coll, full.id), { ...changed, ...this.meta(now) });
+    }
+    void what;
+    return b;
+  }
+
+  private stamp(now: number) {
+    return { schemaVersion: SCHEMA_VERSION, createdAt: now, updatedAt: now, rev: 0, deletedAt: null, lastWriterDeviceId: this.c.deviceId } as const;
+  }
+
+  saveGoal(prev: Goal | null, input: Pick<Goal, 'title' | 'description' | 'category' | 'targetDate' | 'status' | 'manualProgress'>): void {
+    const now = Date.now();
+    const full: Goal = prev ? { ...prev, ...input } : { id: newId('g'), ...this.stamp(now), ...input };
+    const b = this.upsert('goals', GoalSchema, prev, full, ['title', 'description', 'category', 'targetDate', 'status', 'manualProgress'], 'goal');
+    if (!prev) this.log(b, 'goal_created', `New goal “${full.title}”`, full.id, now);
+    this.commit(b, 'goal');
+  }
+  deleteGoal(g: Goal): void {
+    const now = Date.now(); const b = writeBatch(db);
+    b.update(this.ref('goals', g.id), { deletedAt: now, ...this.meta(now) });
+    // unlink tasks so they do not reference a deleted goal
+    this.s.tasks.filter((t) => t.goalId === g.id).forEach((t) => b.update(this.ref('tasks', t.id), { goalId: null, ...this.meta(now) }));
+    this.commit(b, 'goal deletion');
+  }
+
+  saveSemester(prev: Semester | null, input: Pick<Semester, 'name' | 'startDate' | 'endDate' | 'isCurrent'>): void {
+    const now = Date.now();
+    const full: Semester = prev ? { ...prev, ...input } : { id: newId('s'), ...this.stamp(now), ...input };
+    const b = this.upsert('semesters', SemesterSchema, prev, full, ['name', 'startDate', 'endDate', 'isCurrent'], 'semester');
+    if (input.isCurrent) this.s.semesters.filter((s) => s.id !== full.id && s.isCurrent).forEach((s) => b.update(this.ref('semesters', s.id), { isCurrent: false, ...this.meta(now) }));
+    this.commit(b, 'semester');
+  }
+  deleteSemester(s: Semester): void {
+    const now = Date.now(); const b = writeBatch(db);
+    b.update(this.ref('semesters', s.id), { deletedAt: now, ...this.meta(now) });
+    this.s.courses.filter((c) => c.semesterId === s.id).forEach((c) => this.deleteCourseInto(b, c, now));
+    this.commit(b, 'semester deletion');
+  }
+
+  saveCourse(prev: Course | null, input: Pick<Course, 'semesterId' | 'code' | 'name' | 'credits' | 'faculty' | 'color'>): void {
+    const now = Date.now();
+    const full: Course = prev ? { ...prev, ...input } : { id: newId('c'), ...this.stamp(now), ...input };
+    const b = this.upsert('courses', CourseSchema, prev, full, ['semesterId', 'code', 'name', 'credits', 'faculty', 'color'], 'course');
+    if (!prev) this.log(b, 'course_created', `Added course ${full.code ? full.code + ' ' : ''}${full.name}`, full.id, now);
+    this.commit(b, 'course');
+  }
+  private deleteCourseInto(b: WriteBatch, c: Course, now: number) {
+    b.update(this.ref('courses', c.id), { deletedAt: now, ...this.meta(now) });
+    this.s.entries.filter((e) => e.courseId === c.id).forEach((e) => this.deleteEntryInto(b, e, now));
+    this.s.events.filter((e) => e.courseId === c.id).forEach((e) => this.deleteEventInto(b, e, now));
+    this.s.tasks.filter((t) => t.courseId === c.id).forEach((t) => b.update(this.ref('tasks', t.id), { courseId: null, ...this.meta(now) }));
+  }
+  deleteCourse(c: Course): void {
+    const now = Date.now(); const b = writeBatch(db);
+    this.deleteCourseInto(b, c, now);
+    this.commit(b, 'course deletion');
+  }
+
+  private courseLabel(courseId: string | null, fallback: string): string {
+    const c = this.s.courses.find((x) => x.id === courseId);
+    return c ? `${c.code ? c.code + ' ' : ''}${c.name}` : fallback;
+  }
+
+  saveEntry(prev: TimetableEntry | null, input: Pick<TimetableEntry, 'courseId' | 'title' | 'kind' | 'weekday' | 'startMin' | 'endMin' | 'room' | 'faculty' | 'remindBeforeMin'>): void {
+    const now = Date.now();
+    const full: TimetableEntry = prev ? { ...prev, ...input, tz: this.tz } : { id: newId('e'), ...this.stamp(now), ...input, tz: this.tz };
+    const b = this.upsert('timetableEntries', TimetableEntrySchema, prev, { ...full }, ['courseId', 'title', 'kind', 'weekday', 'startMin', 'endMin', 'room', 'faculty', 'remindBeforeMin', 'tz'], 'class');
+    this.applyReminders(b, full.id, planClassReminder(full, this.courseLabel(full.courseId, full.title), now, this.c.deviceId), now);
+    if (!prev) this.log(b, 'entry_created', `Added class ${full.title}`, full.id, now);
+    this.commit(b, 'class');
+  }
+  private deleteEntryInto(b: WriteBatch, e: TimetableEntry, now: number) {
+    b.update(this.ref('timetableEntries', e.id), { deletedAt: now, ...this.meta(now) });
+    this.cancelAll(b, e.id, now);
+  }
+  deleteEntry(e: TimetableEntry): void {
+    const now = Date.now(); const b = writeBatch(db);
+    this.deleteEntryInto(b, e, now); this.commit(b, 'class deletion');
+  }
+
+  saveEvent(prev: AcademicEvent | null, input: Pick<AcademicEvent, 'courseId' | 'title' | 'kind' | 'startAt' | 'endAt' | 'location' | 'notes' | 'reminderOffsetsMin'>): void {
+    const now = Date.now();
+    const full: AcademicEvent = prev ? { ...prev, ...input } : { id: newId('v'), ...this.stamp(now), ...input };
+    const b = this.upsert('academicEvents', AcademicEventSchema, prev, full, ['courseId', 'title', 'kind', 'startAt', 'endAt', 'location', 'notes', 'reminderOffsetsMin'], 'event');
+    this.applyReminders(b, full.id, planEventReminders(full, this.tz, now, this.c.deviceId), now);
+    if (!prev) this.log(b, 'event_created', `Added ${full.kind} “${full.title}”`, full.id, now);
+    this.commit(b, 'event');
+  }
+  private deleteEventInto(b: WriteBatch, e: AcademicEvent, now: number) {
+    b.update(this.ref('academicEvents', e.id), { deletedAt: now, ...this.meta(now) });
+    this.cancelAll(b, e.id, now);
+  }
+  deleteEvent(e: AcademicEvent): void {
+    const now = Date.now(); const b = writeBatch(db);
+    this.deleteEventInto(b, e, now); this.commit(b, 'event deletion');
+  }
+
+  // ---- preferences ----
+  savePreferences(p: Preferences): void {
+    const parsed = PreferencesSchema.safeParse({ ...p, updatedAt: Date.now() });
+    if (!parsed.success) throw new ValidationError(parsed.error.issues[0].message);
+    const timezoneChanged = p.timezone !== this.s.prefs.timezone;
+    setDoc(this.ref('preferences', 'main'), parsed.data).catch((e) => reportError("Couldn't save settings", e));
+    if (timezoneChanged) this.replanClassReminders(p.timezone);
+  }
+
+  /** Class reminders carry their own tz; after a timezone change they are re-resolved in the new zone. */
+  private replanClassReminders(tz: string) {
+    const now = Date.now(); const b = writeBatch(db);
+    for (const e of this.s.entries) {
+      const moved: TimetableEntry = { ...e, tz };
+      b.update(this.ref('timetableEntries', e.id), { tz, ...this.meta(now) });
+      this.applyReminders(b, e.id, planClassReminder(moved, this.courseLabel(e.courseId, e.title), now, this.c.deviceId), now);
+    }
+    this.commit(b, 'timezone change');
+  }
+}

@@ -1,0 +1,57 @@
+import { useEffect } from 'react';
+import { NavLink, Outlet } from 'react-router-dom';
+import { Calendar, Home, Logo, Settings, Target, Tasks } from './Icons';
+import { useData } from '../data/store';
+import { Toasts } from './common';
+
+const NAV = [
+  { to: '/', label: 'Home', icon: Home, end: true },
+  { to: '/tasks', label: 'Tasks', icon: Tasks },
+  { to: '/planner', label: 'Planner', icon: Calendar },
+  { to: '/goals', label: 'Goals', icon: Target },
+  { to: '/settings', label: 'Settings', icon: Settings },
+];
+
+export function Shell() {
+  const { state } = useData();
+  const theme = state.prefs.theme;
+  useEffect(() => {
+    const apply = () => {
+      const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    };
+    apply();
+    if (theme !== 'system') return;
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, [theme]);
+
+  const offline = state.fromCache && state.ready;
+  const status = (
+    <div className="status-bar" role="status">
+      <span className={`dot ${offline || state.pendingWrites ? 'off' : ''}`} />
+      {offline ? 'Offline: changes saved on this device' : state.pendingWrites ? 'Syncing…' : 'Synced'}
+    </div>
+  );
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand"><Logo /> Kairo</div>
+        <nav className="nav" aria-label="Primary">
+          {NAV.map(({ to, label, icon: I, end }) => <NavLink key={to} to={to} end={end}><I />{label}</NavLink>)}
+        </nav>
+        <div className="spacer" />
+        {status}
+      </aside>
+      <main className="main">
+        {offline && <div className="banner" role="status">You’re offline. Everything keeps working and will sync when you reconnect.</div>}
+        <Outlet />
+      </main>
+      <nav className="tabbar" aria-label="Primary">
+        {NAV.map(({ to, label, icon: I, end }) => <NavLink key={to} to={to} end={end}><I />{label}</NavLink>)}
+      </nav>
+      <Toasts />
+    </div>
+  );
+}

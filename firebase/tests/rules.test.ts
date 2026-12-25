@@ -1,0 +1,142 @@
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { doc, setDoc, getDoc, updateDoc, deleteDoc, collection, getDocs } from 'firebase/firestore';
+import { readFileSync } from 'node:fs';
+import {
+  newTask, DEFAULT_PREFERENCES, planClassReminder, planTaskReminders, zonedToEpoch,
+  type Goal, type Course, type Semester, type TimetableEntry, type AcademicEvent,
+} from '@kairo/contracts';
+
+let env: RulesTestEnvironment;
+const D = 'dev1';
+const TZ = 'Asia/Kolkata';
+const base = { schemaVersion: 1 as const, createdAt: 1000, updatedAt: 1000, rev: 0, deletedAt: null, lastWriterDeviceId: D };
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-kairo',
+    firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8080 },
+  });
+});
+afterAll(async () => { await env.cleanup(); });
+beforeEach(async () => { await env.clearFirestore(); });
+
+const alice = () => env.authenticatedContext('alice').firestore();
+const bob = () => env.authenticatedContext('bob').firestore();
+const anon = () => env.unauthenticatedContext().firestore();
+
+describe('access control', () => {
+  it('owner can create and read own task', async () => {
+    const t = newTask({ id: 't1', title: 'Write report' }, D);
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/tasks/t1'), t));
+    await assertSucceeds(getDoc(doc(alice(), 'users/alice/tasks/t1')));
+  });
+  it('other users cannot read, write or list', async () => {
+    const t = newTask({ id: 't1', title: 'Secret' }, D);
+    await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'users/alice/tasks/t1'), t); });
+    await assertFails(getDoc(doc(bob(), 'users/alice/tasks/t1')));
+    await assertFails(getDocs(collection(bob(), 'users/alice/tasks')));
+    await assertFails(setDoc(doc(bob(), 'users/alice/tasks/t2'), newTask({ id: 't2', title: 'x' }, D)));
+    await assertFails(updateDoc(doc(bob(), 'users/alice/tasks/t1'), { title: 'pwn' }));
+  });
+  it('unauthenticated access is denied', async () => {
+    await assertFails(getDoc(doc(anon(), 'users/alice/tasks/t1')));
+    await assertFails(setDoc(doc(anon(), 'users/alice/tasks/t1'), newTask({ id: 't1', title: 'x' }, D)));
+  });
+  it('unknown collections and the user root doc are denied', async () => {
+    await assertFails(setDoc(doc(alice(), 'users/alice/secrets/x'), { a: 1 }));
+    await assertFails(setDoc(doc(alice(), 'users/alice'), { a: 1 }));
+    await assertFails(setDoc(doc(alice(), 'public/x'), { a: 1 }));
+  });
+});
+
+describe('task validation', () => {
+  const ok = newTask({ id: 't1', title: 'ok' }, D);
+  it('rejects invalid enum, empty title, id mismatch, unknown fields, oversize', async () => {
+    await assertFails(setDoc(doc(alice(), 'users/alice/tasks/t1'), { ...ok, priority: 'huge' }));
+    await assertFails(setDoc(doc(alice(), 'users/alice/tasks/t1'), { ...ok, title: '' }));
+    await assertFails(setDoc(doc(alice(), 'users/alice/tasks/other'), ok));
+    await assertFails(setDoc(doc(alice(), 'users/alice/tasks/t1'), { ...ok, admin: true }));
+    await assertFails(setDoc(doc(alice(), 'users/alice/tasks/t1'), { ...ok, description: 'x'.repeat(5001) }));
+    await assertFails(setDoc(doc(alice(), 'users/alice/tasks/t1'), { ...ok, tags: Array(21).fill('a') }));
+    await assertFails(setDoc(doc(alice(), 'users/alice/tasks/t1'), { ...ok, dueAt: 'tomorrow' }));
+  });
+  it('createdAt and id are immutable; ordinary edits succeed', async () => {
+    await setDoc(doc(alice(), 'users/alice/tasks/t1'), ok);
+    await assertFails(setDoc(doc(alice(), 'users/alice/tasks/t1'), { ...ok, createdAt: 5 }));
+    await assertSucceeds(updateDoc(doc(alice(), 'users/alice/tasks/t1'), { title: 'renamed', rev: 1, updatedAt: 2000 }));
+  });
+  it('hard delete requires a tombstone', async () => {
+    await setDoc(doc(alice(), 'users/alice/tasks/t1'), ok);
+    await assertFails(deleteDoc(doc(alice(), 'users/alice/tasks/t1')));
+    await updateDoc(doc(alice(), 'users/alice/tasks/t1'), { deletedAt: 3000, rev: 1 });
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/tasks/t1')));
+  });
+  it('accepts a recurring task and rejects a bad recurrence', async () => {
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/tasks/t1'), { ...ok, recurrence: { freq: 'weekly', interval: 1, byWeekday: [1, 3] } }));
+    await assertFails(setDoc(doc(alice(), 'users/alice/tasks/t2'), { ...newTask({ id: 't2', title: 'x' }, D), recurrence: { freq: 'hourly', interval: 1 } }));
+  });
+});
+
+describe('academic + goals', () => {
+  it('validates semester, course, entry, event, goal', async () => {
+    const sem: Semester = { id: 's1', ...base, name: 'Sem 3', startDate: '2026-08-01', endDate: '2026-12-01', isCurrent: true };
+    const course: Course = { id: 'c1', ...base, semesterId: 's1', code: 'CS201', name: 'Data Structures', credits: 4, faculty: 'Dr X', color: '#3366ff' };
+    const entry: TimetableEntry = { id: 'e1', ...base, courseId: 'c1', title: 'DSA', kind: 'lecture', weekday: 1, startMin: 540, endMin: 600, room: 'C-101', faculty: '', remindBeforeMin: 10, tz: TZ };
+    const ev: AcademicEvent = { id: 'v1', ...base, courseId: 'c1', title: 'Quiz 1', kind: 'quiz', startAt: 5000, endAt: null, location: '', notes: '', reminderOffsetsMin: [60] };
+    const goal: Goal = { id: 'g1', ...base, title: 'GSoC', description: '', category: 'opensource', targetDate: null, status: 'active', manualProgress: 10 };
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/semesters/s1'), sem));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/courses/c1'), course));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/timetableEntries/e1'), entry));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/academicEvents/v1'), ev));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/goals/g1'), goal));
+    await assertFails(setDoc(doc(alice(), 'users/alice/courses/c2'), { ...course, id: 'c2', color: 'red' }));
+    await assertFails(setDoc(doc(alice(), 'users/alice/timetableEntries/e2'), { ...entry, id: 'e2', endMin: 540 }));
+    await assertFails(setDoc(doc(alice(), 'users/alice/timetableEntries/e3'), { ...entry, id: 'e3', weekday: 8 }));
+    await assertFails(setDoc(doc(alice(), 'users/alice/goals/g2'), { ...goal, id: 'g2', manualProgress: 101 }));
+    await assertFails(setDoc(doc(alice(), 'users/alice/goals/g3'), { ...goal, id: 'g3', category: 'world-domination' }));
+  });
+});
+
+describe('reminders and deliveries', () => {
+  const now = zonedToEpoch(2026, 12, 25, 9, 0, TZ);
+  it('accepts planner output and class reminders', async () => {
+    const t = newTask({ id: 't1', title: 'x', dueAt: now + 3600000 * 5, reminderOffsetsMin: [0, 60] }, D, now);
+    for (const r of planTaskReminders(t, TZ, now, D)) await assertSucceeds(setDoc(doc(alice(), `users/alice/reminders/${r.id}`), r));
+    const entry: TimetableEntry = { id: 'e1', ...base, courseId: null, title: 'DSA', kind: 'lecture', weekday: 1, startMin: 540, endMin: 600, room: '', faculty: '', remindBeforeMin: 10, tz: TZ };
+    const [cr] = planClassReminder(entry, 'DSA', now, D);
+    await assertSucceeds(setDoc(doc(alice(), `users/alice/reminders/${cr.id}`), cr));
+  });
+  it('rejects invalid reminder state and foreign writes', async () => {
+    const t = newTask({ id: 't1', title: 'x', dueAt: now + 3600000, reminderOffsetsMin: [0] }, D, now);
+    const [r] = planTaskReminders(t, TZ, now, D);
+    await assertFails(setDoc(doc(alice(), `users/alice/reminders/${r.id}`), { ...r, state: 'exploded' }));
+    await assertFails(setDoc(doc(bob(), `users/alice/reminders/${r.id}`), r));
+  });
+  it('delivery doc id must be reminderId_deviceId', async () => {
+    const d = { reminderId: 'r1', deviceId: 'dev1', state: 'delivered', deliveredAt: 1, acknowledgedAt: null, snoozedUntil: null, failureReason: null, updatedAt: 1 };
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/deliveries/r1_dev1'), d));
+    await assertFails(setDoc(doc(alice(), 'users/alice/deliveries/wrong'), d));
+  });
+});
+
+describe('preferences, activity, devices', () => {
+  it('preferences only at preferences/main and validated', async () => {
+    const p = DEFAULT_PREFERENCES(TZ, 'A');
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/preferences/main'), p));
+    await assertFails(setDoc(doc(alice(), 'users/alice/preferences/other'), p));
+    await assertFails(setDoc(doc(alice(), 'users/alice/preferences/main'), { ...p, theme: 'neon' }));
+    await assertFails(setDoc(doc(alice(), 'users/alice/preferences/main'), { ...p, snoozeMinutes: 0 }));
+  });
+  it('activity is append-only', async () => {
+    const a = { id: 'a1', at: 1, kind: 'task_created', label: 'Created x', refId: 't1' };
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/activity/a1'), a));
+    await assertFails(updateDoc(doc(alice(), 'users/alice/activity/a1'), { label: 'edited' }));
+    await assertFails(setDoc(doc(alice(), 'users/alice/activity/a2'), { ...a, id: 'a2', kind: 'hacked' }));
+  });
+  it('devices validated', async () => {
+    const d = { id: 'dev1', platform: 'android', name: 'Pixel', lastSeenAt: 1, appVersion: '0.1.0' };
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/devices/dev1'), d));
+    await assertFails(setDoc(doc(alice(), 'users/alice/devices/dev2'), { ...d, id: 'dev2', platform: 'toaster' }));
+  });
+});

@@ -1,0 +1,14 @@
+{
+  "name": "kairo",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["packages/*", "web", "backend", "firebase"],
+  "scripts": {
+    "test": "npm run test -w @kairo/contracts && npm run test -w @kairo/backend",
+    "test:rules": "npm run test:rules -w @kairo/firebase-rules",
+    "emulators": "firebase emulators:start --project demo-kairo",
+    "web:dev": "npm run dev -w @kairo/web",
+    "web:build": "npm run build -w @kairo/web",
+    "guard:spark": "node scripts/guard-spark.mjs"
+  }
+}
