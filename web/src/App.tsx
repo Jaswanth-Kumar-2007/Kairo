@@ -13,7 +13,7 @@ import { AssistantPage } from './pages/Assistant';
 import { GoalsPage } from './pages/Goals';
 import { GradesPage } from './pages/Grades';
 import { SettingsPage } from './pages/Settings';
-import { Skeleton } from './ui/common';
+import { OrbitMark } from './ui/Icons';
 import { FocusPage } from './pages/Focus';
 import { Companion } from './companion/Companion';
 import { MascotGallery } from './companion/Gallery';
@@ -34,7 +34,7 @@ export default function App() {
 function Main() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   useEffect(() => onAuthStateChanged(auth, setUser), []);
-  if (user === undefined) return <div style={{ padding: 40, maxWidth: 420 }}><Skeleton rows={3} /></div>;
+  if (user === undefined) return <div className="boot" data-testid="boot"><OrbitMark size={96} /></div>;
   // The mascot window has no sign-in screen of its own: it stays hidden until the main window has signed in.
   if (!user) return location.pathname.startsWith('/companion') ? null : <AuthScreen />;
   return (

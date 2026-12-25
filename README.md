@@ -13,6 +13,52 @@
 
 **Free-tier only.** Firebase Spark, Vercel Hobby, Render free and Supabase free. Nothing paid is enabled, and `npm run guard:spark` fails the build if a paid Firebase feature sneaks into the config. Kairo is independent of Orbive: its own Firebase project, package id, data and codebase.
 
+## Install and test (start here)
+
+Every download is in the `downloads/` folder next to this README on the machine that built them (it is not committed to git because the files are large). Verify a file with `SHA256SUMS.txt` in the same folder (`certutil -hashfile <file> SHA256` on Windows). All apps sign in to the **same account**; create one on the first screen or use the test account you were given. Do the steps in this order.
+
+### 1. Website (nothing to install)
+Open **https://kairo-pi-sepia.vercel.app** in Chrome, Edge or Firefox and sign in. Use this first: everything you create here appears in the other apps.
+
+### 2. Android phone: `Kairo-Android-0.1.0.apk` (58 MB)
+What it is: the full app, and the only one that rings reminders when it is closed (system alarms), blocks distractions during Focus, tracks screen time, takes voice input and receives push messages.
+1. Copy the file to the phone (USB, cloud drive or `adb install -r Kairo-Android-0.1.0.apk` from a computer with USB debugging on).
+2. Open it. Android asks to allow installs from that app (Files, Chrome...): allow once. Google Play Protect may say the app is unrecognised: it is signed with a debug key, not a Play Store key. Choose *Install anyway*.
+3. Open **Kairo**. You see the ring-and-dot opening animation, then the sign-in screen.
+4. Grant when asked, and why: **Notifications** (reminders and push), **Alarms & reminders** (exact reminder times), **Microphone** (voice typing). Optional, from Settings and Focus: **Usage access** (screen time and the focus guard), **Do not disturb access** (silence notifications during Focus), and set Kairo's battery use to **Unrestricted** so reminders are never delayed (on vivo, iQOO, Xiaomi, Oppo and similar phones also allow *Autostart*).
+5. Updating later: install the newer APK over the old one; data stays (it lives in your account).
+
+### 3. Windows PC: `Kairo-Setup-0.1.0-x64.exe` (2.3 MB, use this one)
+What it is: the desktop app with the mascot companion (reminder bubbles, focus timer, tray icon), the same planner, tasks, grades and assistant as the website, and the private app-time log. Windows 10 or 11, 64-bit; it uses Microsoft Edge WebView2, which Windows 11 already has (the installer fetches it on Windows 10 if missing).
+1. Double-click the file. Windows SmartScreen may say *Windows protected your PC* because the installer is not signed: click **More info → Run anyway**.
+2. Choose *Install for the current user* (no administrator needed), finish, and start **Kairo** from the Start menu.
+3. Sign in. Allow the mascot to stay in the corner or close it from its menu.
+4. Remove it from *Settings → Apps → Installed apps → Kairo*.
+
+`Kairo-0.1.0-x64.msi` (3.3 MB) is the same app as a Windows Installer package for managed or silent installs (`msiexec /i Kairo-0.1.0-x64.msi /qn`). Most people should use the `.exe`.
+
+### 4. Browser extension: `Kairo-Extension-0.1.0.zip` (0.3 MB)
+What it is: a toolbar popup with today's tasks, quick add, focus mode, a badge with your pending reminders, nudges on distracting sites you choose, and a right-click **Add to Kairo** for selected text. It works in Edge and Chrome, only while the browser is running.
+1. Unzip the file into a folder you will keep (the browser reads it from there).
+2. Edge: open `edge://extensions`, turn on **Developer mode**, click **Load unpacked**, pick the unzipped folder. Chrome: `chrome://extensions`, same steps.
+3. Click the puzzle icon, pin **Kairo**, open it and sign in. A new zip needs *Reload* on the extensions page.
+
+### 5. Linux
+There is no download for Linux. It builds and starts in Docker (see Desktop); a `.deb` can be produced with `docker build -f docker/linux-test.Dockerfile -t kairo-linux-test .`.
+
+### Which file for what
+| I want to... | Use |
+|---|---|
+| Try everything quickly | Website |
+| Get reminders that ring on my phone, Focus guard, screen time | Android APK |
+| Have the mascot and desktop reminders on Windows | `Kairo-Setup-0.1.0-x64.exe` |
+| Install on many PCs without clicks | `.msi` |
+| Add tasks while browsing | Extension zip |
+
+<p align="center"><img src="docs/images/android-splash.png" alt="Android opening animation" width="220"> <img src="docs/images/android-login.png" alt="Android sign-in" width="220"></p>
+
+The login screen of the website and the desktop app shows the same ring-and-dot mark on its left side with the sign-in form on the right; Android shows it when the app opens and above its sign-in form. It holds still if the device is set to reduce motion.
+
 ## Screenshots
 
 All pictures below were taken from a local build running against the Firebase emulators with **invented data**. The assistant picture uses a scripted stand-in for Gemini, so it shows the flow (propose, then confirm), not model quality.

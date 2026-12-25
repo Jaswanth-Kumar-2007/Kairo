@@ -37,3 +37,5 @@ serviceAccount*.json
 .env*
 
 client_secret_*.json
+
+downloads/

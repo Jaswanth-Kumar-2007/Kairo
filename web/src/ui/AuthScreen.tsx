@@ -4,7 +4,7 @@ import {
 } from 'firebase/auth';
 import { auth, useEmulators } from '../lib/firebase';
 import { Field } from './common';
-import { Logo } from './Icons';
+import { Logo, OrbitMark } from './Icons';
 
 const MESSAGES: Record<string, string> = {
   'auth/invalid-credential': 'Email or password is incorrect.',
@@ -57,8 +57,11 @@ export function AuthScreen() {
     <div className="auth">
       <aside className="auth-art">
         <div className="row"><Logo size={30} /><b style={{ fontSize: 18 }}>Kairo</b></div>
+        <div className="auth-orbit" data-testid="orbit"><OrbitMark size={190} /></div>
+        <div>
         <h1>The right moment, every day.</h1>
         <p style={{ opacity: .7, maxWidth: 360 }}>Tasks, classes and goals in one place, with reminders that fire even when the app is closed.</p>
+        </div>
       </aside>
       <main className="auth-form">
         <form onSubmit={submit} noValidate>

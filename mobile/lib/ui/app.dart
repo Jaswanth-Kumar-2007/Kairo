@@ -27,9 +27,18 @@ class _KairoAppState extends State<KairoApp> {
   String? _uid;
   StreamSubscription<String>? _errs;
   final _messenger = GlobalKey<ScaffoldMessengerState>();
+  bool _splash = true;
+  Timer? _splashTimer;
 
   @override
-  void dispose() { _errs?.cancel(); _store?.dispose(); super.dispose(); }
+  void initState() {
+    super.initState();
+    // The ring-and-dot mark shows for a moment when the app opens.
+    _splashTimer = Timer(const Duration(milliseconds: 1800), () { if (mounted) setState(() => _splash = false); });
+  }
+
+  @override
+  void dispose() { _splashTimer?.cancel(); _errs?.cancel(); _store?.dispose(); super.dispose(); }
 
   void _bind(User? u) {
     if (u?.uid == _uid) return;
@@ -47,7 +56,7 @@ class _KairoAppState extends State<KairoApp> {
   }
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<User?>(
+  Widget build(BuildContext context) => _splash ? const _Splash() : StreamBuilder<User?>(
         stream: FirebaseAuth.instance.authStateChanges(),
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting && FirebaseAuth.instance.currentUser == null) {
@@ -135,4 +144,20 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void didChangeDependencies() { super.didChangeDependencies(); _routeBound; }
+}
+
+class _Splash extends StatelessWidget {
+  const _Splash();
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        debugShowCheckedModeBanner: false, theme: buildTheme(Brightness.light), darkTheme: buildTheme(Brightness.dark),
+        home: Scaffold(
+          key: const Key('splash'),
+          body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const OrbitMark(size: 132),
+            const SizedBox(height: 18),
+            Text('Kairo', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -.5)),
+          ])),
+        ),
+      );
 }

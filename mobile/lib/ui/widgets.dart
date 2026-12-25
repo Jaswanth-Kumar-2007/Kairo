@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../core/models.dart';
@@ -184,4 +186,57 @@ class DateField extends StatelessWidget {
           child: Text(value.isEmpty ? 'Not set' : value, style: TextStyle(color: value.isEmpty ? Theme.of(c).hintColor : null)),
         ),
       );
+}
+
+/// Kairo's mark in motion: a ring with a dot travelling around it. Holds still when the system asks for reduced motion.
+class OrbitMark extends StatefulWidget {
+  const OrbitMark({super.key, this.size = 120, this.ringColor, this.dotColor});
+  final double size;
+  final Color? ringColor, dotColor;
+  @override
+  State<OrbitMark> createState() => _OrbitMarkState();
+}
+
+class _OrbitMarkState extends State<OrbitMark> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() { _c.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Semantics(
+      label: 'Kairo',
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, child) => CustomPaint(size: Size.square(widget.size), painter: _OrbitPainter(_c.value, widget.ringColor ?? cs.primary, widget.dotColor ?? cs.onSurface)),
+      ),
+    );
+  }
+}
+
+class _OrbitPainter extends CustomPainter {
+  _OrbitPainter(this.t, this.ring, this.dot);
+  final double t;
+  final Color ring, dot;
+  @override
+  void paint(Canvas canvas, Size s) {
+    final c = s.center(Offset.zero), r = s.width * .30;
+    canvas.drawCircle(c, r, Paint()..color = ring..style = PaintingStyle.stroke..strokeWidth = s.width * .06);
+    final a = t * 2 * math.pi - math.pi / 2;
+    canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * r, s.width * .075, Paint()..color = dot);
+  }
+  @override
+  bool shouldRepaint(_OrbitPainter o) => o.t != t || o.ring != ring || o.dot != dot;
 }

@@ -16,3 +16,11 @@ export const Bell = (p: SVGProps<SVGSVGElement>) => <svg {...base({ width: 13, h
 export const Logo = ({ size = 26 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--text)" /><circle cx="16" cy="16" r="7.5" fill="none" stroke="var(--accent)" strokeWidth="3" /><circle cx="16" cy="8.5" r="2.2" fill="var(--bg)" /></svg>;
 export const Timer = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><circle cx="12" cy="13.5" r="7.5" /><path d="M12 9.5v4l2.5 1.5M9.5 3h5" /></svg>;
 export const GradeCap = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M2 9l10-5 10 5-10 5zM6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5M22 9v6" /></svg>;
+
+/** Kairo's mark in motion: a ring with a dot travelling around it. Pauses for people who asked their system for less motion. */
+export const OrbitMark = ({ size = 160, label = 'Kairo' }: { size?: number; label?: string }) => (
+  <svg className="orbit-mark" width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={label}>
+    <circle cx="50" cy="50" r="30" fill="none" stroke="var(--accent)" strokeWidth="6" />
+    <g className="orbit-dot"><circle cx="50" cy="20" r="7.5" fill="currentColor" /></g>
+  </svg>
+);

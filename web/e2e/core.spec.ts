@@ -347,3 +347,13 @@ test('sign out, delete account removes data', async () => {
   await expect(p1.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible({ timeout: 30_000 });
   for (const c of ['tasks', 'goals', 'courses', 'reminders', 'timetableEntries']) expect(await docs(c)).toHaveLength(0);
 });
+
+test('login screen shows the ring-and-dot mark', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const orbit = page.getByTestId('orbit');
+  await expect(orbit).toBeVisible();
+  await expect(orbit.locator('.orbit-dot')).toHaveCount(1);
+  const anim = await orbit.locator('.orbit-dot').evaluate((e) => getComputedStyle(e).animationName);
+  expect(anim).toBe('orbit-spin');
+});

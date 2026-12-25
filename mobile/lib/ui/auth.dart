@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import 'widgets.dart';
+
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
   @override
@@ -61,7 +63,7 @@ class _AuthScreenState extends State<AuthScreen> {
               constraints: const BoxConstraints(maxWidth: 400),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(children: [
-                  Container(width: 34, height: 34, decoration: BoxDecoration(color: t.colorScheme.onSurface, borderRadius: BorderRadius.circular(10)), child: Icon(Icons.circle_outlined, color: t.colorScheme.primary, size: 20)),
+                  const OrbitMark(size: 40),
                   const SizedBox(width: 10),
                   Text('Kairo', style: t.textTheme.headlineMedium?.copyWith(fontSize: 22)),
                 ]),
