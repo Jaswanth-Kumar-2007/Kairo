@@ -26,3 +26,4 @@ extension/dist-test/
 extension/test-results/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+worker/dist/

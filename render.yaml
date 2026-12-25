@@ -1,0 +1,21 @@
+# Render Blueprint for the OCR/PDF worker. Free plan: sleeps after 15 min idle (first request ~1 min), 512 MB RAM,
+# ephemeral disk. Nothing is stored on the worker. Secrets are entered in the Render dashboard (sync: false), never here.
+services:
+  - type: web
+    name: kairo-worker
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run build -w @kairo/worker
+    startCommand: node worker/dist/server.mjs
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 20.18.0
+      - key: FIREBASE_PROJECT_ID
+        value: kairo-assistant-74987
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_API_KEY
+        sync: false

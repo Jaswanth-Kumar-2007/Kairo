@@ -8,6 +8,26 @@ plugins {
 
 fun prop(name: String, default: String) = (project.findProperty(name) as String?) ?: default
 
+// Real Firebase options come from google-services.json (git-ignored, downloaded from the Firebase console).
+// Debug builds keep using the local emulators unless -Pkairo.useEmulators=false; release builds always use the real project.
+val gsJson = file("google-services.json").takeIf { it.exists() }?.let {
+    @Suppress("UNCHECKED_CAST")
+    groovy.json.JsonSlurper().parse(it) as Map<String, Any>
+}
+fun gs(pick: (Map<String, Any>) -> String?): String? = gsJson?.let { j ->
+    @Suppress("UNCHECKED_CAST")
+    val client = (j["client"] as List<Map<String, Any>>).firstOrNull { c ->
+        ((c["client_info"] as Map<String, Any>)["android_client_info"] as Map<String, Any>)["package_name"] == "com.kairo.app"
+    }
+    val info = j["project_info"] as Map<String, Any>
+    client?.let { c -> pick(mapOf("project" to info, "client" to c)) }
+}
+val realProjectId = gs { (it["project"] as Map<*, *>)["project_id"] as String? }
+val realAppId = gs { ((it["client"] as Map<*, *>)["client_info"] as Map<*, *>)["mobilesdk_app_id"] as String? }
+val realApiKey = gs { (((it["client"] as Map<*, *>)["api_key"] as List<*>).first() as Map<*, *>)["current_key"] as String? }
+val haveReal = realProjectId != null && realAppId != null && realApiKey != null
+val debugUsesEmulators = prop("kairo.useEmulators", "true")
+
 android {
     namespace = "com.kairo.app"
     compileSdk = flutter.compileSdkVersion
@@ -26,15 +46,21 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        buildConfigField("boolean", "USE_EMULATORS", prop("kairo.useEmulators", "true"))
+        buildConfigField("boolean", "USE_EMULATORS", debugUsesEmulators)
         buildConfigField("String", "EMULATOR_HOST", "\"" + prop("kairo.emulatorHost", "10.0.2.2") + "\"")
-        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"" + prop("kairo.firebase.projectId", "demo-kairo") + "\"")
-        buildConfigField("String", "FIREBASE_APP_ID", "\"" + prop("kairo.firebase.appId", "1:000000000000:android:0000000000000000") + "\"")
-        buildConfigField("String", "FIREBASE_API_KEY", "\"" + prop("kairo.firebase.apiKey", "demo-key") + "\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"" + (if (debugUsesEmulators == "false" && haveReal) realProjectId!! else prop("kairo.firebase.projectId", "demo-kairo")) + "\"")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"" + (if (debugUsesEmulators == "false" && haveReal) realAppId!! else prop("kairo.firebase.appId", "1:000000000000:android:0000000000000000")) + "\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"" + (if (debugUsesEmulators == "false" && haveReal) realApiKey!! else prop("kairo.firebase.apiKey", "demo-key")) + "\"")
     }
 
     buildTypes {
         release {
+            if (haveReal) {
+                buildConfigField("boolean", "USE_EMULATORS", "false")
+                buildConfigField("String", "FIREBASE_PROJECT_ID", "\"$realProjectId\"")
+                buildConfigField("String", "FIREBASE_APP_ID", "\"$realAppId\"")
+                buildConfigField("String", "FIREBASE_API_KEY", "\"$realApiKey\"")
+            }
             // Release signing is configured by the developer (key.properties is git-ignored).
             signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true

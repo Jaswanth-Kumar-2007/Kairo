@@ -1,10 +1,10 @@
-import { SCHEDULE_PROMPT, SCHEDULE_RESPONSE_SCHEMA, normalizeExtraction, type NormalizedSchedule } from '@kairo/contracts';
+import { SCHEDULE_PROMPT, SCHEDULE_RESPONSE_SCHEMA, normalizeExtraction, type NormalizedSchedule } from '../../packages/contracts/src/schedule';
 import { HttpError } from './http';
 
 export const ALLOWED_MIME = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'] as const;
 
 export interface ExtractInput { mimeType?: string; dataBase64?: string; text?: string }
-export interface GeminiConfig { apiKey: string; model: string; fetchImpl?: typeof fetch }
+export interface GeminiConfig { apiKey: string; model: string; fetchImpl?: typeof fetch; timeoutMs?: number }
 
 export async function extractSchedule(input: ExtractInput, cfg: GeminiConfig): Promise<NormalizedSchedule> {
   const parts: unknown[] = [{ text: SCHEDULE_PROMPT }];
@@ -21,7 +21,7 @@ export async function extractSchedule(input: ExtractInput, cfg: GeminiConfig): P
         contents: [{ role: 'user', parts }],
         generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEDULE_RESPONSE_SCHEMA, temperature: 0 },
       }),
-      signal: AbortSignal.timeout(50_000),
+      signal: AbortSignal.timeout(cfg.timeoutMs ?? 50_000),
     });
   } catch {
     throw new HttpError(504, 'The AI service did not respond in time. Try again.', 'upstream_timeout');

@@ -2,9 +2,17 @@
   "name": "kairo",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["packages/*", "web", "firebase", "extension", "desktop", "api"],
+  "workspaces": [
+    "packages/*",
+    "web",
+    "firebase",
+    "extension",
+    "desktop",
+    "api",
+    "worker"
+  ],
   "scripts": {
-    "test": "npm run test -w @kairo/contracts && npm run test -w @kairo/api && npm run test -w @kairo/web",
+    "test": "npm run test -w @kairo/contracts && npm run test -w @kairo/api && npm run test -w @kairo/worker && npm run test -w @kairo/web",
     "test:rules": "npm run test:rules -w @kairo/firebase-rules",
     "test:e2e:ext": "npx -y firebase-tools@14 emulators:exec --only auth,firestore --project demo-kairo \"npm run test:e2e -w @kairo/extension\"",
     "emulators": "firebase emulators:start --project demo-kairo",

@@ -16,6 +16,7 @@ export function ScheduleImport({ onClose }: { onClose: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [rows, setRows] = useState<Row[] | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -31,17 +32,17 @@ export function ScheduleImport({ onClose }: { onClose: () => void }) {
     if (mode === 'file') {
       if (!file) return setError('Choose a file first.');
       if (!ACCEPT.split(',').includes(file.type)) return setError('Use a PNG, JPEG, WebP or PDF file.');
-      if (file.size > MAX_UPLOAD_BYTES) return setError('That file is over 3 MB. Crop it or lower the resolution.');
+      if (file.size > MAX_UPLOAD_BYTES) return setError(`That file is over ${MAX_UPLOAD_BYTES / 1_000_000} MB. Crop it or lower the resolution.`);
     } else if (text.trim().length < 10) return setError('Paste your timetable text first.');
     setBusy(true);
     try {
-      const r = mode === 'file' ? await extractScheduleFromFile(file!) : await extractScheduleFromText(text.trim());
+      const r = mode === 'file' ? await extractScheduleFromFile(file!, setStatus) : await extractScheduleFromText(text.trim());
       setWarnings(r.warnings);
       setRows(r.classes.map((c) => { const clash = clashFor(c); return { ...c, include: !clash, clash }; }));
       if (r.classes.length === 0) setError('No classes could be read. Try a clearer image or paste the text.');
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not read the schedule.');
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setStatus(''); }
   }
 
   const patch = (i: number, p: Partial<Row>) => setRows((rs) => rs!.map((r, j) => (j === i ? { ...r, ...p } : r)));
@@ -74,7 +75,7 @@ export function ScheduleImport({ onClose }: { onClose: () => void }) {
               <button type="button" aria-pressed={mode === 'text'} onClick={() => setMode('text')}>Paste text</button>
             </div>
             {mode === 'file'
-              ? <Field label="Timetable file (PNG, JPEG, WebP or PDF, up to 3 MB)"><input className="input" type="file" accept={ACCEPT} aria-label="Timetable file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
+              ? <Field label={`Timetable file (PNG, JPEG, WebP or PDF, up to ${MAX_UPLOAD_BYTES / 1_000_000} MB)`}><input className="input" type="file" accept={ACCEPT} aria-label="Timetable file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
               : <Field label="Timetable text"><textarea className="input" rows={8} value={text} maxLength={20000} onChange={(e) => setText(e.target.value)} aria-label="Timetable text" placeholder={'Monday 09:00-10:00 Maths (Dr Rao, Room 12)\nTuesday 14:00-17:00 Physics Lab'} /></Field>}
             <p className="sub">The file is sent to Kairo’s server and Google’s Gemini to read the table. Nothing is saved until you review the result.</p>
           </>
@@ -103,6 +104,7 @@ export function ScheduleImport({ onClose }: { onClose: () => void }) {
             </div>
           </>
         )}
+        {busy && status && <div className="sub" role="status" aria-live="polite">{status}</div>}
         {error && <div className="err" role="alert">{error}</div>}
       </div>
     </Modal>

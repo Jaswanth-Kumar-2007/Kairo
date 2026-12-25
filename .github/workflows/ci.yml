@@ -19,6 +19,9 @@ jobs:
       - run: npm run test -w @kairo/contracts
       - run: npm run test -w @kairo/api
       - run: npm run typecheck -w @kairo/api
+      - run: npm run test -w @kairo/worker
+      - run: npm run typecheck -w @kairo/worker
+      - run: npm run build -w @kairo/worker
       - run: npm run test:rules
       - run: npx tsc --noEmit
         working-directory: web
