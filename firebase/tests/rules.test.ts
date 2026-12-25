@@ -128,6 +128,13 @@ describe('preferences, activity, devices', () => {
     await assertFails(setDoc(doc(alice(), 'users/alice/preferences/main'), { ...p, theme: 'neon' }));
     await assertFails(setDoc(doc(alice(), 'users/alice/preferences/main'), { ...p, snoozeMinutes: 0 }));
   });
+  it('owner can delete preferences (account deletion); others cannot', async () => {
+    const p = DEFAULT_PREFERENCES(TZ, 'A');
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/preferences/main'), p));
+    await assertFails(deleteDoc(doc(bob(), 'users/alice/preferences/main')));
+    await assertFails(deleteDoc(doc(anon(), 'users/alice/preferences/main')));
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/preferences/main')));
+  });
   it('activity is append-only', async () => {
     const a = { id: 'a1', at: 1, kind: 'task_created', label: 'Created x', refId: 't1' };
     await assertSucceeds(setDoc(doc(alice(), 'users/alice/activity/a1'), a));
