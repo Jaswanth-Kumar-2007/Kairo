@@ -1,3 +1,4 @@
+import { pushTaskCreated } from '../lib/api';
 import { doc, increment, setDoc, writeBatch, type WriteBatch } from 'firebase/firestore';
 import {
   AcademicEventSchema, CourseSchema, GoalSchema, SemesterSchema, TaskSchema, TimetableEntrySchema, VaultItemSchema, completeTask,
@@ -73,6 +74,7 @@ export class Actions {
     this.applyReminders(b, base.id, planTaskReminders(base, this.tz, now, this.c.deviceId), now);
     this.log(b, 'task_created', `Created “${base.title}”`, base.id, now);
     this.commit(b, 'task');
+    pushTaskCreated(base.title);
     return base.id;
   }
 

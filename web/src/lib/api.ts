@@ -91,3 +91,22 @@ export async function vaultRemoveFile(path: string): Promise<void> {
 export async function askAssistant(input: { mode: AssistantMode; message: string; history: { role: 'user' | 'model'; text: string }[]; context: AssistantContext }): Promise<AssistantReply> {
   return call('/api/assistant/chat', { method: 'POST', json: input, timeoutMs: 60_000, ai: true });
 }
+
+// ---- push to the user's other devices (Android phone) ----
+const PUSH_KEY = 'kairo.push.fromHere';
+/** Off by default: tell my phone when I add a task on this device. */
+export const getPushFromHere = (): boolean => { try { return localStorage.getItem(PUSH_KEY) === '1'; } catch { return false; } };
+export const setPushFromHere = (on: boolean): void => { try { localStorage.setItem(PUSH_KEY, on ? '1' : '0'); } catch { /* ignore */ } };
+
+export async function pushSend(title: string, body: string, kind = 'info'): Promise<{ sent: number; removed: number; devices: number }> {
+  return call('/api/push/send', { method: 'POST', json: { title, body, kind }, timeoutMs: 15_000 });
+}
+/** Fire and forget; never bothers the user. */
+export function pushTaskCreated(title: string): void {
+  if (!getPushFromHere()) return;
+  pushSend('New task', title, 'task').catch(() => {});
+}
+/** Removes every push address of the account (used before account deletion). */
+export async function pushPurge(): Promise<void> {
+  try { await call('/api/push/register', { method: 'POST', json: { all: true, enabled: false }, timeoutMs: 15_000 }); } catch { /* best effort */ }
+}

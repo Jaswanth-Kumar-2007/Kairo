@@ -27,3 +27,11 @@ extension/test-results/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 worker/dist/
+
+# service-account keys: never commit
+*-firebase-adminsdk-*.json
+serviceAccount*.json
+.vercel/
+
+.vercel
+.env*

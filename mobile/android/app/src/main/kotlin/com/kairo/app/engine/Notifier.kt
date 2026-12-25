@@ -23,9 +23,14 @@ object Notifier {
     const val EXTRA_ROUTE = "kairo_route"
     const val EXTRA_REMINDER = "kairo_reminder_id"
 
+    const val CH_PUSH = "kairo_push"
+
     fun ensureChannels(ctx: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(NotificationChannel(CH_PUSH, "From your other devices", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Short messages sent by Kairo on your other devices, such as a task added on the web"
+        })
         nm.createNotificationChannel(NotificationChannel(CH_REMINDERS, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Task deadlines, classes and events"; enableVibration(true)
         })

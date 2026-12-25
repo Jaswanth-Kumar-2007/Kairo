@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { collection, getDocs, writeBatch } from 'firebase/firestore';
 import { deleteUser, EmailAuthProvider, reauthenticateWithCredential, signOut } from 'firebase/auth';
 import { isValidTimeZone, type Preferences } from '@kairo/contracts';
+import { getPushFromHere, pushPurge, pushSend, setPushFromHere } from '../lib/api';
 import { auth, db } from '../lib/firebase';
 import { useData } from '../data/store';
 import { lifecycle } from '../data/lifecycle';
@@ -66,6 +67,7 @@ export function SettingsPage() {
             <Field label="From"><input className="input" type="time" value={minToHHMM(draft.quietHours.startMin)} onChange={(e) => e.target.value && set('quietHours', { ...draft.quietHours, startMin: hhmmToMin(e.target.value) })} /></Field>
             <Field label="Until"><input className="input" type="time" value={minToHHMM(draft.quietHours.endMin)} onChange={(e) => e.target.value && set('quietHours', { ...draft.quietHours, endMin: hhmmToMin(e.target.value) })} /></Field></div>}
         </section>
+        <PushSection />
         <AiKeySection />
         {isDesktop() && <DesktopSection />}
         <section className="stack"><h2>Account</h2>
@@ -98,6 +100,7 @@ function DeleteAccount({ onClose }: { onClose: () => void }) {
         const path = (d.data().file as { path?: string } | null)?.path;
         if (path) await vaultRemoveFile(path);
       }
+      await pushPurge();
       // Delete all of the user's documents first (security rules only allow tombstoned deletes for core docs,
       // so tombstone then purge in two passes), then the auth user.
       for (const name of COLLECTIONS) {
@@ -195,6 +198,24 @@ function AiKeySection() {
         <button className="btn" disabled={!value.trim()} onClick={() => { try { setAiKey(value); setCurrent(getAiKey()); setValue(''); } catch (e) { setError((e as Error).message); } }}>Save key</button>
         {current && <button className="btn" onClick={() => { clearAiKey(); setCurrent(null); }}>Remove key</button>}
       </div>
+    </section>
+  );
+}
+
+function PushSection() {
+  const [on, setOn] = useState(getPushFromHere());
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="stack"><h2>Push to my phone</h2>
+      <div className="muted small">The Android app gets a short message from this device (for example “New task”), even when it is closed. Turn it on in the Android app’s Settings first. Reminders do not depend on this: they come from alarms on the phone itself.</div>
+      <label className="check"><input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); setPushFromHere(e.target.checked); }} /> Tell my phone when I add a task here</label>
+      <div className="row"><button className="btn" disabled={busy} onClick={async () => {
+        setBusy(true); setNote('');
+        try { const r = await pushSend('Kairo test', 'Push is working. This came from the website.', 'test'); setNote(r.sent > 0 ? `Sent to ${r.sent} device${r.sent === 1 ? '' : 's'}.` : 'No device received it. Open the Android app and turn push on in its Settings.'); }
+        catch (e) { setNote((e as Error).message); } finally { setBusy(false); }
+      }}>Send a test to my phone</button></div>
+      {note && <div role="status" className="muted small">{note}</div>}
     </section>
   );
 }

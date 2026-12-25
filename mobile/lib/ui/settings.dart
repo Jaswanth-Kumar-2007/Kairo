@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../data/push.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../core/models.dart';
@@ -70,11 +71,13 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
               ]),
               const SectionTitle('Reminder health'),
               _healthSection(context),
+              const SectionTitle('Push notifications'),
+              const _PushTile(),
               const SectionTitle('AI key (optional)'),
               const AiKeyTile(),
               const SectionTitle('Account'),
               Row(children: [
-                OutlinedButton(onPressed: () async { await Native.setUser(null); await FirebaseAuth.instance.signOut(); }, child: const Text('Sign out')),
+                OutlinedButton(onPressed: () async { await Push.unregister(); await Native.setUser(null); await FirebaseAuth.instance.signOut(); }, child: const Text('Sign out')),
                 const SizedBox(width: 10),
                 OutlinedButton(onPressed: () => _deleteAccount(context, s), style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error), child: const Text('Delete account…')),
               ]),
@@ -125,6 +128,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
       final u = FirebaseAuth.instance.currentUser!;
       await u.reauthenticateWithCredential(EmailAuthProvider.credential(email: u.email!, password: pw.text));
       await s.purgeAllData();
+      await Push.unregisterAll();
       await Native.setUser(null);
       await u.delete();
     } on FirebaseAuthException catch (e) {
@@ -175,6 +179,35 @@ class _AiKeyTileState extends State<AiKeyTile> {
         const SizedBox(width: 8),
         if (_current != null) OutlinedButton(onPressed: () async { await AiKey.clear(); if (mounted) setState(() => _current = null); }, child: const Text('Remove key')),
       ]),
+    ]);
+  }
+}
+
+/// Messages from your other devices (for example "New task" when you add one on the web). Reminders do not depend on this:
+/// they come from alarms on the phone itself.
+class _PushTile extends StatefulWidget {
+  const _PushTile();
+  @override
+  State<_PushTile> createState() => _PushTileState();
+}
+
+class _PushTileState extends State<_PushTile> {
+  bool _on = true, _busy = false;
+  String? _note;
+  @override
+  void initState() { super.initState(); Push.enabled().then((v) { if (mounted) setState(() => _on = v); }); }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: .6);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SwitchListTile(
+        key: const Key('push-switch'), contentPadding: EdgeInsets.zero, title: const Text('Messages from my other devices'),
+        subtitle: const Text('Needs internet. Your phone shares a push address with Kairo’s server; no content is stored there.'),
+        value: _on, onChanged: _busy ? null : (v) async { setState(() { _on = v; _busy = true; _note = null; }); final e = await Push.setEnabled(v); if (mounted) setState(() { _busy = false; _note = e; }); },
+      ),
+      Row(children: [OutlinedButton(key: const Key('push-test'), onPressed: _busy || !_on ? null : () async { setState(() { _busy = true; _note = null; }); final m = await Push.test(); if (mounted) setState(() { _busy = false; _note = m; }); }, child: const Text('Send a test to my devices'))]),
+      if (_note != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_note!, key: const Key('push-note'), style: TextStyle(color: muted, fontSize: 12.5))),
     ]);
   }
 }

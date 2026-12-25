@@ -8,6 +8,8 @@ import { handle as keepalive } from '../cron/keepalive';
 import { handle as vaultUpload } from '../vault/upload-url';
 import { handle as vaultDownload } from '../vault/download-url';
 import { handle as vaultDelete } from '../vault/delete';
+import { handle as pushRegister } from '../push/register';
+import { handle as pushSend } from '../push/send';
 import { fakeStorage } from './fake-supabase';
 
 if (existsSync('../.env')) process.loadEnvFile('../.env');
@@ -65,6 +67,7 @@ async function toRequest(req: IncomingMessage): Promise<Request> {
 const routes: Record<string, (r: Request) => Promise<Response>> = {
   '/api/health': health, '/api/schedule/extract': extract, '/api/assistant/chat': assistantChat, '/api/cron/keepalive': keepalive,
   '/api/vault/upload-url': vaultUpload, '/api/vault/download-url': vaultDownload, '/api/vault/delete': vaultDelete,
+  '/api/push/register': pushRegister, '/api/push/send': pushSend,
 };
 
 createServer(async (req, res) => {

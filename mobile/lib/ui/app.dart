@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../core/native.dart';
+import '../data/push.dart';
 import '../data/store.dart';
 import 'auth.dart';
 import 'assistant.dart';
@@ -38,6 +39,7 @@ class _KairoAppState extends State<KairoApp> {
     _store = null;
     if (u != null) {
       Native.setUser(u.uid).catchError((_) {});
+      Push.sync();
       final s = AppStore(u.uid, widget.deviceId, u.displayName);
       _errs = s.errors.stream.listen((m) => _messenger.currentState?.showSnackBar(SnackBar(content: Text(m), behavior: SnackBarBehavior.floating)));
       _store = s;

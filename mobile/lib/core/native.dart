@@ -34,6 +34,8 @@ class Native {
   static Future<List<Map<String, String>>> listApps() async => [for (final m in (await _ch.invokeMethod('listApps')) as List) Map<String, String>.from(m as Map)];
   static Future<List<({String pkg, String label, int ms})>> usageToday() async =>
       [for (final m in (await _ch.invokeMethod('usageToday')) as List) (pkg: (m as Map)['pkg'] as String, label: m['label'] as String, ms: (m['ms'] as num).toInt())];
+  static Future<String?> pushToken() => _ch.invokeMethod<String>('pushToken');
+  static Future<void> pushForget() => _ch.invokeMethod('pushForget');
   static Future<String?> takeRoute() async => await _ch.invokeMethod<String>('takeRoute');
   static Future<String> debugState() async => await _ch.invokeMethod<String>('debugState') ?? '[]';
 }

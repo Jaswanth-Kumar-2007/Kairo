@@ -21,6 +21,7 @@ object Fire {
                 .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
                 .setApplicationId(BuildConfig.FIREBASE_APP_ID)
                 .setApiKey(BuildConfig.FIREBASE_API_KEY)
+                .setGcmSenderId(BuildConfig.FIREBASE_APP_ID.split(':').getOrNull(1) ?: "") // the project number inside the app id; FCM needs it
                 .build())
         }
         if (BuildConfig.USE_EMULATORS) {

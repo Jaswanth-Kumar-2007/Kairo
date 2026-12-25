@@ -34,6 +34,14 @@ class MainActivity : FlutterActivity() {
                     "config" -> result.success(mapOf(
                         "useEmulators" to BuildConfig.USE_EMULATORS, "deviceId" to prefs.deviceId,
                         "timezone" to java.util.TimeZone.getDefault().id, "sdk" to Build.VERSION.SDK_INT))
+                    "pushToken" -> Thread {
+                        val tok = runCatching { com.kairo.app.engine.Fire.await(com.google.firebase.messaging.FirebaseMessaging.getInstance().token, 20_000) }.getOrNull()
+                        runOnUiThread { result.success(tok) }
+                    }.start()
+                    "pushForget" -> Thread {
+                        runCatching { com.kairo.app.engine.Fire.await(com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken(), 20_000) }
+                        runOnUiThread { result.success(null) }
+                    }.start()
                     "setUser" -> {
                         val uid = call.argument<String?>("uid")
                         if (uid == null) { ReminderEngine.clearAll(ctx); prefs.uid = null; ReconcileWorker.cancel(ctx) }

@@ -36,6 +36,10 @@
         <service android:name=".engine.FocusGuard$GuardService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Shows a reminder of the user's goal when they open an app they chose to avoid during a focus session" />
         </service>
+        <service android:name=".engine.PushService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="kairo_push" />
         <receiver android:name=".receivers.AlarmReceiver" android:exported="false" />
         <receiver android:name=".receivers.ActionReceiver" android:exported="false" />
         <receiver android:name=".receivers.BootReceiver" android:exported="true">

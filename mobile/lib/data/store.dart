@@ -10,6 +10,7 @@ import 'api.dart';
 import '../core/focus.dart';
 import 'focus_controller.dart';
 import 'guard.dart';
+import 'push.dart';
 
 class ValidationError implements Exception {
   ValidationError(this.message);
@@ -175,6 +176,7 @@ class AppStore extends ChangeNotifier {
     _applyReminders(b, t.id, planTaskReminders(t, tz, now), now);
     _log(b, 'task_created', 'Created “${t.title}”', t.id, now);
     _commit(b, 'task');
+    Push.notifyOthers('New task', t.title, kind: 'task');
     return t.id;
   }
 
