@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'recurrence.dart';
+import 'time.dart';
 
 const taskCategories = ['academics', 'career', 'learning', 'personal', 'projects', 'opensource', 'clubs', 'general'];
 const categoryLabel = {
@@ -280,4 +281,64 @@ int goalProgress(Goal g, List<Task> tasks) {
   final linked = tasks.where((t) => t.goalId == g.id && t.status != 'cancelled').toList();
   if (linked.isEmpty) return g.manualProgress;
   return (linked.where((t) => t.status == 'completed').length / linked.length * 100).round();
+}
+
+
+// ---------------------------------------------------------------- vault, import, assistant
+
+const vaultMimeTypes = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'text/plain', 'text/markdown'];
+const vaultMaxFileBytes = 12000000;
+/// The /api import route accepts about 3 MB (Vercel body limit once base64-encoded).
+const importMaxFileBytes = 3000000;
+
+class VaultFile {
+  VaultFile({required this.path, required this.name, required this.mimeType, required this.sizeBytes});
+  final String path, name, mimeType;
+  final int sizeBytes;
+  factory VaultFile.fromMap(Map m) => VaultFile(path: m['path'], name: m['name'], mimeType: m['mimeType'], sizeBytes: _i(m['sizeBytes']) ?? 0);
+  Map<String, dynamic> toMap() => {'path': path, 'name': name, 'mimeType': mimeType, 'sizeBytes': sizeBytes};
+}
+
+class VaultItem {
+  VaultItem({required this.id, required this.kind, required this.title, this.body = '', this.tags = const [], this.courseId, this.file, this.updatedAt = 0});
+  final String id;
+  String kind, title, body;
+  List<String> tags;
+  String? courseId;
+  VaultFile? file;
+  int updatedAt;
+  factory VaultItem.fromMap(Map<String, dynamic> m) => VaultItem(
+      id: m['id'], kind: m['kind'] ?? 'note', title: m['title'] ?? '', body: m['body'] ?? '', tags: _list<String>(m['tags']), courseId: m['courseId'],
+      file: m['file'] == null ? null : VaultFile.fromMap(m['file'] as Map), updatedAt: _i(m['updatedAt']) ?? 0);
+  Map<String, dynamic> editable() => {'kind': kind, 'title': title, 'body': body, 'tags': tags, 'courseId': courseId, 'file': file?.toMap()};
+}
+
+/// One class proposed by OCR/AI. Never saved directly: the user reviews it first.
+class ProposedClass {
+  ProposedClass({required this.title, this.courseCode = '', this.courseName = '', this.kind = 'lecture', required this.weekday, required this.startMin, required this.endMin, this.room = '', this.faculty = ''});
+  String title, courseCode, courseName, kind, room, faculty;
+  int weekday, startMin, endMin;
+  bool include = true;
+  String? clash;
+  factory ProposedClass.fromMap(Map<String, dynamic> m) => ProposedClass(
+      title: m['title'] ?? '', courseCode: m['courseCode'] ?? '', courseName: m['courseName'] ?? '', kind: entryKinds.contains(m['kind']) ? m['kind'] : 'lecture',
+      weekday: _i(m['weekday']) ?? 1, startMin: _i(m['startMin']) ?? 0, endMin: _i(m['endMin']) ?? 0, room: m['room'] ?? '', faculty: m['faculty'] ?? '');
+}
+
+/// A change the assistant proposes. Nothing is applied until the user confirms it.
+class AssistantAction {
+  AssistantAction({required this.type, this.title = '', this.dueLocal, this.priority = 'medium', this.notes = '', this.taskId = '', this.body = ''});
+  final String type, title, priority, notes, taskId, body;
+  final String? dueLocal;
+  factory AssistantAction.fromMap(Map<String, dynamic> m) => AssistantAction(
+      type: m['type'] ?? '', title: m['title'] ?? '', dueLocal: m['dueLocal'] as String?, priority: priorities.contains(m['priority']) ? m['priority'] : 'medium',
+      notes: m['notes'] ?? '', taskId: m['taskId'] ?? '', body: m['body'] ?? '');
+}
+
+/// 'YYYY-MM-DDTHH:mm' in the user's zone -> epoch ms (null if malformed).
+int? localToEpoch(String? v, String zone) {
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$').firstMatch(v ?? '');
+  if (m == null) return null;
+  final n = [for (var i = 1; i <= 5; i++) int.parse(m.group(i)!)];
+  return zonedToEpoch(n[0], n[1], n[2], n[3], n[4], zone);
 }

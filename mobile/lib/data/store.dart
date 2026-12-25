@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../core/models.dart';
 import '../core/native.dart';
 import '../core/time.dart';
+import 'api.dart';
 
 class ValidationError implements Exception {
   ValidationError(this.message);
@@ -32,6 +33,7 @@ class AppStore extends ChangeNotifier {
   List<Entry> entries = [];
   List<AcademicEvent> events = [];
   List<Reminder> reminders = [];
+  List<VaultItem> vault = [];
   List<Map<String, dynamic>> activity = [];
   Prefs prefs;
   final _loaded = <String>{};
@@ -40,7 +42,7 @@ class AppStore extends ChangeNotifier {
   final errors = StreamController<String>.broadcast();
   int now = DateTime.now().millisecondsSinceEpoch;
 
-  static const _keys = ['tasks', 'goals', 'semesters', 'courses', 'entries', 'events', 'reminders', 'activity', 'prefs'];
+  static const _keys = ['tasks', 'goals', 'semesters', 'courses', 'entries', 'events', 'reminders', 'activity', 'vault', 'prefs'];
   bool get ready => _keys.every(_loaded.contains);
   String get tz => prefs.timezone;
 
@@ -75,6 +77,7 @@ class AppStore extends ChangeNotifier {
       _syncDebounce?.cancel();
       _syncDebounce = Timer(const Duration(milliseconds: 400), () => Native.syncReminders(d).catchError((_) {}));
     });
+    listen('vault', live('vaultItems'), (d) => vault = d.map(VaultItem.fromMap).toList());
     listen('activity', _col('activity').orderBy('at', descending: true).limit(40), (d) => activity = d);
 
     _subs.add(_ref('preferences', 'main').snapshots(includeMetadataChanges: true).listen((s) async {
@@ -364,6 +367,93 @@ class AppStore extends ChangeNotifier {
     _commit(b, 'event deletion');
   }
 
+  // ---------------------------------------------------------------- schedule import
+
+  static const _palette = ['#e0561b', '#2f7d4f', '#3b6fd4', '#a24bc4', '#c28a10', '#0f8b8d', '#c2372e', '#6b7280'];
+
+  /// Marks proposed rows that would overlap a class that already exists (they start unticked, like on the web).
+  void markClashes(List<ProposedClass> items) {
+    for (final it in items) {
+      final probe = Entry(id: '_probe', title: it.title, kind: it.kind, weekday: it.weekday, startMin: it.startMin, endMin: it.endMin);
+      it.clash = overlap(probe);
+      if (it.clash != null) it.include = false;
+    }
+  }
+
+  /// Saves reviewed rows in ONE atomic batch (courses, classes, reminders). Everything is validated before the first write,
+  /// so a bad row cannot leave a half-imported timetable.
+  ({int courses, int classes}) importSchedule(List<ProposedClass> items, int? remindBeforeMin, String? semesterId) {
+    if (items.isEmpty) throw ValidationError('Nothing selected to import.');
+    if (items.length > 100) throw ValidationError('Import at most 100 classes at a time.');
+    final now = DateTime.now().millisecondsSinceEpoch;
+    String norm(String v) => v.trim().toLowerCase();
+    final known = [...courses];
+    final created = <Course>[];
+    final planned = <(Entry, String)>[];
+    for (final it in items) {
+      if (it.title.trim().isEmpty) throw ValidationError('Every class needs a title.');
+      if (it.endMin <= it.startMin || it.startMin < 0 || it.endMin > 1440) throw ValidationError('“${it.title}”: end time must be after the start time.');
+      if (it.weekday < 1 || it.weekday > 7) throw ValidationError('“${it.title}”: pick a weekday.');
+      String? courseId;
+      var label = it.title;
+      if (it.kind != 'break' && (it.courseCode.trim().isNotEmpty || it.courseName.trim().isNotEmpty)) {
+        Course? c;
+        for (final x in known) {
+          if ((it.courseCode.trim().isNotEmpty && norm(x.code) == norm(it.courseCode)) || (it.courseCode.trim().isEmpty && norm(x.name) == norm(it.courseName))) {
+            c = x;
+            break;
+          }
+        }
+        if (c == null) {
+          final name = it.courseName.trim().isEmpty ? it.title : it.courseName.trim();
+          c = Course(id: newId('c'), semesterId: semesterId, code: it.courseCode.trim(), name: name.length > 120 ? name.substring(0, 120) : name, faculty: it.faculty.trim(), color: _palette[known.length % _palette.length]);
+          known.add(c);
+          created.add(c);
+        }
+        courseId = c.id;
+        label = c.label;
+      }
+      planned.add((
+        Entry(id: newId('e'), courseId: courseId, title: it.title.trim(), kind: it.kind, weekday: it.weekday, startMin: it.startMin, endMin: it.endMin, room: it.room.trim(), faculty: it.faculty.trim(), remindBeforeMin: it.kind == 'break' ? null : remindBeforeMin, tz: tz),
+        label,
+      ));
+    }
+    final b = _db.batch();
+    for (final c in created) {
+      b.set(_ref('courses', c.id), _full(c.id, now, c.editable()));
+    }
+    for (final (e, label) in planned) {
+      b.set(_ref('timetableEntries', e.id), _full(e.id, now, e.editable()));
+      _applyReminders(b, e.id, planClassReminder(e, label, now), now);
+    }
+    _log(b, 'entry_created', 'Imported ${planned.length} classes from a schedule', null, now);
+    _commit(b, 'schedule import');
+    return (courses: created.length, classes: planned.length);
+  }
+
+  // ---------------------------------------------------------------- knowledge vault
+
+  /// Creates or edits a vault entry. For a file, its bytes are already in storage when this is called.
+  String saveVaultItem(VaultItem? prev, VaultItem v) {
+    if (v.title.trim().isEmpty) throw ValidationError('Give it a title.');
+    if (v.kind == 'file' && v.file == null) throw ValidationError('Choose a file.');
+    v.title = v.title.trim();
+    v.tags = {...v.tags.map((t) => t.trim().toLowerCase()).where((t) => t.isNotEmpty)}.take(20).toList();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final b = _db.batch();
+    _upsert(b, 'vaultItems', v.id, prev?.editable(), v.editable(), now);
+    _commit(b, 'vault item');
+    return v.id;
+  }
+
+  /// Tombstones the entry; the caller removes the stored file afterwards (best effort, idempotent).
+  void deleteVaultItem(VaultItem v) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final b = _db.batch();
+    b.update(_ref('vaultItems', v.id), {'deletedAt': now, ..._meta(now)});
+    _commit(b, 'vault deletion');
+  }
+
   // ---------------------------------------------------------------- settings
 
   void savePrefs(Prefs p) {
@@ -385,7 +475,13 @@ class AppStore extends ChangeNotifier {
 
   /// Deletes every document of the account (tombstone first where rules require it), then the caller deletes the user.
   Future<void> purgeAllData() async {
-    const names = ['tasks', 'goals', 'semesters', 'courses', 'timetableEntries', 'academicEvents', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
+    const names = ['vaultItems', 'tasks', 'goals', 'semesters', 'courses', 'timetableEntries', 'academicEvents', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
+    // Stored files first: if this fails the account is left intact and the user can retry.
+    final api = Api();
+    for (final d in (await _col('vaultItems').get()).docs) {
+      final f = d.data()['file'];
+      if (f is Map && f['path'] is String) await api.vaultRemove(f['path'] as String);
+    }
     for (final n in names) {
       final snap = await _col(n).get();
       for (var i = 0; i < snap.docs.length; i += 400) {

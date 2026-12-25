@@ -24,7 +24,16 @@ All pictures below were taken from a local build running against the Firebase em
 | ![Goals](docs/images/goals.png) **Goals**: progress derived from linked tasks | ![Vault](docs/images/vault.png) **Knowledge Vault**: notes and files, tags, search |
 | ![Assistant](docs/images/assistant.png) **Assistant**: proposes changes, nothing happens until you confirm | ![Dark mode](docs/images/dashboard-dark.png) **Dark theme** |
 
-<p align="center"><img src="docs/images/dashboard-mobile.png" alt="Dashboard on a phone-width screen" width="280"><br><sub>Phone-width layout</sub></p>
+<p align="center"><img src="docs/images/dashboard-mobile.png" alt="Dashboard on a phone-width screen" width="240"><br><sub>Web at phone width</sub></p>
+
+**Android app** (emulator screenshots, local test data and a scripted stand-in for Gemini):
+
+<p align="center">
+  <img src="docs/images/android-assistant.png" alt="Android assistant with a proposal" width="200">
+  <img src="docs/images/android-import-review.png" alt="Android schedule import review" width="200">
+  <img src="docs/images/android-vault.png" alt="Android Knowledge Vault" width="200">
+  <img src="docs/images/android-planner.png" alt="Android planner" width="200">
+</p>
 
 ## Every feature, and how far it really is
 
@@ -37,14 +46,14 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 | Tasks: create, edit, delete, complete, search, filter, sort | Tested | Built | Quick add from the dashboard |
 | Recurring tasks (daily, weekly, monthly, custom) | Tested | Built | Next-occurrence logic is golden-tested in TypeScript, Kotlin and Dart |
 | Categories, priorities, tags, estimates, links to courses and goals | Tested | Built | |
-| Knowledge Vault: notes and files (PNG, JPEG, WebP, PDF, text), tags, course link, search | Tested | Planned | Files in a private Supabase bucket via signed URLs, 12 MB per file, 50 MB per user |
+| Knowledge Vault: notes and files (PNG, JPEG, WebP, PDF, text), tags, course link, search | Tested | Verified (emulator, local API) | Files in a private Supabase bucket via signed URLs, 12 MB per file, 50 MB per user |
 | Offline create, sync on reconnect | Tested | Planned | Firestore offline cache |
 
 ### Academics
 | Feature | Web | Android | Notes |
 |---|---|---|---|
 | Semesters, courses, weekly timetable, exams and events, overlap guard | Tested | Built | |
-| **Schedule import**: photo, PDF or pasted text → review → one atomic save | Tested (fake Gemini) and tried on real Gemini | Planned | 5/5 rows on pasted text, 8/8 on a drawn grid. Not yet tried on messy, handwritten or scanned timetables. Big files go to the Render worker |
+| **Schedule import**: photo, PDF or pasted text → review → one atomic save | Tested (fake Gemini) and tried on real Gemini | Verified (emulator, pasted text, local API with fake Gemini) | 5/5 rows on pasted text, 8/8 on a drawn grid. Not yet tried on messy, handwritten or scanned timetables. Big files go to the Render worker |
 | Weekly class reminders that advance themselves | Tested (unit) | Tested (unit) | No real class-time delivery run yet |
 
 ### Execute
@@ -56,6 +65,8 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 | Light and dark theme, phone-width layout | Tested | Built | |
 
 ### Understand: the assistant
+Also on Android (Assistant tab). Android was exercised on an emulator against a local API with a scripted stand-in for Gemini: ask, propose, confirm, and the task appears only after Confirm.
+
 | Feature | Web | Notes |
 |---|---|---|
 | **Ask**: "what is due this week?", "what is overdue?" | Tested | Answers only from your own data; says so when it does not know |
@@ -70,7 +81,7 @@ The assistant sends your open tasks, this week's classes, near events, goals and
 | Surface | Status | Notes |
 |---|---|---|
 | **Web** (React) on Vercel | Live | https://kairo-pi-sepia.vercel.app |
-| **Android** (Flutter + Kotlin) | Release APK builds, installs and launches on an emulator | No physical phone tried. No import, vault or assistant screen yet. Signed with the debug key, so not Play-ready |
+| **Android** (Flutter + Kotlin) | Assistant, schedule import and Vault screens verified on an emulator; release APK builds | No physical phone tried. Emulator runs used local Firebase emulators and a local API, not the live site. Files over 3 MB cannot be imported on Android yet (web only). Signed with the debug key, so not Play-ready |
 | **Browser extension** (Edge / Chrome, MV3) | Tested (Edge) | Popup: sign in, quick add, today, upcoming, complete. No background reminders or badge yet |
 | **Desktop** (Tauri 2, Windows and Linux) | Windows `app.exe` runs; installers built by CI | Installers were never installed. Linux was never run. Unsigned, so SmartScreen will warn |
 | **Release `v0.1.0`** (draft) | Installers, extension zip and APK attached | |
@@ -86,7 +97,7 @@ The assistant sends your open tasks, this week's classes, near events, goals and
 | CI (typecheck, tests, builds, Flutter, Gradle) | Green on GitHub |
 
 ### Not built yet
-Gmail integration · focus mode and app-usage tracking (Android) · voice capture · reminders from the desktop app and the extension while closed · assistant, import and vault on Android · push notifications · real-account walkthrough on every client.
+Gmail integration · focus mode and app-usage tracking (Android) · voice capture · reminders from the desktop app and the extension while closed · push notifications · real-account walkthrough on every client.
 
 ## Ideas welcome
 

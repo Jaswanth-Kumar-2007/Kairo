@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../core/models.dart';
 import '../core/time.dart';
 import '../data/store.dart';
+import 'import.dart';
+import 'more.dart';
 import 'widgets.dart';
 
 const _colors = ['#e0561b', '#2f7d4f', '#3b6fd4', '#a24bc4', '#c28a10', '#0f8b8d', '#c2372e', '#6b7280'];
@@ -28,7 +30,7 @@ class _PlannerScreenState extends State<PlannerScreen> with SingleTickerProvider
     _day ??= todayWd;
     final tab = _tabs.index;
     return Scaffold(
-      appBar: AppBar(title: const Text('Planner'), bottom: TabBar(controller: _tabs, tabs: const [Tab(text: 'Week'), Tab(text: 'Day'), Tab(text: 'Events'), Tab(text: 'Courses')])),
+      appBar: AppBar(title: const Text('Planner'), actions: [IconButton(tooltip: 'Import schedule', icon: const Icon(Icons.upload_file), onPressed: () async { final r = await openScreen<({int courses, int classes})>(context, const ImportScreen()); if (r != null && context.mounted) toast(context, 'Added ${r.classes} classes${r.courses > 0 ? ' and ${r.courses} courses' : ''}.'); })], bottom: TabBar(controller: _tabs, tabs: const [Tab(text: 'Week'), Tab(text: 'Day'), Tab(text: 'Events'), Tab(text: 'Courses')])),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),
         label: Text(['Class', 'Class', 'Event', 'Course'][tab]),

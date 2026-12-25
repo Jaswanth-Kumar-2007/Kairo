@@ -71,6 +71,14 @@ createServer(async (req, res) => {
   const handler = routes[(req.url ?? '').split('?')[0]!];
   const isFake = fakeSupabase && (req.url ?? '').startsWith('/storage/v1/');
   const out = isFake ? await fakeStorage(await toRequest(req), new URL(`http://localhost${req.url}`)) : handler ? await handler(await toRequest(req)) : new Response('{"error":"not_found"}', { status: 404, headers: { 'content-type': 'application/json' } });
-  res.writeHead(out.status, Object.fromEntries(out.headers));
-  res.end(Buffer.from(await out.arrayBuffer()));
+  // An Android emulator reaches this machine at 10.0.2.2, so signed links given to clients must name that host (KAIRO_PUBLIC_URL).
+  const publicUrl = process.env.KAIRO_PUBLIC_URL;
+  let payload = Buffer.from(await out.arrayBuffer());
+  const headers = Object.fromEntries(out.headers);
+  if (publicUrl && String(headers['content-type'] ?? '').includes('json')) {
+    payload = Buffer.from(payload.toString('utf8').split(`http://localhost:${process.env.API_PORT ?? 8787}`).join(publicUrl));
+    delete headers['content-length'];
+  }
+  res.writeHead(out.status, headers);
+  res.end(payload);
 }).listen(Number(process.env.API_PORT ?? 8787), () => console.log(`api dev server on :${process.env.API_PORT ?? 8787}`));

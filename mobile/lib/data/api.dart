@@ -1,0 +1,106 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import '../core/models.dart';
+
+class ApiException implements Exception {
+  ApiException(this.status, this.message);
+  final int status;
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// Kairo's own /api (Vercel). Release builds use the live site. Debug builds use a local dev server on the host
+/// machine (reachable from the Android emulator at 10.0.2.2) because debug builds also talk to the Firebase emulators,
+/// whose tokens the live API would rightly refuse. Override with --dart-define=KAIRO_API=...
+const String apiBase = String.fromEnvironment('KAIRO_API', defaultValue: kReleaseMode ? 'https://kairo-pi-sepia.vercel.app' : 'http://10.0.2.2:8787');
+
+class Api {
+  Api({http.Client? client, Future<String?> Function()? token, String? base})
+      : _http = client ?? http.Client(),
+        _token = token ?? (() async => FirebaseAuth.instance.currentUser?.getIdToken()),
+        _base = base ?? apiBase;
+  final http.Client _http;
+  final Future<String?> Function() _token;
+  final String _base;
+
+  Future<Map<String, dynamic>> call(String path, Map<String, dynamic> body, {Duration timeout = const Duration(seconds: 60)}) async {
+    final t = await _token();
+    if (t == null) throw ApiException(401, 'Sign in again to use this.');
+    http.Response res;
+    try {
+      res = await _http.post(Uri.parse('$_base$path'), headers: {'content-type': 'application/json', 'authorization': 'Bearer $t'}, body: jsonEncode(body)).timeout(timeout);
+    } on TimeoutException {
+      throw ApiException(0, 'The server did not respond in time. Try again.');
+    } catch (_) {
+      throw ApiException(0, 'Could not reach Kairo. Check your connection and try again.');
+    }
+    Map<String, dynamic> j;
+    try {
+      j = Map<String, dynamic>.from(jsonDecode(res.body) as Map);
+    } catch (_) {
+      j = {};
+    }
+    if (res.statusCode >= 400) {
+      throw ApiException(res.statusCode, (j['message'] as String?) ?? (res.statusCode == 401 ? 'Sign in again to use this.' : 'Something went wrong (${res.statusCode}).'));
+    }
+    return j;
+  }
+
+  // ---- schedule import ----
+  Future<({List<ProposedClass> classes, List<String> warnings})> _parse(Map<String, dynamic> j) async => (
+        classes: (j['classes'] as List? ?? const []).map((c) => ProposedClass.fromMap(Map<String, dynamic>.from(c as Map))).toList(),
+        warnings: (j['warnings'] as List? ?? const []).cast<String>(),
+      );
+
+  Future<({List<ProposedClass> classes, List<String> warnings})> extractScheduleText(String text) async => _parse(await call('/api/schedule/extract', {'text': text}, timeout: const Duration(seconds: 70)));
+
+  Future<({List<ProposedClass> classes, List<String> warnings})> extractScheduleFile(Uint8List bytes, String mimeType) async {
+    if (bytes.length > importMaxFileBytes) throw ApiException(413, 'That file is over 3 MB. Crop it, lower the resolution, or paste the text instead. (Bigger files are supported on the web app.)');
+    return _parse(await call('/api/schedule/extract', {'mimeType': mimeType, 'dataBase64': base64Encode(bytes)}, timeout: const Duration(seconds: 70)));
+  }
+
+  // ---- vault files (bytes live in Supabase Storage; the server only hands out signed links) ----
+  Future<VaultFile> uploadVaultFile(Uint8List bytes, String name, String mimeType) async {
+    if (!vaultMimeTypes.contains(mimeType)) throw ApiException(415, 'Use a PNG, JPEG, WebP, PDF, text or Markdown file.');
+    if (bytes.length > vaultMaxFileBytes) throw ApiException(413, 'That file is too large (12 MB maximum).');
+    final r = await call('/api/vault/upload-url', {'name': name, 'mimeType': mimeType, 'sizeBytes': bytes.length});
+    http.Response put;
+    try {
+      put = await _http.put(Uri.parse(r['uploadUrl'] as String), headers: {'content-type': mimeType}, body: bytes).timeout(const Duration(minutes: 3));
+    } catch (_) {
+      throw ApiException(0, 'The upload was interrupted. Check your connection and try again.');
+    }
+    if (put.statusCode >= 400) throw ApiException(put.statusCode, 'The upload failed. Try again.');
+    return VaultFile(path: r['path'] as String, name: name.length > 200 ? name.substring(0, 200) : name, mimeType: mimeType, sizeBytes: bytes.length);
+  }
+
+  Future<String> vaultDownloadUrl(String path) async => (await call('/api/vault/download-url', {'path': path}))['url'] as String;
+  Future<void> vaultRemove(String path) async => call('/api/vault/delete', {'path': path});
+
+  // ---- assistant ----
+  Future<({String reply, List<AssistantAction> actions, List<String> warnings})> ask({required String mode, required String message, required List<Map<String, String>> history, required Map<String, dynamic> context}) async {
+    final j = await call('/api/assistant/chat', {'mode': mode, 'message': message, 'history': history, 'context': context}, timeout: const Duration(seconds: 60));
+    return (
+      reply: (j['reply'] as String?) ?? '',
+      actions: (j['actions'] as List? ?? const []).map((a) => AssistantAction.fromMap(Map<String, dynamic>.from(a as Map))).toList(),
+      warnings: (j['warnings'] as List? ?? const []).cast<String>(),
+    );
+  }
+}
+
+String mimeFromName(String name) {
+  final n = name.toLowerCase();
+  if (n.endsWith('.png')) return 'image/png';
+  if (n.endsWith('.jpg') || n.endsWith('.jpeg')) return 'image/jpeg';
+  if (n.endsWith('.webp')) return 'image/webp';
+  if (n.endsWith('.pdf')) return 'application/pdf';
+  if (n.endsWith('.md') || n.endsWith('.markdown')) return 'text/markdown';
+  if (n.endsWith('.txt')) return 'text/plain';
+  return '';
+}

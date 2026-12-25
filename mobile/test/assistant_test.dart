@@ -1,0 +1,125 @@
+import 'dart:typed_data';
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:kairo/core/models.dart';
+import 'package:kairo/core/time.dart';
+import 'package:kairo/data/api.dart';
+import 'package:kairo/data/assistant_context.dart';
+import 'package:timezone/data/latest_all.dart' as tzdata;
+
+void main() {
+  setUpAll(tzdata.initializeTimeZones);
+  const tz = 'Asia/Kolkata';
+  late final int now; // a Friday; computed after the tz database is loaded
+  setUpAll(() => now = zonedToEpoch(2026, 12, 25, 10, 0, tz));
+
+  Map<String, dynamic> ctx({String query = ''}) => buildAssistantContext(
+        tasks: [
+          Task(id: 't1', title: 'Physics lab report', dueAt: zonedToEpoch(2026, 12, 26, 9, 0, tz), priority: 'high'),
+          Task(id: 't2', title: 'Done already', status: 'completed'),
+          Task(id: 't3', title: 'No date'),
+        ],
+        entries: [Entry(id: 'e1', title: 'Calculus', weekday: 2, startMin: 660, endMin: 720, room: 'L3'), Entry(id: 'e2', title: 'Lunch', kind: 'break', weekday: 2, startMin: 720, endMin: 780)],
+        events: [AcademicEvent(id: 'v1', title: 'Quiz', kind: 'quiz', startAt: now + 3 * 86400000), AcademicEvent(id: 'v2', title: 'Far away', startAt: now + 90 * 86400000)],
+        goals: [Goal.fromMap({'id': 'g1', 'title': 'GSoC', 'status': 'active', 'category': 'career', 'manualProgress': 35})],
+        vault: [
+          VaultItem(id: 'n1', kind: 'note', title: 'Exam tips', body: 'Start with past papers.', tags: ['exam']),
+          VaultItem(id: 'n2', kind: 'note', title: 'Recipes', body: 'Dal and rice.'),
+          VaultItem(id: 'f1', kind: 'file', title: 'Exam paper', file: VaultFile(path: 'u/x', name: 'p.pdf', mimeType: 'application/pdf', sizeBytes: 1)),
+        ],
+        courses: [], tz: tz, now: now, query: query,
+      );
+
+  test('context carries only open tasks, classes without breaks, near events and active goals, with real local dates', () {
+    final c = ctx();
+    expect(c['nowLocal'], '2026-12-25T10:00');
+    expect(c['weekday'], 'Friday');
+    final tasks = c['tasks'] as List;
+    expect(tasks.map((t) => t['id']), ['t1', 't3']); // completed task excluded, dated before undated
+    expect(tasks.first['dueLocal'], '2026-12-26T09:00');
+    expect(tasks.first['dueDay'], 'Saturday');
+    expect((c['classes'] as List).single['title'], 'Calculus');
+    expect((c['events'] as List).map((e) => e['title']), ['Quiz']);
+    expect((c['goals'] as List).single['progress'], 35);
+  });
+
+  test('only notes that match the question are included, and files are never sent', () {
+    expect(ctx()['notes'], isEmpty);
+    final n = ctx(query: 'what did I note about the exam?')['notes'] as List;
+    expect(n.map((x) => x['title']), ['Exam tips']);
+    expect(jsonEncode(ctx(query: 'exam paper')), isNot(contains('p.pdf')));
+  });
+
+  test('localToEpoch understands the assistant date format and rejects junk', () {
+    expect(localToEpoch('2026-12-26T09:00', tz), zonedToEpoch(2026, 12, 26, 9, 0, tz));
+    expect(localToEpoch('tomorrow', tz), isNull);
+    expect(localToEpoch(null, tz), isNull);
+  });
+
+  group('Api', () {
+    Api api(MockClient c) => Api(client: c, token: () async => 'tok', base: 'https://x.test');
+
+    test('sends the bearer token and parses proposals', () async {
+      late http.Request seen;
+      final a = api(MockClient((r) async {
+        seen = r;
+        return http.Response(jsonEncode({'reply': 'I can add that.', 'actions': [{'type': 'create_task', 'title': 'Call mom', 'dueLocal': '2026-12-27T18:00', 'priority': 'low', 'notes': ''}], 'warnings': []}), 200);
+      }));
+      final r = await a.ask(mode: 'capture', message: 'call mom sunday evening', history: [], context: {'tasks': []});
+      expect(seen.headers['authorization'], 'Bearer tok');
+      expect(seen.url.toString(), 'https://x.test/api/assistant/chat');
+      expect(r.actions.single.title, 'Call mom');
+      expect(r.actions.single.priority, 'low');
+    });
+
+    test('server errors become readable messages, network failures do too', () async {
+      final busy = api(MockClient((_) async => http.Response(jsonEncode({'error': 'busy', 'message': 'The AI service is busy right now. Try again in a moment.'}), 503)));
+      await expectLater(busy.ask(mode: 'chat', message: 'x', history: [], context: {}), throwsA(isA<ApiException>().having((e) => e.message, 'message', contains('busy'))));
+      final down = api(MockClient((_) async => throw http.ClientException('boom')));
+      await expectLater(down.extractScheduleText('x'), throwsA(isA<ApiException>().having((e) => e.status, 'status', 0)));
+    });
+
+    test('no token means a clear sign-in message and no request', () async {
+      var called = false;
+      final a = Api(client: MockClient((_) async { called = true; return http.Response('{}', 200); }), token: () async => null, base: 'https://x.test');
+      await expectLater(a.ask(mode: 'chat', message: 'x', history: [], context: {}), throwsA(isA<ApiException>().having((e) => e.status, 'status', 401)));
+      expect(called, isFalse);
+    });
+
+    test('schedule import parses classes; oversized files are refused before any request', () async {
+      final a = api(MockClient((_) async => http.Response(jsonEncode({'classes': [{'title': 'Calculus', 'courseCode': 'MA102', 'courseName': 'Calculus', 'kind': 'lecture', 'weekday': 2, 'startMin': 660, 'endMin': 720, 'room': 'L3', 'faculty': ''}], 'warnings': ['Row 4: skipped']}), 200)));
+      final r = await a.extractScheduleText('Tue 11-12 Calculus');
+      expect(r.classes.single.startMin, 660);
+      expect(r.warnings, ['Row 4: skipped']);
+      await expectLater(a.extractScheduleFile(List.filled(3000001, 1).let(), 'image/png'), throwsA(isA<ApiException>().having((e) => e.status, 'status', 413)));
+    });
+
+    test('vault upload: validates type and size locally, then asks for a signed URL and PUTs the bytes', () async {
+      final calls = <String>[];
+      final a = api(MockClient((r) async {
+        calls.add('${r.method} ${r.url.path}');
+        if (r.url.path == '/api/vault/upload-url') return http.Response(jsonEncode({'path': 'uid/abc-notes.txt', 'uploadUrl': 'https://store.test/put'}), 200);
+        return http.Response('{}', 200);
+      }));
+      await expectLater(a.uploadVaultFile(List.filled(3, 1).let(), 'x.exe', 'application/x-msdownload'), throwsA(isA<ApiException>().having((e) => e.status, 'status', 415)));
+      expect(calls, isEmpty);
+      final f = await a.uploadVaultFile(List.filled(11, 1).let(), 'notes.txt', 'text/plain');
+      expect(f.path, 'uid/abc-notes.txt');
+      expect(calls, ['POST /api/vault/upload-url', 'PUT /put']);
+    });
+  });
+
+  test('mimeFromName', () {
+    expect(mimeFromName('A.PNG'), 'image/png');
+    expect(mimeFromName('x.md'), 'text/markdown');
+    expect(mimeFromName('x.exe'), '');
+  });
+}
+
+extension on List<int> {
+  // ignore: unnecessary_this
+  Uint8List let() => Uint8List.fromList(this);
+}

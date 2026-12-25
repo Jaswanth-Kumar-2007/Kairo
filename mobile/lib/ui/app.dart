@@ -6,10 +6,10 @@ import 'package:flutter/material.dart';
 import '../core/native.dart';
 import '../data/store.dart';
 import 'auth.dart';
-import 'goals.dart';
+import 'assistant.dart';
 import 'home.dart';
 import 'planner.dart';
-import 'settings.dart';
+import 'more.dart';
 import 'tasks.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -112,7 +112,7 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) {
     final s = StoreScope.of(context);
     final offline = s.fromCache && s.ready;
-    final pages = [HomeScreen(goTo: (i) => setState(() => _tab = i)), const TasksScreen(), const PlannerScreen(), const GoalsScreen(), const SettingsScreen()];
+    final pages = [HomeScreen(goTo: (i) => setState(() => _tab = i)), const TasksScreen(), const PlannerScreen(), const AssistantScreen(), const MoreScreen()];
     return Scaffold(
       body: Column(children: [
         if (offline) Material(color: Theme.of(context).colorScheme.primary.withValues(alpha: .12), child: SafeArea(bottom: false, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Row(children: [const Icon(Icons.cloud_off, size: 16), const SizedBox(width: 8), const Expanded(child: Text('Offline. Changes are saved on this device and will sync later.', style: TextStyle(fontSize: 13)))])))),
@@ -124,8 +124,8 @@ class _MainShellState extends State<MainShell> {
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.checklist), label: 'Tasks'),
           NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Planner'),
-          NavigationDestination(icon: Icon(Icons.track_changes), label: 'Goals'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
+          NavigationDestination(icon: Icon(Icons.auto_awesome_outlined), selectedIcon: Icon(Icons.auto_awesome), label: 'Assistant'),
+          NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
         ],
       ),
     );
