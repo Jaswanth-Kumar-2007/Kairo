@@ -101,6 +101,17 @@ Get the files from the [latest release](https://github.com/Jaswanth-Kumar-2007/K
 
 > Builds are unsigned previews. Windows SmartScreen says *Windows protected your PC*: click **More info → Run anyway**. Android Play Protect may say the app is unrecognised (it uses a debug key): choose **Install anyway**.
 
+### Test account
+
+To try Kairo without signing up, use this shared demo account on any app (website, Android, Windows, Linux, extension):
+
+| | |
+|---|---|
+| Email | `kairo.tester@example.com` |
+| Password | `Kairo-test-c831f426e5` |
+
+It is public, so anyone can read and change what is in it: do not store anything personal there. Create your own account on the sign-in screen for real use.
+
 ### 1. Website
 Open **https://kairo-pi-sepia.vercel.app** in Chrome, Edge or Firefox and sign in. Anything you create here appears in every other app.
 
