@@ -14,12 +14,78 @@
 
 | | |
 |---|---|
+| [Tech stack](#tech-stack) · [Architecture](#architecture) | what it is built with and how the parts connect |
 | [Install and test](#install-and-test) | which file to download and how to install it |
-| [Tech stack](#tech-stack) | what it is built with |
 | [Features in detail](#features-in-detail) | what each part does |
 | [Feature status](#every-feature-and-how-far-it-really-is) | verified, tested or only built |
 | [Develop](#develop) | run, test and build from source |
 | [Documents](#documents) | design docs, security, decisions |
+
+## Tech stack
+
+<p align="center">
+  <img alt="React, TypeScript, Vite, Flutter, Dart, Kotlin, Rust, Tauri, Node.js, Firebase, Supabase, Vercel, Playwright, Docker, GitHub Actions" src="https://skillicons.dev/icons?i=react,ts,vite,flutter,dart,kotlin,rust,tauri,nodejs,firebase,supabase,vercel,playwright,docker,githubactions&perline=8">
+</p>
+
+| Layer | Built with | Why |
+|---|---|---|
+| **Web** | React 18 · TypeScript · Vite · plain CSS (light and dark) · Playwright | One UI reused by the website, the desktop app and the extension popup |
+| **Shared logic** | `packages/contracts`: TypeScript + zod (recurrence, reminder planner, semesters, grade scales, assistant contract), golden-tested and ported to Kotlin and Dart | The same rules on every client |
+| **Android** | Flutter (Dart) screens · Kotlin engine: Room, AlarmManager exact alarms, WorkManager, foreground focus-guard service, usage stats · FCM push | Reminders must fire with the app closed |
+| **Desktop** | Tauri 2 (Rust) around the web build · tray and mascot windows · WebView2 (Windows) and WebKitGTK (Linux) · NSIS, MSI and deb installers | 2 to 5 MB installers |
+| **Extension** | Chrome and Edge Manifest V3 · popup plus background service worker (alarms, notifications, context menu) | Quick capture while browsing |
+| **Accounts and data** | Firebase Auth and Firestore on Spark · rules tested on the emulator (27 tests) · offline cache | One account, same data everywhere |
+| **Files** | Supabase Storage, private bucket, signed URLs minted by the API | Vault files without a paid Firebase plan |
+| **API** | Vercel serverless functions (TypeScript): assistant, schedule extraction, model list and key test, Gmail finder, vault URLs, push, keep-alive cron | Keys stay on the server |
+| **OCR worker** | Node on Render free tier | Large PDFs and images |
+| **AI** | Gemini by default, or your own OpenAI, Anthropic, Gemini or NVIDIA key and model (sent per request, never stored); the shared Gemini key is the fallback | Your key first |
+| **Push** | Firebase Cloud Messaging for Android and the browser | Reach your other devices |
+| **Quality and hosting** | GitHub Actions (tests, typecheck, rules, builds, tagged release) · Docker for the Linux build · Vercel Hobby | Free tiers only |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    WEB["Website<br/>React + Vite"]
+    AND["Android<br/>Flutter + Kotlin engine"]
+    DESK["Desktop<br/>Tauri 2 (Windows, Linux)"]
+    EXT["Extension<br/>Edge / Chrome MV3"]
+  end
+  subgraph Shared["Shared logic"]
+    CON["packages/contracts<br/>zod schemas, recurrence,<br/>reminders, semesters, grades"]
+  end
+  subgraph Free["Free-tier backend"]
+    FA["Firebase Auth"]
+    FS[("Firestore<br/>tasks, semesters, goals,<br/>grades, devices")]
+    FCM["Firebase Cloud Messaging"]
+    API["Vercel /api<br/>serverless functions"]
+    WK["Render worker<br/>OCR + large PDFs"]
+    SB[("Supabase Storage<br/>private vault bucket")]
+  end
+  subgraph AI["AI providers"]
+    GEM["Shared Gemini key<br/>(fallback)"]
+    OWN["Your own key:<br/>OpenAI, Anthropic,<br/>Gemini, NVIDIA"]
+  end
+  GM["Gmail (read-only, one time)"]
+
+  WEB & DESK & EXT -- "same web data layer" --> FA
+  AND --> FA
+  WEB & AND & DESK & EXT -- "realtime + offline cache" --> FS
+  CON -. "same rules" .-> WEB & AND & EXT
+  WEB & AND & DESK & EXT -- "assistant, import, vault URLs" --> API
+  API -- "verify ID token" --> FA
+  API --> WK
+  API -- "signed URLs" --> SB
+  API -- "your key first" --> OWN
+  API -- "fallback" --> GEM
+  API -- "code exchange, metadata only" --> GM
+  API -- "send push" --> FCM
+  FCM --> AND
+  FCM --> WEB
+```
+
+Reading it: every client signs in with Firebase Auth and reads and writes its own Firestore data directly (the rules allow only the owner). Anything that needs a secret, a heavy job or another provider goes through the Vercel API, which checks the caller's ID token first. Files never touch Firestore: the API hands out short-lived signed links to a private Supabase bucket. On Android, reminders are planned on the phone from the shared rules, so they fire with no server.
 
 ## Install and test
 
@@ -124,27 +190,6 @@ Two Kai styles (the ring one and the classic orange one) can be switched in Sett
 ![All eleven mascot states](docs/images/mascot-states.png)
 
 ![Focus page in the desktop app](docs/images/desktop-focus.png)
-
-## Tech stack
-
-<p align="center">
-  <img alt="React, TypeScript, Vite, Flutter, Dart, Kotlin, Rust, Tauri, Node.js, Firebase, Supabase, Vercel, Playwright, Docker, GitHub Actions" src="https://skillicons.dev/icons?i=react,ts,vite,flutter,dart,kotlin,rust,tauri,nodejs,firebase,supabase,vercel,playwright,docker,githubactions&perline=8">
-</p>
-
-| Layer | Built with | Why |
-|---|---|---|
-| **Web** | React 18 · TypeScript · Vite · plain CSS (light and dark) · Playwright | One UI reused by the website, the desktop app and the extension popup |
-| **Shared logic** | `packages/contracts`: TypeScript + zod (recurrence, reminder planner, semesters, grade scales, assistant contract), golden-tested and ported to Kotlin and Dart | The same rules on every client |
-| **Android** | Flutter (Dart) screens · Kotlin engine: Room, AlarmManager exact alarms, WorkManager, foreground focus-guard service, usage stats · FCM push | Reminders must fire with the app closed |
-| **Desktop** | Tauri 2 (Rust) around the web build · tray and mascot windows · WebView2 (Windows) and WebKitGTK (Linux) · NSIS, MSI and deb installers | 2 to 5 MB installers |
-| **Extension** | Chrome and Edge Manifest V3 · popup plus background service worker (alarms, notifications, context menu) | Quick capture while browsing |
-| **Accounts and data** | Firebase Auth and Firestore on Spark · rules tested on the emulator (27 tests) · offline cache | One account, same data everywhere |
-| **Files** | Supabase Storage, private bucket, signed URLs minted by the API | Vault files without a paid Firebase plan |
-| **API** | Vercel serverless functions (TypeScript): assistant, schedule extraction, model list and key test, Gmail finder, vault URLs, push, keep-alive cron | Keys stay on the server |
-| **OCR worker** | Node on Render free tier | Large PDFs and images |
-| **AI** | Gemini by default, or your own OpenAI, Anthropic, Gemini or NVIDIA key and model (sent per request, never stored); the shared Gemini key is the fallback | Your key first |
-| **Push** | Firebase Cloud Messaging for Android and the browser | Reach your other devices |
-| **Quality and hosting** | GitHub Actions (tests, typecheck, rules, builds, tagged release) · Docker for the Linux build · Vercel Hobby | Free tiers only |
 
 ## Features in detail
 
