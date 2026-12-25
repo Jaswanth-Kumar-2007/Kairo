@@ -1,4 +1,4 @@
-import { VAULT_MAX_FILE_BYTES, VAULT_MIME_TYPES, type NormalizedSchedule } from '@kairo/contracts';
+import { VAULT_MAX_FILE_BYTES, VAULT_MIME_TYPES, type AssistantContext, type AssistantMode, type AssistantReply, type NormalizedSchedule } from '@kairo/contracts';
 import { auth } from './firebase';
 
 // Same-origin on Vercel. The extension and desktop builds set VITE_API_BASE to the deployed URL.
@@ -84,4 +84,9 @@ export async function vaultDownloadUrl(path: string): Promise<string> {
 
 export async function vaultRemoveFile(path: string): Promise<void> {
   await call('/api/vault/delete', { method: 'POST', json: { path } });
+}
+
+// ---- Assistant ----
+export async function askAssistant(input: { mode: AssistantMode; message: string; history: { role: 'user' | 'model'; text: string }[]; context: AssistantContext }): Promise<AssistantReply> {
+  return call('/api/assistant/chat', { method: 'POST', json: input, timeoutMs: 60_000 });
 }

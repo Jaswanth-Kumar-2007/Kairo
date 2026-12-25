@@ -27,7 +27,7 @@ export const handle = route('POST', async (req) => {
 
   const result = await extractSchedule(
     { mimeType: body.mimeType as string | undefined, dataBase64, text },
-    { apiKey, model: process.env.GEMINI_MODEL || 'gemini-2.5-flash' },
+    { apiKey, model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite' },
   );
   return json(result);
 });

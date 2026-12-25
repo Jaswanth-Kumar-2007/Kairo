@@ -3,6 +3,8 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { existsSync } from 'node:fs';
 import { handle as health } from '../health';
 import { handle as extract } from '../schedule/extract';
+import { handle as assistantChat } from '../assistant/chat';
+import { handle as keepalive } from '../cron/keepalive';
 import { handle as vaultUpload } from '../vault/upload-url';
 import { handle as vaultDownload } from '../vault/download-url';
 import { handle as vaultDelete } from '../vault/delete';
@@ -16,6 +18,14 @@ if (process.env.KAIRO_FAKE_GEMINI === '1') {
   const real = globalThis.fetch;
   globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
     if (String(url).startsWith('https://generativelanguage.googleapis.com/')) {
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      if (body.generationConfig?.responseSchema?.properties?.newTasks) {
+        const last = String(body.contents?.at(-1)?.parts?.[0]?.text ?? '');
+        const out = /submit the report/i.test(last)
+          ? { reply: 'I can add that: confirm below.', newTasks: [{ title: 'Submit the report', dueLocal: '2030-01-04T17:00', priority: 'high', notes: '' }], completeTasks: [], rescheduleTasks: [], newNotes: [] }
+          : { reply: `You asked: ${last.slice(0, 80)}`, newTasks: [], completeTasks: [], rescheduleTasks: [], newNotes: [] };
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }), { status: 200 });
+      }
       const classes = [
         { courseCode: 'CS101', courseName: 'Intro to Computing', kind: 'lecture', weekday: 'Monday', start: '09:00', end: '10:00', room: 'L1', faculty: 'Dr Rao' },
         { courseCode: 'CS101', courseName: 'Intro to Computing', kind: 'lab', weekday: 'Wednesday', start: '14:00', end: '17:00', room: 'Lab 2', faculty: '' },
@@ -47,7 +57,7 @@ async function toRequest(req: IncomingMessage): Promise<Request> {
 }
 
 const routes: Record<string, (r: Request) => Promise<Response>> = {
-  '/api/health': health, '/api/schedule/extract': extract,
+  '/api/health': health, '/api/schedule/extract': extract, '/api/assistant/chat': assistantChat, '/api/cron/keepalive': keepalive,
   '/api/vault/upload-url': vaultUpload, '/api/vault/download-url': vaultDownload, '/api/vault/delete': vaultDelete,
 };
 

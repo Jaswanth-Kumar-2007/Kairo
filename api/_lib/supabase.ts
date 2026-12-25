@@ -48,6 +48,12 @@ export async function usedBytes(s: Storage, uid: string): Promise<number> {
   return (Array.isArray(list) ? list : []).reduce((n, o) => n + (o.metadata?.size ?? 0), 0);
 }
 
+/** One cheap authenticated read. The storage list runs a query on the project's database, which counts as activity for the free-tier inactivity pause. */
+export async function pingStorage(s: Storage): Promise<number> {
+  const list = await sb<unknown[]>(s, `/object/list/${encodeURIComponent(s.bucket)}`, { method: 'POST', body: JSON.stringify({ prefix: '', limit: 1 }) });
+  return Array.isArray(list) ? list.length : 0;
+}
+
 export async function signUpload(s: Storage, path: string): Promise<string> {
   const r = await sb<{ url?: string }>(s, `/object/upload/sign/${encodeURIComponent(s.bucket)}/${enc(path)}`, { method: 'POST' });
   if (!r.url) throw new HttpError(502, 'File storage returned an error.', 'upstream_error');

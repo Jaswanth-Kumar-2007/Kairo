@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Calendar, Home, Logo, Settings, Target, Tasks, Vault } from './Icons';
+import { Calendar, Home, Logo, Settings, Target, Sparkle, Tasks, Vault } from './Icons';
 import { useData } from '../data/store';
 import { Toasts } from './common';
 
@@ -10,6 +10,7 @@ const NAV = [
   { to: '/planner', label: 'Planner', icon: Calendar },
   { to: '/goals', label: 'Goals', icon: Target },
   { to: '/vault', label: 'Vault', icon: Vault },
+  { to: '/assistant', label: 'Assistant', icon: Sparkle },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 

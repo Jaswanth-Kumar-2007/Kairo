@@ -91,7 +91,7 @@ describe('POST /api/schedule/extract', () => {
     fetchMock.mockResolvedValueOnce(new Response('secret upstream detail', { status: 429 }));
     let res = await extract(req({ text: 'a' }, token));
     expect(res.status).toBe(429);
-    fetchMock.mockResolvedValueOnce(new Response('secret upstream detail', { status: 500 }));
+    fetchMock.mockResolvedValueOnce(new Response('secret upstream detail', { status: 500 })).mockResolvedValueOnce(new Response('secret upstream detail', { status: 500 })); // 5xx is retried once
     res = await extract(req({ text: 'a' }, token));
     expect(res.status).toBe(502);
     expect(await res.text()).not.toContain('secret');

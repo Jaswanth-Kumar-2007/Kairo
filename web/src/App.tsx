@@ -9,6 +9,7 @@ import { Dashboard } from './pages/Dashboard';
 import { TasksPage } from './pages/Tasks';
 import { PlannerPage } from './pages/Planner';
 import { VaultPage } from './pages/Vault';
+import { AssistantPage } from './pages/Assistant';
 import { GoalsPage } from './pages/Goals';
 import { SettingsPage } from './pages/Settings';
 import { Skeleton } from './ui/common';
@@ -28,6 +29,7 @@ export default function App() {
             <Route path="planner" element={<PlannerPage />} />
             <Route path="goals" element={<GoalsPage />} />
             <Route path="vault" element={<VaultPage />} />
+            <Route path="assistant" element={<AssistantPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<div className="empty"><b>Page not found</b></div>} />
           </Route>

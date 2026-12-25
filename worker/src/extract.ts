@@ -35,7 +35,7 @@ export function makeExtractHandler(deps: Deps = {}) {
     if (!/^[A-Za-z0-9+/=]+$/.test(b64)) throw new HttpError(400, 'File data is not valid base64.', 'bad_request');
     const mimeType = body!.mimeType as string;
 
-    const cfg = { apiKey, model: process.env.GEMINI_MODEL || 'gemini-2.5-flash', timeoutMs: 100_000, fetchImpl: deps.fetchImpl };
+    const cfg = { apiKey, model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite', timeoutMs: 100_000, fetchImpl: deps.fetchImpl };
     let result: NormalizedSchedule;
     if (mimeType === 'application/pdf') {
       let text = '';
