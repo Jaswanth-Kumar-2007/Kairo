@@ -215,12 +215,11 @@ class _OrbitMarkState extends State<OrbitMark> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return Semantics(
       label: 'Kairo',
       child: AnimatedBuilder(
         animation: _c,
-        builder: (context, child) => CustomPaint(size: Size.square(widget.size), painter: _OrbitPainter(_c.value, widget.ringColor ?? cs.primary, widget.dotColor ?? cs.onSurface)),
+        builder: (context, child) => CustomPaint(size: Size.square(widget.size), painter: _OrbitPainter(_c.value, widget.ringColor ?? const Color(0xFFFF7A45), widget.dotColor ?? Colors.white)),
       ),
     );
   }
@@ -232,10 +231,11 @@ class _OrbitPainter extends CustomPainter {
   final Color ring, dot;
   @override
   void paint(Canvas canvas, Size s) {
-    final c = s.center(Offset.zero), r = s.width * .30;
-    canvas.drawCircle(c, r, Paint()..color = ring..style = PaintingStyle.stroke..strokeWidth = s.width * .06);
+    final c = s.center(Offset.zero), r = s.width * .27;
+    canvas.drawCircle(c, s.width / 2, Paint()..color = const Color(0xFF15161A));
+    canvas.drawCircle(c, r, Paint()..color = ring..style = PaintingStyle.stroke..strokeWidth = s.width * .09);
     final a = t * 2 * math.pi - math.pi / 2;
-    canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * r, s.width * .075, Paint()..color = dot);
+    canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * r, s.width * .068, Paint()..color = dot);
   }
   @override
   bool shouldRepaint(_OrbitPainter o) => o.t != t || o.ring != ring || o.dot != dot;

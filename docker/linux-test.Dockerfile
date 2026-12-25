@@ -25,6 +25,8 @@ COPY scripts ./scripts
 COPY firebase.json ./
 RUN npm ci --ignore-scripts
 RUN npm test -w @kairo/contracts && npm test -w @kairo/api
-RUN cd desktop && npx tauri build --bundles deb 2>&1 | tail -25
+# Optional secret mount: pass the web app config at build time without baking it into the image:
+#   docker build --secret id=webenv,src=web/.env.production.local -f docker/linux-test.Dockerfile -t kairo-linux-test .
+RUN --mount=type=secret,id=webenv,target=/app/web/.env.production.local,required=false cd desktop && npx tauri build --bundles deb 2>&1 | tail -25
 COPY docker/linux-smoke.sh /usr/local/bin/linux-smoke.sh
 RUN chmod +x /usr/local/bin/linux-smoke.sh && linux-smoke.sh

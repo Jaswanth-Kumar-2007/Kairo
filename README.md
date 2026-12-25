@@ -43,8 +43,12 @@ What it is: a toolbar popup with today's tasks, quick add, focus mode, a badge w
 2. Edge: open `edge://extensions`, turn on **Developer mode**, click **Load unpacked**, pick the unzipped folder. Chrome: `chrome://extensions`, same steps.
 3. Click the puzzle icon, pin **Kairo**, open it and sign in. A new zip needs *Reload* on the extensions page.
 
-### 5. Linux
-There is no download for Linux. It builds and starts in Docker (see Desktop); a `.deb` can be produced with `docker build -f docker/linux-test.Dockerfile -t kairo-linux-test .`.
+### 5. Linux: `Kairo-Linux-0.1.0-amd64.deb`
+What it is: the same desktop app for Ubuntu 22.04 or newer and Debian-based systems (X11 session). It was built inside Docker (Ubuntu 22.04) and started under a virtual display to confirm it opens its windows; it has not been used on a real Linux desktop, and Wayland tracking is not claimed.
+1. Install: `sudo apt install ./Kairo-Linux-0.1.0-amd64.deb` (apt pulls WebKitGTK and the other libraries it needs).
+2. Start **Kairo** from the applications menu, or run `kairo` in a terminal. Sign in as everywhere else.
+3. Remove: `sudo apt remove kairo`.
+Rebuild it yourself with `docker build --secret id=webenv,src=web/.env.production.local -f docker/linux-test.Dockerfile -t kairo-linux-test .` and copy the `.deb` out of `/app/desktop/src-tauri/target/release/bundle/deb/`.
 
 ### Which file for what
 | I want to... | Use |
@@ -52,12 +56,13 @@ There is no download for Linux. It builds and starts in Docker (see Desktop); a 
 | Try everything quickly | Website |
 | Get reminders that ring on my phone, Focus guard, screen time | Android APK |
 | Have the mascot and desktop reminders on Windows | `Kairo-Setup-0.1.0-x64.exe` |
+| The desktop app on Ubuntu or Debian | `Kairo-Linux-0.1.0-amd64.deb` |
 | Install on many PCs without clicks | `.msi` |
 | Add tasks while browsing | Extension zip |
 
 <p align="center"><img src="docs/images/android-splash.png" alt="Android opening animation" width="220"> <img src="docs/images/android-login.png" alt="Android sign-in" width="220"></p>
 
-The login screen of the website and the desktop app shows the same ring-and-dot mark on its left side with the sign-in form on the right; Android shows it when the app opens and above its sign-in form. It holds still if the device is set to reduce motion.
+**The logo** is a black disc with an orange ring and a white dot that circles it. It is the app icon on Android, Windows, Linux, the browser extension and the browser tab, and it animates (the dot orbits the ring) on the website and desktop sign-in screen, the start-up loading screen, and Android when the app opens. The sign-in screen of the website and the desktop app shows the same ring-and-dot mark on its left side with the sign-in form on the right; Android shows it when the app opens and above its sign-in form. It holds still if the device is set to reduce motion.
 
 ## Screenshots
 
@@ -98,6 +103,47 @@ Two Kai styles (the ring one and the classic orange one) can be switched in Sett
 ![All eleven mascot states](docs/images/mascot-states.png)
 
 ![Focus page in the desktop app](docs/images/desktop-focus.png)
+
+## Tech stack
+
+| Layer | What is used | Why |
+|---|---|---|
+| Web app | React 18, TypeScript, Vite, hand-written CSS (light and dark themes), Playwright for end-to-end tests | One UI reused by the website, the desktop app and the extension popup |
+| Shared logic | `packages/contracts`: TypeScript + zod schemas, recurrence, reminder planner, semesters, grade scale, assistant contract; golden-tested and ported to Kotlin and Dart | The same rules on every client |
+| Android | Flutter (Dart) for screens, Kotlin native engine: Room, AlarmManager exact alarms, WorkManager, a foreground focus-guard service, usage-stats access, FCM push | Reminders must fire with the app closed |
+| Desktop | Tauri 2 (Rust) wrapping the web build, system tray, mascot window, WebView2 on Windows and WebKitGTK on Linux; installers via NSIS, MSI and deb | Small installers (about 2 to 3 MB) |
+| Extension | Chrome/Edge Manifest V3 popup, background service worker (alarms, notifications, context menu) | Quick capture and nudges while browsing |
+| Accounts and data | Firebase Auth and Firestore (Spark plan), security rules tested with the emulator (27 tests), per-user data paths | One account, same data everywhere, offline cache |
+| Files | Supabase Storage (free) in a private bucket, signed URLs minted by the API | Vault files without Firebase Storage's paid plan |
+| API | Vercel serverless functions in TypeScript (`/api`): assistant, schedule extraction, AI model list and key test, Gmail finder, vault URLs, push registration and send, keep-alive cron | Keys stay server-side |
+| OCR worker | Node worker on Render free tier for large PDFs and images | Heavy files |
+| AI | Gemini by default (shared key as fallback), or your own OpenAI, Anthropic, Gemini or NVIDIA key and model, sent per request and never stored on the server | Your key first, shared one only if yours fails |
+| Push | Firebase Cloud Messaging: Android and the browser | Reach your other devices |
+| CI and hosting | GitHub Actions (tests, typecheck, rules, builds, tag-triggered release), Vercel Hobby for web and API | Free tiers only |
+
+## Features in detail
+
+**Capture.** Add a task in one line from the dashboard, from the browser extension, from a right-click on selected text, by voice (web dictation, Android microphone), by photo or PDF import, or by asking the assistant. Tasks have a due date and time, priority, category, tags, estimate, repeat rule (daily, weekly, monthly, custom), and links to a course or goal. Completing a repeating task creates the next one.
+
+**Knowledge Vault.** Notes and files (PNG, JPEG, WebP, PDF, text) with tags and course links, searchable, kept in a private bucket and opened through short-lived signed links. Deleting your account removes the files too.
+
+**Academics.** Create semesters with start and end dates (overlaps are refused), add courses and a weekly timetable, exams and events. The planner shows the active semester; past semesters are labelled *Ended* and stop generating class reminders. Import a timetable from a photo, PDF or pasted text, review the rows, and save them all at once. Weekly class reminders are planned for you and re-tidied when the semester changes.
+
+**Reminders.** On Android they are exact system alarms that survive a restart and keep working when the app is closed. The extension shows notifications while the browser runs; the desktop mascot shows reminder bubbles; the browser can receive push after you allow it in Settings.
+
+**Goals.** Goals with progress, linked tasks and courses, and a dashboard summary.
+
+**Grades.** Per-course grades with credits, semester GPA and CGPA, on the IIT Bhilai scale (A+ 10, A 10, A- 9, B 8, B- 7, C 6, C- 5, D 4, F 0).
+
+**Focus.** A timer with sessions, a desktop mascot companion that reacts to focus and reminders, and on Android a focus guard that nudges or blocks apps you list while a session runs, plus screen time and an app-time log. Kairo never records keystrokes, screenshots, passwords or window titles.
+
+**Assistant (the central AI brain).** Ask in plain language; it sees your tasks, semesters and goals and proposes changes (new tasks, reminders, edits). By default every proposal waits for your Confirm; the *make changes without asking* switch applies them at once. Modes include chat, schedule import and email. Choose your own provider and model in Settings, press *Test key* to check the key and *Load my models* to list what it can use; if your key fails the shared Gemini key takes over.
+
+**Gmail to-do finder.** Sign in with Google in a popup, Kairo reads the sender, subject and a short snippet of recent inbox mail once, discards the token, and the assistant proposes tasks you confirm. Needs the Gmail API enabled and your account added as a test user (see the Gmail section below).
+
+**One account everywhere.** The same data on the website, Android, desktop and extension, with a *Devices* list in Settings showing where you are signed in.
+
+**Privacy and cost.** Free tiers only; secrets live in server environment variables and never in the apps; delete-account removes your data.
 
 ## Every feature, and how far it really is
 
