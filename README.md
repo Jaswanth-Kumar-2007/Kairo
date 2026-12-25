@@ -12,7 +12,7 @@ Kairo is independent of Orbive: its own Firebase project, package id, data and c
 
 Phase 0 (architecture) is written, and the **core milestone is built**: accounts, dashboard, tasks with deadlines and recurrence, a native Android reminder engine, academics (semesters, courses, timetable, events), goals and settings, on Android (Flutter + Kotlin) and the web (React). Sync runs through Firestore on the Spark plan; nothing paid is enabled.
 
-What is and is not verified is in [FEATURE_TRACKER.md](FEATURE_TRACKER.md) and [docs/08-implementation-report.md](docs/08-implementation-report.md). Also built: a Manifest V3 browser extension (popup, tested in Edge) and a Tauri desktop app wrapping the web build (Windows `app.exe` runs; installers come from the release workflow, untested). Firestore rules are deployed to the real Firebase project; real sign-in is not yet tested.
+What is and is not verified is in [FEATURE_TRACKER.md](FEATURE_TRACKER.md) and [docs/08-implementation-report.md](docs/08-implementation-report.md). Live: web app + API on Vercel, OCR worker on Render, files on Supabase Storage (all free tiers). Release `v0.1.0` (draft) holds Windows/Linux installers, the extension zip and an Android APK. Also built: the Knowledge Vault (web), a Manifest V3 browser extension (popup, tested in Edge) and a Tauri desktop app wrapping the web build (Windows `app.exe` runs; installers come from the release workflow, untested). Firestore rules are deployed to the real Firebase project; real sign-in is not yet tested.
 
 Not built yet: AI, OCR, vault, Gmail, focus/usage tracking, desktop/extension background reminders, voice. Hosting, OCR worker and file storage are planned on free tiers in [docs/09](docs/09-free-platform-plan.md).
 
