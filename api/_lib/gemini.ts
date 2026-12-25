@@ -41,7 +41,7 @@ export async function callGemini(cfg: GeminiConfig, body: Record<string, unknown
   }
   if (cfg.userKey && (res.status === 400 || res.status === 401 || res.status === 403)) throw new HttpError(400, 'Gemini rejected your AI key. Check it in Settings, or remove it to use the shared key.', 'bad_key');
   if (res.status === 429) throw new HttpError(429, cfg.userKey ? 'Your Gemini key has no quota left. Replace it in Settings, or remove it to use the shared key.' : 'The free AI quota is used up for now. Try again later.', 'quota');
-  if (res.status === 404) { console.error('gemini model not available:', cfg.model); throw new HttpError(502, 'The AI model is not available. The server needs a new model name.', 'model_unavailable'); }
+  if (res.status === 404) { console.error('gemini model not available:', cfg.model); throw new HttpError(502, cfg.userKey ? `Gemini does not offer the model “${cfg.model}” to your key. Pick another model in Settings.` : 'The AI model is not available. The server needs a new model name.', 'model_unavailable'); }
   if (res.status === 503) throw new HttpError(503, 'The AI service is busy right now. Try again in a moment.', 'busy');
   if (!res.ok) throw new HttpError(502, 'The AI service returned an error.', 'upstream_error');
 
