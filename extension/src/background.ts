@@ -1,4 +1,4 @@
-import { remainingMs } from '@kairo/contracts';
+import { classifySite, encodeSiteMessage, remainingMs } from '@kairo/contracts';
 import { fetchSnapshot, currentUid } from './bgFirebase';
 import { MAX_CAPTURES, cleanCapture, evaluate, get, K, loadAlertState, loadFocus, saveAlertState, set, tickExtFocus, type Snapshot } from './shared';
 
@@ -89,9 +89,26 @@ async function releaseSnoozed(now: number) {
   if (ch) await saveAlertState(st, now);
 }
 
+// ---- the desktop mascot ----
+// If the Kairo desktop app is running it listens on this computer only. We send one short word (site kind and whether a focus
+// session is running), never an address or title. No answer is fine: the desktop app is simply not running.
+const MASCOT_URL = 'http://127.0.0.1:47213/site';
+let lastSent = '';
+async function tellMascot(msg: string, force = false) {
+  if (!force && msg === lastSent) return;
+  lastSent = msg;
+  try { await fetch(MASCOT_URL, { method: 'POST', mode: 'no-cors', cache: 'no-store', headers: { 'content-type': 'text/plain' }, body: msg }); } catch { /* desktop app not running */ }
+}
+async function siteSeen(host: string, here: boolean) {
+  const run = await loadFocus();
+  const focusing = !!run && run.phase === 'focus' && run.phaseEnd > Date.now();
+  await tellMascot(here ? encodeSiteMessage(classifySite(host), focusing) : 'clear', here);   // a heartbeat refreshes the mascot's memory
+}
+
 // ---- messages from the popup ----
-chrome.runtime.onMessage.addListener((msg: { type?: string; host?: string; text?: unknown }, sender, reply) => {
+chrome.runtime.onMessage.addListener((msg: { type?: string; host?: string; text?: unknown; here?: boolean }, sender, reply) => {
   (async () => {
+    if (msg.type === 'kairo-site') { if (sender.id === chrome.runtime.id && typeof msg.host === 'string' && msg.host.length < 200) await siteSeen(msg.host.replace(/^www\./, ''), msg.here === true); reply({ ok: true }); return; }
     if (msg.type === 'kairo-tick') { await releaseSnoozed(Date.now()); await tick(); reply({ ok: true }); }
     else if (msg.type === 'kairo-refresh') { await refreshIfStale(true); await tick(); reply({ ok: true }); }
     else if (msg.type === 'kairo-capture' && sender.id === chrome.runtime.id && !!sender.url?.startsWith(chrome.runtime.getURL(''))) { reply({ ok: await capture((msg as { text?: unknown }).text) }); }

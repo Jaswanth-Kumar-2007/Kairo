@@ -1,3 +1,4 @@
+mod bridge;
 mod watch;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -164,6 +165,11 @@ pub fn run() {
       }
 
       watch::start(app.handle().clone(), app.state::<watch::WatchState>().inner().clone());
+      {
+        // The extension's site hints are only passed on while "reactions" (Settings → Mascot) is on.
+        let st = app.state::<watch::WatchState>().inner().clone();
+        bridge::start(app.handle().clone(), move || st.lock().map(|w| w.reactions).unwrap_or(false));
+      }
       start_roaming(app.handle().clone(), app.state::<RoamState>().inner().clone());
 
       // Started by "start with the computer": go straight to the tray and the mascot.

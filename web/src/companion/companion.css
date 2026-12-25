@@ -48,6 +48,29 @@ html.companion-root, html.companion-root body, html.companion-root #root { backg
 .kai-celebrating .kai-float { animation: kai-hop .55s ease-out infinite; }
 .kai-celebrating .kai-bit { animation: kai-fall 1.6s ease-in infinite; transform-box: fill-box; transform-origin: center; }
 .kai-offline .kai-float { animation-duration: 7s; }
+/* what you are doing on the computer */
+.kai-watching .kai-float { animation: kai-laugh .5s ease-in-out infinite; }
+.kai-watching .kai-tear { animation: kai-drip 1.2s ease-in infinite; transform-box: fill-box; }
+.kai-watching .kai-tear2 { animation-delay: .4s; }
+.kai-watching .kai-screen { animation: kai-pulse 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.kai-listening .kai-float { animation: kai-sway 2.4s ease-in-out infinite; transform-origin: 60px 110px; }
+.kai-listening .kai-note { animation: kai-note 2.6s ease-out infinite; transform-box: fill-box; }
+.kai-listening .kai-note2 { animation-delay: 1.2s; }
+.kai-reading .kai-float { animation-duration: 6s; }
+.kai-reading .kai-book { animation: kai-page 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
+.kai-laptop .kai-float { animation-duration: 5s; }
+.kai-laptop .kai-laptop { animation: kai-type .35s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
+.kai-laptop .kai-keys { animation: kai-keys .7s steps(2) infinite; }
+.kai-angry .kai-float { animation: kai-fret .22s ease-in-out infinite; }
+.kai-angry .kai-puff { animation: kai-steam 1s ease-in-out infinite; }
+.kai-angry .kai-puff2 { animation-delay: .35s; }
+.kai-nudge .kai-float { animation-duration: 6s; }
+.kai-nudge .kai-book { animation: kai-page 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
+@keyframes kai-laugh { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-4px) rotate(2deg); } }
+@keyframes kai-note { 0% { transform: translateY(6px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
+@keyframes kai-page { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-1.5px) scaleY(1.03); } }
+@keyframes kai-type { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-.8px); } }
+@keyframes kai-keys { 0% { opacity: .25; } 100% { opacity: .75; } }
 
 @keyframes kai-bob { 0%,100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-5px) scale(1.015, .985); } }
 @keyframes kai-shadow { 0%,100% { transform: scaleX(1); opacity: .16; } 50% { transform: scaleX(.88); opacity: .1; } }
@@ -66,7 +89,7 @@ html.companion-root, html.companion-root body, html.companion-root #root { backg
 
 /* Calm: only blink and a slow bob. Off: nothing moves. The OS "reduce motion" setting forces Off. */
 .comp[data-anim="calm"] .kai * { animation-duration: 8s !important; }
-.comp[data-anim="calm"] .kai-bell, .comp[data-anim="calm"] .kai-bit, .comp[data-anim="calm"] .kai-sweat, .comp[data-anim="calm"] .kai-pencil, .comp[data-anim="calm"] .kai-float { animation: none !important; }
+.comp[data-anim="calm"] .kai-bell, .comp[data-anim="calm"] .kai-bit, .comp[data-anim="calm"] .kai-sweat, .comp[data-anim="calm"] .kai-pencil, .comp[data-anim="calm"] .kai-tear, .comp[data-anim="calm"] .kai-puff, .comp[data-anim="calm"] .kai-note, .comp[data-anim="calm"] .kai-laptop, .comp[data-anim="calm"] .kai-screen, .comp[data-anim="calm"] .kai-float { animation: none !important; }
 .comp[data-anim="calm"] .kai-eye { animation: kai-blink 5.5s infinite !important; }
 .comp[data-anim="off"] .kai *, .comp[data-anim="off"] .bubble { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .kai *, .bubble { animation: none !important; } }

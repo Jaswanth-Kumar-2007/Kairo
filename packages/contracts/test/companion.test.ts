@@ -82,4 +82,31 @@ describe('mascot mood', () => {
     expect(m({ focus: f, justCompletedAt: 1_000_000 - 2000 })).toBe('celebrating');
     expect(m({ justCompletedAt: 1_000_000 - 7000 })).toBe('working');
   });
+
+  it('follows what you are doing, but never over something that needs you', () => {
+    const f = startFocus(DEFAULT_FOCUS_PLAN, 0);
+    expect(m({ activity: 'video' })).toBe('watching');
+    expect(m({ activity: 'music' })).toBe('listening');
+    expect(m({ activity: 'reading' })).toBe('reading');
+    expect(m({ activity: 'working' })).toBe('laptop');
+    expect(m({ activity: 'video', hourLocal: 2 })).toBe('watching');       // awake and watching beats the night-time default
+    expect(m({ activity: 'video', quiet: true })).toBe('sleeping');         // quiet hours still win
+    expect(m({ activity: 'video', shown: [alert({})] })).toBe('upcoming');
+    expect(m({ activity: 'video', shown: [alert({ overdue: true })] })).toBe('overdue');
+    expect(m({ activity: 'music', focus: f })).toBe('focused');
+    expect(m({ activity: null })).toBe('working');
+  });
+
+  it('reacts to the site open in the browser', () => {
+    const f = startFocus(DEFAULT_FOCUS_PLAN, 0);
+    expect(m({ site: 'social', focus: f })).toBe('angry');
+    expect(m({ site: 'video', siteFocusing: true })).toBe('angry');       // focus session running in the extension
+    expect(m({ site: 'social' })).toBe('nudge');
+    expect(m({ site: 'video' })).toBe('watching');
+    expect(m({ site: 'music', focus: f })).toBe('focused');               // music is fine during focus
+    expect(m({ site: 'reading' })).toBe('reading');
+    expect(m({ site: 'work' })).toBe('laptop');
+    expect(m({ site: 'social', focus: advance(f, 26 * 60_000).run })).toBe('break');   // on a break, scrolling is allowed
+    expect(m({ site: 'social', shown: [alert({ overdue: true })] })).toBe('overdue');
+  });
 });

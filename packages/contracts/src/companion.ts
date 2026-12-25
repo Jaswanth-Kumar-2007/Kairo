@@ -1,13 +1,19 @@
 import type { AcademicEvent, Task, TimetableEntry } from './schemas';
 import type { FocusRun } from './focus';
+import type { SiteKind } from './siteKinds';
 import { zonedParts, zonedToEpoch, minutesSinceMidnight } from './time';
 
 /**
  * Decision logic for the desktop companion (the mascot). Pure: everything is derived from data already
  * cached on the device, so reminders keep appearing offline. No OS notifications are involved.
  */
-export const MASCOT_MOODS = ['idle', 'focused', 'working', 'upcoming', 'overdue', 'class', 'break', 'completed', 'celebrating', 'offline', 'sleeping'] as const;
+export const MASCOT_MOODS = ['idle', 'focused', 'working', 'upcoming', 'overdue', 'class', 'break', 'completed', 'celebrating', 'offline', 'sleeping', 'watching', 'listening', 'reading', 'laptop', 'angry', 'nudge'] as const;
 export type MascotMood = (typeof MASCOT_MOODS)[number];
+
+/** What the foreground program says you are doing. Derived from the program's name only, never from window titles or content. */
+export const ACTIVITY_KINDS = ['video', 'music', 'reading', 'working'] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+export const ACTIVITY_MOOD: Record<ActivityKind, MascotMood> = { video: 'watching', music: 'listening', reading: 'reading', working: 'laptop' };
 
 export interface CompanionAlert {
   /** Stable per occurrence, so dismissing or snoozing one occurrence never hides the next one. */
@@ -99,13 +105,23 @@ export function pruneAlertState(st: AlertState, now: number): AlertState {
 export function chooseMood(input: {
   now: number; online: boolean; quiet: boolean; focus: FocusRun | null; shown: CompanionAlert[]; hasWork: boolean; dueSoon: boolean;
   justCompletedAt?: number | null; hourLocal: number;
+  /** Optional: what the foreground program suggests. Only used when nothing more important is going on. */
+  activity?: ActivityKind | null;
+  /** Optional: the kind of site open in the browser (from the extension) and whether the extension has a focus session running. */
+  site?: SiteKind | null; siteFocusing?: boolean;
 }): MascotMood {
   const { now, shown, focus } = input;
   if (input.justCompletedAt && now - input.justCompletedAt < 6000) return 'celebrating';
+  const distracting = input.site === 'social' || input.site === 'video';
+  const focusing = (!!focus && focus.phase === 'focus') || !!input.siteFocusing;
+  if (distracting && focusing) return 'angry';                       // in a focus session and on a time-sink site
   if (focus) return focus.phase === 'break' ? 'break' : 'focused';
   if (shown.some((a) => a.overdue)) return 'overdue';
   if (shown.some((a) => a.kind === 'class')) return 'class';
   if (shown.length) return 'upcoming';
+  if (input.site === 'social' && !input.quiet) return 'nudge';      // not focusing, but scrolling: nudge towards reading
+  const doing = input.site === 'video' ? 'video' : input.site === 'music' ? 'music' : input.site === 'reading' ? 'reading' : input.site === 'work' ? 'working' : input.activity;
+  if (doing && !input.quiet) return ACTIVITY_MOOD[doing];
   if (!input.online) return 'offline';
   if (input.quiet || input.hourLocal >= 23 || input.hourLocal < 6) return 'sleeping';
   if (!input.hasWork) return 'completed';

@@ -8,7 +8,7 @@ export function MascotGallery() {
   return (
     <div className="comp" data-anim="full" style={{ alignItems: 'stretch', padding: 24, maxWidth: 980, margin: '0 auto', background: 'var(--bg)' }}>
       <h1 style={{ margin: '0 0 4px' }}>Kai, the Kairo companion</h1>
-      <p className="muted" style={{ margin: '0 0 18px' }}>All eleven states. Motion is CSS only and follows the Animation setting (full, calm, off) and the system “reduce motion” preference.</p>
+      <p className="muted" style={{ margin: '0 0 18px' }}>All seventeen states, including the four that follow what you are doing on the computer (video, music, reading, working) and two that react to the site open in your browser (angry in a focus session, a reading nudge otherwise). Motion is CSS only and follows the Animation setting (full, calm, off) and the system “reduce motion” preference.</p>
       <h2 style={{ margin: '22px 0 10px', fontSize: 16 }}>Ring style (default)</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 14 }}>
         {MASCOT_MOODS.map((m) => (

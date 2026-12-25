@@ -2,7 +2,7 @@ name: Release
 # Push a tag such as v2.0.0 to build and publish a GitHub release with:
 #   Windows installer (.exe) and .msi, Linux .deb and .AppImage, the Android APK and the browser-extension zip.
 # The Firebase web identifiers below are public (they ship inside every web page); repository variables of the same
-# name override them. Optional secret GOOGLE_SERVICES_JSON adds push to the Android build (without it the APK still works).
+# name override them. The Android build uses the real Firebase project through KAIRO_FIREBASE_* values (public identifiers). Optional secret GOOGLE_SERVICES_JSON adds push.
 on:
   push: { tags: ["v*"] }
   workflow_dispatch:
@@ -89,7 +89,12 @@ jobs:
         run: if [ -n "$GSJ" ]; then printf '%s' "$GSJ" > mobile/android/app/google-services.json; fi
       - run: flutter pub get
         working-directory: mobile
-      - run: flutter build apk --release
+      - name: Build APK (real Firebase project, never the demo emulator)
+        env:
+          KAIRO_FIREBASE_PROJECT_ID: ${{ vars.ANDROID_FIREBASE_PROJECT_ID || 'kairo-assistant-74987' }}
+          KAIRO_FIREBASE_APP_ID: ${{ vars.ANDROID_FIREBASE_APP_ID || '1:861683286478:android:fa825e504bcb09da276b9f' }}
+          KAIRO_FIREBASE_API_KEY: ${{ vars.ANDROID_FIREBASE_API_KEY || 'AIzaSyADf6HIte5-dFH2yfz8lKgIxo4ZAuGy7ms' }}
+        run: flutter build apk --release
         working-directory: mobile
       - run: cp mobile/build/app/outputs/flutter-apk/app-release.apk Kairo-Android.apk
       - run: gh release upload "${{ needs.create-release.outputs.tag }}" Kairo-Android.apk --clobber

@@ -282,7 +282,7 @@ All pictures below were taken from a local build running against the Firebase em
 
 Two Kai styles (the ring one and the classic orange one) can be switched in Settings → Desktop.
 
-![All eleven mascot states](docs/images/mascot-states.png)
+![The mascot states (the four newest, watching, listening, reading and laptop, are in the live /mascot gallery)](docs/images/mascot-states.png)
 
 ![Focus page in the desktop app](docs/images/desktop-focus.png)
 
@@ -399,7 +399,7 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 ### Desktop companion (Windows)
 | Feature | Status | Notes |
 |---|---|---|
-| **Kai**, built from the Kairo ring icon with eyes and expressions: an animated SVG with 11 states: idle, focused, working, upcoming reminder, overdue, class, break, completed, celebrating, offline, sleeping. The dot on the ring counts your focus block, and Kai rolls when walking | **Verified** in `app.exe` (states seen: reminder, celebrating, focused; all eleven seen in the gallery page) | Motion is CSS only. Settings → Animation: full, calm or off; the system "reduce motion" setting is respected |
+| **Kai**, built from the Kairo ring icon with eyes and expressions: an animated SVG with 17 states. Four follow the program in front (laughing at a video, chilling to music, reading, working on the laptop; the Windows app reads only the program name, never titles or pages). Two follow the site open in your browser through the extension: **angry** ("focus on your goal") when a focus session is running and you open a social or video site you chose, and a **reading nudge** when you scroll social media outside focus. The extension sends the desktop app only a site *kind* and a focus flag over a local-only connection (127.0.0.1), never an address or title: idle, focused, working, upcoming reminder, overdue, class, break, completed, celebrating, offline, sleeping. The dot on the ring counts your focus block, and Kai rolls when walking | **Verified** in `app.exe` (states seen: reminder, celebrating, focused; all eleven seen in the gallery page) | Motion is CSS only. Settings → Animation: full, calm or off; the system "reduce motion" setting is respected |
 | **Wanders across the screen** when nothing needs you (no bubble, no focus, not asleep, not being dragged); switch off in Settings | **Verified** (window moved to 3 different spots in 40 s in `app.exe`) | Horizontal walk at the height where you left it; faces the way it walks |
 | Transparent, frameless, always-on-top, draggable window; stays out of the taskbar | **Verified** (Windows 11, screenshot and window rectangle) | The window is only as tall as Kai plus any bubbles, so it hides almost nothing |
 | Position is remembered, also after the app is killed | **Verified** (moved the window, hard-killed the app, relaunched: same spot) | First run places it at the bottom right |

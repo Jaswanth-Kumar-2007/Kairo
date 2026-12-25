@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  activeAlerts, chooseMood, inQuietHours, isOpen, pruneAlertState, progress, remainingMs, visibleAlerts, zonedParts,
-  type AlertState, type CompanionAlert,
+  ACTIVITY_KINDS, activeAlerts, decodeSiteMessage, chooseMood, inQuietHours, isOpen, pruneAlertState, progress, remainingMs, visibleAlerts, zonedParts,
+  type ActivityKind, type AlertState, type CompanionAlert, type SiteKind,
 } from '@kairo/contracts';
 import { useData } from '../data/store';
 import { focusStore, useFocusPlan, useFocusRun } from '../data/focusStore';
@@ -36,6 +36,9 @@ export function Companion() {
   const [shy, setShy] = useState(false);
   const [glance, setGlance] = useState(0);
   const [act, setAct] = useState<KaiAct | null>(null);
+  const [doing, setDoing] = useState<ActivityKind | null>(null);
+  const [site, setSite] = useState<{ kind: SiteKind; focusing: boolean; at: number } | null>(null);
+  const [say, setSay] = useState<{ text: string; until: number; tone: 'angry' | 'nudge' } | null>(null);
 
   useEffect(() => { document.documentElement.classList.add('companion-root'); return () => document.documentElement.classList.remove('companion-root'); }, []);
   // Follow the main app's theme.
@@ -68,9 +71,18 @@ export function Companion() {
       // glance: look one way, then the other, then settle
       setGlance(5); setTimeout(() => setGlance(-5), 450); setTimeout(() => setGlance(0), 900);
     }).then((u) => { un4 = u; });
+    // Which kind of program is in front (video / music / reading / working). Only that word arrives, never a title.
+    let un5 = () => {};
+    listenTauri<string>('kairo-activity', (k) => {
+      setDoing((ACTIVITY_KINDS as readonly string[]).includes(k) ? (k as ActivityKind) : null);
+      if (k !== 'browser') setSite(null);   // the site hint only counts while a browser is in front
+    }).then((u) => { un5 = u; });
+    // From the browser extension: the kind of site open (never its address) and whether its focus session is running.
+    let un6 = () => {};
+    listenTauri<string>('kairo-site', (m) => { const d = decodeSiteMessage(m); setSite(d ? { ...d, at: Date.now() } : null); }).then((u) => { un6 = u; });
     let un2 = () => {};
     listenTauri<{ moving: boolean; dir: number }>('kairo-roam', (r) => setRoam({ moving: r.moving, dir: r.dir < 0 ? -1 : 1 })).then((u) => { un2 = u; });
-    return () => { un(); un2(); un3(); un4(); };
+    return () => { un(); un2(); un3(); un4(); un5(); un6(); };
   }, []);
 
   const tz = state.prefs.timezone;
@@ -80,7 +92,24 @@ export function Companion() {
   const { shown, waiting } = visibleAlerts(all, alertState, clock, quiet);
   const hasWork = state.tasks.some(isOpen);
   const dueSoon = state.tasks.some((t) => isOpen(t) && t.dueAt != null && t.dueAt < clock + 24 * 3600_000);
-  const mood = chooseMood({ now: clock, online, quiet, focus: run, shown, hasWork, dueSoon, justCompletedAt: celebrateAt, hourLocal: zonedParts(clock, tz).hour });
+  // the extension re-sends every 30 s while the site is in front; silence for 90 s means it has gone
+  const siteLive = site && clock - site.at < 90_000 ? site : null;
+  const mood = chooseMood({ now: clock, online, quiet, focus: run, shown, hasWork, dueSoon, justCompletedAt: celebrateAt, hourLocal: zonedParts(clock, tz).hour, activity: doing, site: siteLive?.kind ?? null, siteFocusing: siteLive?.focusing ?? false });
+
+  // A short scolding or nudge when Kai first notices, then it just keeps the face. Not more than once every 2 minutes.
+  const goal = state.goals.find((g) => g.status === 'active')?.title;
+  const lastSaid = useRef(0);
+  useEffect(() => {
+    if (mood !== 'angry' && mood !== 'nudge') return;
+    const now = Date.now();
+    if (now - lastSaid.current < 120_000) return;
+    lastSaid.current = now;
+    const label = run?.label || goal;
+    setSay(mood === 'angry'
+      ? { text: label ? `Focus on your goal: ${label}. Close this tab!` : 'You are in a focus session. Close this tab and get back to it!', until: now + 9000, tone: 'angry' }
+      : { text: 'Scrolling again? Go and read something instead, even ten pages.', until: now + 9000, tone: 'nudge' });
+  }, [mood, run?.label, goal]);
+  useEffect(() => { if (!say) return; const t = setTimeout(() => setSay(null), Math.max(0, say.until - Date.now())); return () => clearTimeout(t); }, [say]);
 
   // Kai wanders along the screen only when nothing needs you: no bubbles, no focus session, not asleep, not being dragged, menu closed.
   const idleEnough = shown.length === 0 && !run && mood !== 'sleeping' && !menu && !dragging && mood !== 'celebrating';
@@ -154,6 +183,7 @@ export function Companion() {
             </div>
           </div>
         ))}
+        {say && shown.length === 0 && <div className={`bubble ${say.tone === 'angry' ? 'overdue' : ''}`} role="status"><div className="b-kind">Kai</div><div className="b-title">{say.text}</div></div>}
         {waiting > 0 && <div className="more-count">+{waiting} more waiting</div>}
         {!state.ready && <div className="comp-signin">Loading your schedule…</div>}
       </div>

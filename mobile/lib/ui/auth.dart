@@ -3,6 +3,23 @@ import 'package:flutter/material.dart';
 
 import 'widgets.dart';
 
+const _authMsg = {
+  'invalid-credential': 'Email or password is incorrect.', 'user-not-found': 'No account with that email.', 'wrong-password': 'Email or password is incorrect.',
+  'email-already-in-use': 'An account with that email already exists. Try signing in.', 'weak-password': 'Use at least 6 characters.',
+  'invalid-email': 'That email address does not look right.', 'network-request-failed': 'Network error. Check your connection and try again.',
+  'too-many-requests': 'Too many attempts. Wait a moment and try again.',
+  'user-disabled': 'This account has been disabled.', 'missing-password': 'Enter your password.', 'missing-email': 'Enter your email.',
+  'operation-not-allowed': 'This sign-in method is not turned on for Kairo.',
+  'internal-error': 'The sign-in service had a problem. Check your connection and try again in a minute.',
+  'timeout': 'Sign-in took too long. Check your connection and try again.',
+};
+
+/// Says what failed instead of a vague message: the code for sign-in service errors, a network hint for anything else.
+String authMessage(Object e) {
+  if (e is FirebaseAuthException) return _authMsg[e.code] ?? 'Could not sign in (${e.code}). Please try again; if it keeps happening, check your connection.';
+  return 'Could not sign in (${e.runtimeType}). Check your connection and try again.';
+}
+
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
   @override
@@ -14,12 +31,7 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _signup = false, _busy = false, _showPw = false;
   String _error = '', _info = '';
 
-  static const _msg = {
-    'invalid-credential': 'Email or password is incorrect.', 'user-not-found': 'No account with that email.', 'wrong-password': 'Email or password is incorrect.',
-    'email-already-in-use': 'An account with that email already exists. Try signing in.', 'weak-password': 'Use at least 6 characters.',
-    'invalid-email': 'That email address does not look right.', 'network-request-failed': 'Network error. Check your connection and try again.',
-    'too-many-requests': 'Too many attempts. Wait a moment and try again.',
-  };
+
 
   Future<void> _submit() async {
     setState(() { _error = ''; _info = ''; });
@@ -33,8 +45,8 @@ class _AuthScreenState extends State<AuthScreen> {
       } else {
         await a.signInWithEmailAndPassword(email: _email.text.trim(), password: _pw.text);
       }
-    } on FirebaseAuthException catch (e) {
-      setState(() => _error = _msg[e.code] ?? 'Something went wrong. Please try again.');
+    } catch (e) {
+      setState(() => _error = authMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -47,7 +59,7 @@ class _AuthScreenState extends State<AuthScreen> {
       await FirebaseAuth.instance.sendPasswordResetEmail(email: _email.text.trim());
       setState(() => _info = 'If that account exists, a reset link is on its way.');
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = _msg[e.code] ?? 'Could not send the reset email.');
+      setState(() => _error = _authMsg[e.code] ?? 'Could not send the reset email.');
     }
   }
 

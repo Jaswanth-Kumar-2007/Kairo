@@ -1,9 +1,12 @@
 import type { MascotMood } from '@kairo/contracts';
+import { ActivityDecor } from './ActivityDecor';
 
 export const MOOD_LABEL: Record<MascotMood, string> = {
   idle: 'Relaxed', focused: 'Focusing with you', working: 'Keeping an eye on your tasks', upcoming: 'Something is coming up',
   overdue: 'Something is overdue', class: 'Class starting soon', break: 'Break time', completed: 'All done',
   celebrating: 'Celebrating', offline: 'Offline, your schedule still works', sleeping: 'Resting',
+  watching: 'Laughing at a video', listening: 'Chilling to music', reading: 'Reading', laptop: 'Working on the laptop',
+  angry: 'Not happy: you are meant to be focusing', nudge: 'Why not go and read something?',
 };
 
 interface Props { mood: MascotMood; size?: number; label?: string; /** 0..1: where the dot sits on the ring (focus progress). Default: top. */ progress?: number | null; /** -1 left, 1 right: where Kai looks and rolls. */ facing?: -1 | 1; walking?: boolean; /** eyes shut (a password is being typed) */ shy?: boolean; /** extra sideways look, in px (reacting to something) */ glance?: number }
@@ -14,9 +17,12 @@ interface Props { mood: MascotMood; size?: number; label?: string; /** 0..1: whe
  * Motion is CSS only (class `kai-<mood>`), and colours come from CSS variables, so it follows light/dark and the Animation setting.
  */
 export function Mascot({ mood, size = 132, label, progress = null, facing = 1, walking = false, shy = false, glance = 0 }: Props) {
-  const happy = mood === 'celebrating' || mood === 'completed';
+  const happy = mood === 'celebrating' || mood === 'completed' || mood === 'watching';
   const sleepy = mood === 'sleeping' || shy;
+  const eyesClosed = sleepy || mood === 'listening';
+  const lookY = mood === 'reading' || mood === 'laptop' ? 3 : 0;
   const worried = mood === 'overdue';
+  const angry = mood === 'angry';
   const wide = mood === 'upcoming' || mood === 'class' || worried;
   const dotAngle = progress == null ? 0 : progress * 360;
   const look = facing * (walking ? 2.6 : 1.2) + glance;
@@ -42,7 +48,7 @@ export function Mascot({ mood, size = 132, label, progress = null, facing = 1, w
 
         {/* eyes */}
         <g className="kai-eyes">
-          {sleepy ? (
+          {eyesClosed ? (
             <g stroke={ink} strokeWidth="3.2" fill="none" strokeLinecap="round"><path d="M40 62 Q47 67 54 62" /><path d="M66 62 Q73 67 80 62" /></g>
           ) : happy ? (
             <g stroke={ink} strokeWidth="3.6" fill="none" strokeLinecap="round"><path d="M39 65 Q47 54 55 65" /><path d="M65 65 Q73 54 81 65" /></g>
@@ -50,19 +56,22 @@ export function Mascot({ mood, size = 132, label, progress = null, facing = 1, w
             [47, 73].map((cx) => (
               <g key={cx} className="kai-eye">
                 <ellipse cx={cx} cy="60" rx={wide ? 7.6 : 6.6} ry={wide ? 9.4 : 8.2} fill={ink} />
-                <circle cx={cx + look} cy={mood === 'focused' ? 61.5 : 60.5} r={wide ? 3.8 : 3.4} fill="var(--kai-face)" />
+                <circle cx={cx + look} cy={(mood === 'focused' ? 61.5 : 60.5) + lookY} r={wide ? 3.8 : 3.4} fill="var(--kai-face)" />
                 <circle cx={cx + look + 1.4} cy="58" r="1.2" fill={ink} />
               </g>
             ))
           )}
         </g>
         {mood === 'focused' && <g fill="var(--kai-face)"><path d="M38 47 H56 V57 H38 Z" opacity="0" /><rect x="39" y="49" width="17" height="6" rx="3" opacity="0" /></g>}
-        {mood === 'focused' && <g stroke={ink} strokeWidth="3" strokeLinecap="round"><path d="M39 49 L55 53" /><path d="M81 49 L65 53" /></g>}
+        {(mood === 'focused' || angry) && <g stroke={ink} strokeWidth={angry ? 4 : 3} strokeLinecap="round"><path d={angry ? 'M37 46 L56 54' : 'M39 49 L55 53'} /><path d={angry ? 'M83 46 L64 54' : 'M81 49 L65 53'} /></g>}
+        {mood === 'nudge' && <g stroke={ink} strokeWidth="3" strokeLinecap="round" fill="none"><path d="M39 48 L55 48" /><path d="M66 43 Q73 40 81 44" /></g>}
         {worried && <g stroke={ink} strokeWidth="3" strokeLinecap="round"><path d="M39 50 L55 46" /><path d="M81 50 L65 46" /></g>}
         {(mood === 'upcoming' || mood === 'class') && <g stroke={ink} strokeWidth="3" strokeLinecap="round" fill="none"><path d="M40 46 Q47 42 54 46" /><path d="M66 46 Q73 42 80 46" /></g>}
 
         {/* mouth */}
         {happy ? <path d="M49 76 Q60 90 71 76 Q60 80 49 76 Z" fill={ink} />
+          : angry ? <path d="M50 84 Q60 74 70 84" stroke={ink} strokeWidth="3.4" fill="none" strokeLinecap="round" />
+          : mood === 'nudge' ? <path d="M52 80 L68 80" stroke={ink} strokeWidth="3" strokeLinecap="round" />
           : worried ? <path d="M52 82 Q60 75 68 82" stroke={ink} strokeWidth="3" fill="none" strokeLinecap="round" />
           : mood === 'upcoming' || mood === 'class' ? <ellipse cx="60" cy="79" rx="4" ry="5" fill={ink} />
           : mood === 'offline' ? <path d="M52 80 L68 80" stroke={ink} strokeWidth="3" strokeLinecap="round" />
@@ -71,6 +80,7 @@ export function Mascot({ mood, size = 132, label, progress = null, facing = 1, w
           : <path d="M52 76 Q60 85 68 76" stroke={ink} strokeWidth="3" fill="none" strokeLinecap="round" />}
 
         {/* accessories */}
+        <ActivityDecor mood={mood} ink="var(--kai-face)" paper="var(--kai-cream)" variant="ring" />
         {mood === 'focused' && (
           <g className="kai-acc">
             <path d="M14 64 C 12 24, 108 24, 106 64" stroke="var(--kai-cream)" strokeWidth="5" fill="none" strokeLinecap="round" />

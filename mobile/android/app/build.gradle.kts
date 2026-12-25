@@ -22,9 +22,11 @@ fun gs(pick: (Map<String, Any>) -> String?): String? = gsJson?.let { j ->
     val info = j["project_info"] as Map<String, Any>
     client?.let { c -> pick(mapOf("project" to info, "client" to c)) }
 }
-val realProjectId = gs { (it["project"] as Map<*, *>)["project_id"] as String? }
-val realAppId = gs { ((it["client"] as Map<*, *>)["client_info"] as Map<*, *>)["mobilesdk_app_id"] as String? }
-val realApiKey = gs { (((it["client"] as Map<*, *>)["api_key"] as List<*>).first() as Map<*, *>)["current_key"] as String? }
+// CI has no google-services.json: it passes the same three public identifiers as KAIRO_FIREBASE_* environment variables.
+fun env(n: String) = System.getenv(n)?.takeIf { it.isNotBlank() }
+val realProjectId = gs { (it["project"] as Map<*, *>)["project_id"] as String? } ?: env("KAIRO_FIREBASE_PROJECT_ID")
+val realAppId = gs { ((it["client"] as Map<*, *>)["client_info"] as Map<*, *>)["mobilesdk_app_id"] as String? } ?: env("KAIRO_FIREBASE_APP_ID")
+val realApiKey = gs { (((it["client"] as Map<*, *>)["api_key"] as List<*>).first() as Map<*, *>)["current_key"] as String? } ?: env("KAIRO_FIREBASE_API_KEY")
 val haveReal = realProjectId != null && realAppId != null && realApiKey != null
 val debugUsesEmulators = prop("kairo.useEmulators", "true")
 
@@ -68,6 +70,13 @@ android {
         }
     }
     testOptions { unitTests { isReturnDefaultValues = true } }
+}
+
+// A release APK built without the real Firebase project would point at the demo emulator and nobody could sign in. Refuse to build it.
+gradle.taskGraph.whenReady {
+    if (!haveReal && allTasks.any { it.name.contains("Release") && it.name.startsWith("assemble") }) {
+        throw GradleException("Release build needs the Firebase project: add mobile/android/app/google-services.json or set KAIRO_FIREBASE_PROJECT_ID, KAIRO_FIREBASE_APP_ID and KAIRO_FIREBASE_API_KEY.")
+    }
 }
 
 flutter { source = "../.." }

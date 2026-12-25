@@ -38,5 +38,18 @@ async function render() {
   });
   document.documentElement.appendChild(host);
 }
+
+// Tell the background (and through it the desktop mascot, if it is running) that a site you chose is in front of you.
+// Only the host name is sent to the background; the background turns it into a kind such as "social" before anything leaves the browser.
+let beat: number | undefined;
+function presence() {
+  const here = document.visibilityState === 'visible' && document.hasFocus();
+  window.clearInterval(beat);
+  chrome.runtime.sendMessage({ type: 'kairo-site', host: HOST, here }).catch(() => {});
+  if (here) beat = window.setInterval(() => chrome.runtime.sendMessage({ type: 'kairo-site', host: HOST, here: true }).catch(() => {}), 30_000);
+}
+document.addEventListener('visibilitychange', presence);
+addEventListener('focus', presence); addEventListener('blur', presence); addEventListener('pagehide', () => chrome.runtime.sendMessage({ type: 'kairo-site', host: HOST, here: false }).catch(() => {}));
+presence();
 chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && (c['kairo.focus'] || c['kairo.nudge.pause'])) void render(); });
 void render();
