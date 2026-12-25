@@ -18,6 +18,9 @@ const MESSAGES: Record<string, string> = {
   'auth/popup-closed-by-user': 'Sign-in was cancelled.',
 };
 
+// Google sign-in needs the provider enabled in Firebase and a real browser popup (not available in the desktop webview).
+const googleEnabled = !useEmulators && import.meta.env.VITE_ENABLE_GOOGLE === 'true' && !('__TAURI_INTERNALS__' in window);
+
 export function AuthScreen() {
   const [mode, setMode] = useState<'in' | 'up'>('in');
   const [name, setName] = useState('');
@@ -67,7 +70,7 @@ export function AuthScreen() {
           {error && <div className="err" role="alert">{error}</div>}
           {info && <div className="muted small" role="status">{info}</div>}
           <button className="btn primary" disabled={busy} type="submit">{busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : 'Create account'}</button>
-          {!useEmulators && <button className="btn" type="button" onClick={google} disabled={busy}>Continue with Google</button>}
+          {googleEnabled && <button className="btn" type="button" onClick={google} disabled={busy}>Continue with Google</button>}
           <div className="row small muted" style={{ justifyContent: 'space-between' }}>
             <button type="button" className="btn ghost sm" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setError(''); }}>
               {mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in'}

@@ -1,0 +1,69 @@
+name: Release
+# Push a tag like v0.1.0 to build Windows (.exe/.msi), Linux (.AppImage/.deb) and the browser-extension zip
+# into a DRAFT GitHub release. Needs repository *variables* (Settings -> Secrets and variables -> Actions -> Variables):
+# FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID, FIREBASE_APP_ID  (public web identifiers, not secrets).
+on:
+  push: { tags: ["v*"] }
+  workflow_dispatch:
+
+permissions: { contents: write }
+
+env:
+  VITE_USE_EMULATORS: "false"
+  VITE_FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+  VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
+  VITE_FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+  VITE_FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+
+jobs:
+  create-release:
+    runs-on: ubuntu-22.04
+    outputs: { release_id: "${{ steps.rel.outputs.id }}" }
+    steps:
+      - id: rel
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const tag = context.ref.startsWith('refs/tags/') ? context.ref.slice(10) : `manual-${context.runNumber}`;
+            const { data } = await github.rest.repos.createRelease({ ...context.repo, tag_name: tag, name: `Kairo ${tag}`, draft: true, prerelease: true,
+              body: 'Unsigned preview build. Windows SmartScreen will warn; choose "More info -> Run anyway".' });
+            core.setOutput('id', data.id);
+
+  desktop:
+    needs: create-release
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: "desktop/src-tauri -> target" }
+      - name: Linux system libraries
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev
+      - run: npm ci
+      - uses: tauri-apps/tauri-action@v0
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        with:
+          projectPath: desktop
+          releaseId: ${{ needs.create-release.outputs.release_id }}
+
+  extension:
+    needs: create-release
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm run build -w @kairo/extension
+      - run: cd extension/dist && zip -r ../../kairo-extension.zip .
+      - run: gh release upload "$(gh api repos/${{ github.repository }}/releases/${{ needs.create-release.outputs.release_id }} --jq .tag_name)" kairo-extension.zip --clobber
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }

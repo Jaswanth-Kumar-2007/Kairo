@@ -19,3 +19,10 @@ coverage/
 .DS_Store
 test-results/
 playwright-report/
+
+# build outputs
+extension/dist/
+extension/dist-test/
+extension/test-results/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

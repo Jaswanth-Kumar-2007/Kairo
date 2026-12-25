@@ -20,7 +20,10 @@ export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 });
 
+// Extension pages (chrome-extension://) have no useful hostname; the emulators always run on localhost there.
+const host = location.protocol.startsWith('http') ? location.hostname : 'localhost';
+
 if (useEmulators) {
-  connectAuthEmulator(auth, `http://${location.hostname}:9099`, { disableWarnings: true });
-  connectFirestoreEmulator(db, location.hostname, 8080);
+  connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
+  connectFirestoreEmulator(db, host, 8080);
 }

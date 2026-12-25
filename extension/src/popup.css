@@ -1,0 +1,9 @@
+body.popup { width: 400px; height: 580px; overflow-y: auto; margin: 0; }
+.pop { padding: 14px 16px 18px; }
+.pop h1 { font-size: 20px; margin: 2px 0 0; }
+.pop .quick { margin-top: 12px; flex-wrap: wrap; }
+.pop .quick input[type=text], .pop .quick input:not([type]) { flex: 1 1 140px; min-width: 0; }
+.pop .section { margin-top: 18px; }
+.pop-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.pop-links { display: flex; gap: 4px; }
+.pop-signin { padding: 22px 20px; display: grid; gap: 12px; }
