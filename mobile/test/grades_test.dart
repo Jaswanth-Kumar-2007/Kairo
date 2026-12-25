@@ -27,6 +27,9 @@ void main() {
     expect(requiredNext(8, 60, 20, 9, 10)!.reachable, isFalse);
     expect(requiredNext(9, 60, 20, 6, 10)!.alreadyMet, isTrue);
     expect(requiredNext(8, 60, 0, 9, 10), isNull);
-    expect(scaleById('ten-a').grades.firstWhere((g) => g.$1 == 'B-').$2, 7);
+    expect(scaleById('iit-bhilai').grades.map((g) => '${g.$1}=${g.$2.toInt()}').join(' '), 'A+=10 A=10 A-=9 B=8 B-=7 C=6 C-=5 D=4 F=0');
+    final f = [const GpaItem(4, 10, 10), const GpaItem(4, 0, 10)];
+    expect(gpa(f).gpa, 5);
+    expect(gpa(f, excludeFailed: true).gpa, 10);
   });
 }

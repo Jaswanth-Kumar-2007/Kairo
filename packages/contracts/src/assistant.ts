@@ -21,7 +21,7 @@ export type AssistantAction =
   | { type: 'reschedule_task'; taskId: string; title: string; dueLocal: string }
   | { type: 'create_note'; title: string; body: string };
 
-export interface AssistantReply { reply: string; actions: AssistantAction[]; warnings: string[] }
+export interface AssistantReply { reply: string; actions: AssistantAction[]; warnings: string[]; /** who answered; set by the server */ ai?: import('./aiProviders').AiMeta }
 
 export const ASSISTANT_LIMITS = { message: 1000, historyTurns: 10, historyChars: 2000, contextBytes: 60_000, actions: 6 } as const;
 

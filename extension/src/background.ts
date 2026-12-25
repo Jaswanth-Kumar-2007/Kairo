@@ -1,6 +1,6 @@
 import { remainingMs } from '@kairo/contracts';
 import { fetchSnapshot, currentUid } from './bgFirebase';
-import { evaluate, get, K, loadAlertState, loadFocus, saveAlertState, set, tickExtFocus, type Snapshot } from './shared';
+import { MAX_CAPTURES, cleanCapture, evaluate, get, K, loadAlertState, loadFocus, saveAlertState, set, tickExtFocus, type Snapshot } from './shared';
 
 /**
  * Background worker: wakes once a minute (chrome.alarms) and
@@ -53,7 +53,24 @@ export async function tick(now = Date.now()) {
   }
 }
 
-chrome.runtime.onInstalled.addListener(() => { chrome.alarms.create('tick', { periodInMinutes: 1 }); void tick(); void registerNudges(); });
+/** "Add to Kairo" on selected text: kept on this computer until the user confirms it as a task in the popup. */
+export async function capture(raw: unknown): Promise<boolean> {
+  const text = cleanCapture(raw);
+  if (!text) return false;
+  const list = await get<{ id: string; text: string }[]>(K.captures, []);
+  if (list.some((c) => c.text === text)) return true;
+  list.push({ id: `cap-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, text });
+  await set(K.captures, list.slice(-MAX_CAPTURES));
+  await chrome.action.setBadgeBackgroundColor({ color: '#e0561b' });
+  await chrome.action.setBadgeText({ text: '+' });
+  return true;
+}
+function registerMenu() {
+  chrome.contextMenus.removeAll(() => chrome.contextMenus.create({ id: 'kairo-add', title: 'Add to Kairo', contexts: ['selection'] }));
+}
+chrome.contextMenus.onClicked.addListener((info) => { if (info.menuItemId === 'kairo-add') void capture(info.selectionText); });
+
+chrome.runtime.onInstalled.addListener(() => { registerMenu(); chrome.alarms.create('tick', { periodInMinutes: 1 }); void tick(); void registerNudges(); });
 chrome.runtime.onStartup.addListener(() => { chrome.alarms.create('tick', { periodInMinutes: 1 }); void tick(); void registerNudges(); });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'tick') void tick(); });
 
@@ -73,10 +90,11 @@ async function releaseSnoozed(now: number) {
 }
 
 // ---- messages from the popup ----
-chrome.runtime.onMessage.addListener((msg: { type?: string; host?: string }, sender, reply) => {
+chrome.runtime.onMessage.addListener((msg: { type?: string; host?: string; text?: unknown }, sender, reply) => {
   (async () => {
     if (msg.type === 'kairo-tick') { await releaseSnoozed(Date.now()); await tick(); reply({ ok: true }); }
     else if (msg.type === 'kairo-refresh') { await refreshIfStale(true); await tick(); reply({ ok: true }); }
+    else if (msg.type === 'kairo-capture' && sender.id === chrome.runtime.id && !!sender.url?.startsWith(chrome.runtime.getURL(''))) { reply({ ok: await capture((msg as { text?: unknown }).text) }); }
     else if (msg.type === 'kairo-nudges') { await registerNudges(); reply({ ok: true }); }
     else if (msg.type === 'kairo-close-tab' && sender.tab?.id) { await chrome.tabs.remove(sender.tab.id); reply({ ok: true }); }
     else reply({ ok: false });

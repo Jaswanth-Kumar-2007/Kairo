@@ -1,6 +1,7 @@
 import { SCHEDULE_PROMPT, SCHEDULE_RESPONSE_SCHEMA, normalizeExtraction, type NormalizedSchedule } from '../../packages/contracts/src/schedule';
 import { ASSISTANT_RESPONSE_SCHEMA, assistantContextText, assistantSystemPrompt, normalizeAssistantReply, type AssistantContext, type AssistantMode, type AssistantReply } from '../../packages/contracts/src/assistant';
 import { HttpError } from './http';
+import { runLlm, type AiMeta, type AiSetup } from './ai';
 
 export const ALLOWED_MIME = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'] as const;
 
@@ -51,29 +52,33 @@ export async function callGemini(cfg: GeminiConfig, body: Record<string, unknown
   try { return JSON.parse(text); } catch { throw new HttpError(502, 'The AI response could not be read.', 'bad_json'); }
 }
 
-export async function extractSchedule(input: ExtractInput, cfg: GeminiConfig): Promise<NormalizedSchedule> {
-  const parts: unknown[] = [{ text: SCHEDULE_PROMPT }];
-  if (input.dataBase64) parts.push({ inline_data: { mime_type: input.mimeType, data: input.dataBase64 } });
-  if (input.text) parts.push({ text: `Timetable text:\n${input.text}` });
-  const parsed = await callGemini(cfg, {
-    contents: [{ role: 'user', parts }],
-    generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEDULE_RESPONSE_SCHEMA, temperature: 0 },
-  });
-  return normalizeExtraction(parsed);
+/** Old callers pass a plain Gemini config; the endpoints pass the full setup (the user's own AI first, then the shared key). */
+function toSetup(c: GeminiConfig | AiSetup): AiSetup {
+  if ('user' in c || 'shared' in c) return c as AiSetup;
+  const g = c as GeminiConfig;
+  return g.userKey ? { user: { provider: 'gemini', model: g.model, apiKey: g.apiKey }, fetchImpl: g.fetchImpl, timeoutMs: g.timeoutMs, retryDelayMs: g.retryDelayMs }
+    : { shared: { apiKey: g.apiKey, model: g.model }, fetchImpl: g.fetchImpl, timeoutMs: g.timeoutMs, retryDelayMs: g.retryDelayMs };
 }
 
-export async function askAssistant(input: { mode: AssistantMode; message: string; history: { role: 'user' | 'model'; text: string }[]; context: AssistantContext }, cfg: GeminiConfig): Promise<AssistantReply> {
-  const turns = input.history.map((h) => ({ role: h.role, parts: [{ text: h.text }] }));
-  const last = input.mode === 'plan' ? 'Plan my day.' : input.message;
-  const parsed = await callGemini(cfg, {
-    systemInstruction: { parts: [{ text: assistantSystemPrompt(input.mode) }] },
-    contents: [
-      { role: 'user', parts: [{ text: assistantContextText(input.context) }] },
-      { role: 'model', parts: [{ text: '{"reply":"Context received.","actions":[]}' }] },
-      ...turns,
-      { role: 'user', parts: [{ text: last }] },
-    ],
-    generationConfig: { responseMimeType: 'application/json', responseSchema: ASSISTANT_RESPONSE_SCHEMA, temperature: input.mode === 'chat' ? 0.4 : 0.2 },
+export async function extractSchedule(input: ExtractInput, cfg: GeminiConfig | AiSetup): Promise<NormalizedSchedule & { ai?: AiMeta }> {
+  const { data, meta } = await runLlm(toSetup(cfg), {
+    turns: [{ role: 'user', text: SCHEDULE_PROMPT + (input.text ? `\n\nTimetable text:\n${input.text}` : ''), files: input.dataBase64 ? [{ mime: input.mimeType ?? 'application/octet-stream', data: input.dataBase64 }] : undefined }],
+    schema: SCHEDULE_RESPONSE_SCHEMA as Record<string, unknown>, temperature: 0,
   });
-  return normalizeAssistantReply(parsed, input.context);
+  return { ...normalizeExtraction(data), ai: meta };
+}
+
+export async function askAssistant(input: { mode: AssistantMode; message: string; history: { role: 'user' | 'model'; text: string }[]; context: AssistantContext }, cfg: GeminiConfig | AiSetup): Promise<AssistantReply & { ai?: AiMeta }> {
+  const last = input.mode === 'plan' ? 'Plan my day.' : input.message;
+  const { data, meta } = await runLlm(toSetup(cfg), {
+    system: assistantSystemPrompt(input.mode),
+    turns: [
+      { role: 'user', text: assistantContextText(input.context) },
+      { role: 'model', text: '{"reply":"Context received.","actions":[]}' },
+      ...input.history.map((h) => ({ role: h.role, text: h.text })),
+      { role: 'user', text: last },
+    ],
+    schema: ASSISTANT_RESPONSE_SCHEMA as Record<string, unknown>, temperature: input.mode === 'chat' ? 0.4 : 0.2,
+  });
+  return { ...normalizeAssistantReply(data, input.context), ai: meta };
 }

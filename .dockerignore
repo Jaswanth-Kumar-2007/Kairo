@@ -1,0 +1,14 @@
+.git
+**/node_modules
+**/target
+**/dist
+mobile
+.env
+.env.*
+!.env.example
+*-firebase-adminsdk-*.json
+**/google-services.json
+.vercel
+docs/images
+web/test-results
+*.log

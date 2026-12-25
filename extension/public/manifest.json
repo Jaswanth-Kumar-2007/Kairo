@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kairo",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Your tasks, deadlines and reminders from Kairo, with a toolbar badge and focus nudges.",
   "icons": {
     "16": "icons/icon16.png",
@@ -21,7 +21,8 @@
     "alarms",
     "storage",
     "notifications",
-    "scripting"
+    "scripting",
+    "contextMenus"
   ],
   "host_permissions": [
     "https://*.googleapis.com/*",

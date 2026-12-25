@@ -31,12 +31,12 @@ class Api {
   final String _base;
 
   Future<Map<String, dynamic>> call(String path, Map<String, dynamic> body, {Duration timeout = const Duration(seconds: 60), bool ai = false}) async {
-    final userKey = ai ? await AiKey.get() : null;
+    final aiHeaders = ai ? await AiKey.headers() : const <String, String>{};
     final t = await _token();
     if (t == null) throw ApiException(401, 'Sign in again to use this.');
     http.Response res;
     try {
-      res = await _http.post(Uri.parse('$_base$path'), headers: {'content-type': 'application/json', 'authorization': 'Bearer $t', if (userKey != null) 'x-gemini-key': userKey}, body: jsonEncode(body)).timeout(timeout);
+      res = await _http.post(Uri.parse('$_base$path'), headers: {'content-type': 'application/json', 'authorization': 'Bearer $t', ...aiHeaders}, body: jsonEncode(body)).timeout(timeout);
     } on TimeoutException {
       throw ApiException(0, 'The server did not respond in time. Try again.');
     } catch (_) {
@@ -86,14 +86,21 @@ class Api {
   Future<void> vaultRemove(String path) async => call('/api/vault/delete', {'path': path});
 
   // ---- assistant ----
-  Future<({String reply, List<AssistantAction> actions, List<String> warnings})> ask({required String mode, required String message, required List<Map<String, String>> history, required Map<String, dynamic> context}) async {
+  Future<({String reply, List<AssistantAction> actions, List<String> warnings, String? fallback})> ask({required String mode, required String message, required List<Map<String, String>> history, required Map<String, dynamic> context}) async {
     final j = await call('/api/assistant/chat', {'mode': mode, 'message': message, 'history': history, 'context': context}, timeout: const Duration(seconds: 60), ai: true);
     return (
       reply: (j['reply'] as String?) ?? '',
       actions: (j['actions'] as List? ?? const []).map((a) => AssistantAction.fromMap(Map<String, dynamic>.from(a as Map))).toList(),
       warnings: (j['warnings'] as List? ?? const []).cast<String>(),
+      fallback: _fallbackNote(j['ai']),
     );
   }
+}
+
+/// "Your own AI failed, Kairo's shared AI answered" note, or null when your own AI (or no own AI) answered.
+String? _fallbackNote(Object? ai) {
+  if (ai is! Map || ai['fellBack'] != true) return null;
+  return 'Your own AI did not work (${ai['reason'] ?? 'it failed'}), so Kairo’s shared AI answered. Check Settings → AI provider.';
 }
 
 String mimeFromName(String name) {

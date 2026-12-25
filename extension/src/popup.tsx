@@ -9,6 +9,7 @@ import { TaskEditor, TaskRow } from '@web/ui/TaskParts';
 import { Empty, Field, Skeleton, Toasts } from '@web/ui/common';
 import { Logo } from '@web/ui/Icons';
 import { FocusPanel, Reminders, useBackgroundSync } from './panels';
+import { Captures } from './captures';
 import '@web/styles.css';
 import './popup.css';
 
@@ -92,6 +93,7 @@ function Main() {
 
       {!state.ready ? <div className="section"><Skeleton rows={4} /></div> : (
         <>
+          <Captures />
           <Reminders />
           <FocusPanel />
           <div className="section">

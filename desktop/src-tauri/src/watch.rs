@@ -8,8 +8,11 @@
 //!    computer. It is never uploaded. Time while you are idle (no input for 2 minutes) is not counted.
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
+#[cfg(windows)]
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
+#[cfg(windows)]
+use tauri::Emitter;
+use tauri::{AppHandle, Manager, State};
 
 #[derive(Default)]
 pub struct Watch { pub reactions: bool, pub track: bool }

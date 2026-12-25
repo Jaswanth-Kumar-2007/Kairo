@@ -1,6 +1,7 @@
 import { ASSISTANT_LIMITS, ASSISTANT_MODES, type AssistantContext, type AssistantMode } from '../../packages/contracts/src/assistant';
 import { requireUser } from '../_lib/auth';
-import { askAssistant, resolveGeminiKey } from '../_lib/gemini';
+import { askAssistant } from '../_lib/gemini';
+import { resolveAi } from '../_lib/ai';
 import { HttpError, json, route } from '../_lib/http';
 import { rateLimit } from '../_lib/limits';
 
@@ -10,8 +11,8 @@ const isStr = (v: unknown): v is string => typeof v === 'string';
 export const handle = route('POST', async (req) => {
   const uid = await requireUser(req);
   rateLimit(`assistant:${uid}`, 40, 60 * 60 * 1000);
-  const key = resolveGeminiKey(req);
-  if (!key) throw new HttpError(503, 'The assistant is not configured on the server yet.', 'not_configured');
+  const ai = resolveAi(req);
+  if (!ai.user && !ai.shared) throw new HttpError(503, 'The assistant is not configured on the server yet.', 'not_configured');
 
   const raw = await req.text();
   if (raw.length > ASSISTANT_LIMITS.contextBytes + 40_000) throw new HttpError(413, 'That request is too large.', 'too_large');
@@ -36,7 +37,7 @@ export const handle = route('POST', async (req) => {
   const history = (Array.isArray(b.history) ? b.history : []).slice(-ASSISTANT_LIMITS.historyTurns).flatMap((h: { role?: unknown; text?: unknown }) =>
     (h?.role === 'user' || h?.role === 'model') && isStr(h.text) ? [{ role: h.role as 'user' | 'model', text: h.text.slice(0, ASSISTANT_LIMITS.historyChars) }] : []);
 
-  return json(await askAssistant({ mode, message, history, context }, { ...key, model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite', timeoutMs: 45_000 }));
+  return json(await askAssistant({ mode, message, history, context }, { ...ai, timeoutMs: 45_000 }));
 });
 
 export const POST = handle;

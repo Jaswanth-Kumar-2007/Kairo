@@ -1,6 +1,6 @@
 import { VAULT_MAX_FILE_BYTES, VAULT_MIME_TYPES, type AssistantContext, type AssistantMode, type AssistantReply, type NormalizedSchedule } from '@kairo/contracts';
 import { auth } from './firebase';
-import { getAiKey } from './aiKey';
+import { aiHeaders } from './aiKey';
 
 // Same-origin on Vercel. The extension and desktop builds set VITE_API_BASE to the deployed URL.
 const base = ((import.meta.env.VITE_API_BASE as string | undefined) ?? '').replace(/\/$/, '');
@@ -20,7 +20,7 @@ async function call<T>(path: string, init: RequestInit & { json?: unknown; origi
     res = await fetch(`${init.origin ?? base}${path}`, {
       signal: init.timeoutMs ? AbortSignal.timeout(init.timeoutMs) : undefined,
       method: init.method ?? 'GET',
-      headers: { authorization: `Bearer ${token}`, ...(init.ai && getAiKey() ? { 'x-gemini-key': getAiKey()! } : {}), ...(init.json !== undefined ? { 'content-type': 'application/json' } : {}) },
+      headers: { authorization: `Bearer ${token}`, ...(init.ai ? aiHeaders() : {}), ...(init.json !== undefined ? { 'content-type': 'application/json' } : {}) },
       body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
     });
   } catch {

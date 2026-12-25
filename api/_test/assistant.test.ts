@@ -107,11 +107,15 @@ describe('POST /api/assistant/chat', () => {
       }
       expect(fetchMock).not.toHaveBeenCalled();
     });
-    it('tells the user when THEIR key is rejected or out of credits (not the shared one)', async () => {
+    it('when THEIR key is rejected or out of credits the shared key answers and the reply says why; with no shared key they get the error', async () => {
       fetchMock.mockResolvedValueOnce(new Response('{}', { status: 400 }));
-      const bad = await withKey(MINE); expect(bad.status).toBe(400); expect((await bad.json()).error).toBe('bad_key');
+      const bad = await withKey(MINE); expect(bad.status).toBe(200); expect((await bad.json()).ai).toMatchObject({ via: 'shared', fellBack: true });
       fetchMock.mockResolvedValueOnce(new Response('{}', { status: 429 }));
-      const quota = await withKey(MINE); expect(quota.status).toBe(429); expect((await quota.json()).message).toMatch(/Your Gemini key/);
+      const quota = await withKey(MINE); const q = await quota.json(); expect(quota.status).toBe(200); expect(q.ai.reason).toMatch(/Your Gemini key/);
+      vi.stubEnv('GEMINI_API_KEY', '');
+      fetchMock.mockResolvedValueOnce(new Response('{}', { status: 429 }));
+      const noShared = await withKey(MINE); expect(noShared.status).toBe(429); expect((await noShared.json()).message).toMatch(/Your Gemini key/);
+      vi.stubEnv('GEMINI_API_KEY', 'shared-key-for-everyone-1234');
       fetchMock.mockResolvedValueOnce(new Response('{}', { status: 400 }));
       expect((await post({ mode: 'chat', message: 'x', context: ctx })).status).toBe(502); // shared key failing stays a server problem
     });

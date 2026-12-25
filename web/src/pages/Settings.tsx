@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, getDocs, writeBatch } from 'firebase/firestore';
 import { deleteUser, EmailAuthProvider, reauthenticateWithCredential, signOut } from 'firebase/auth';
-import { isValidTimeZone, type Preferences } from '@kairo/contracts';
+import { AI_PROVIDERS, aiProvider, isValidTimeZone, type AiProviderId, type Preferences } from '@kairo/contracts';
 import { getPushFromHere, pushPurge, pushSend, setPushFromHere } from '../lib/api';
 import { auth, db } from '../lib/firebase';
 import { useData } from '../data/store';
@@ -10,7 +10,7 @@ import { ValidationError } from '../data/actions';
 import { hhmmToMin, minToHHMM } from '../lib/format';
 import { Field, Modal } from '../ui/common';
 import { vaultRemoveFile } from '../lib/api';
-import { clearAiKey, getAiKey, maskKey, setAiKey } from '../lib/aiKey';
+import { clearAiConfig, getAiConfig, maskKey, setAiConfig } from '../lib/aiKey';
 
 import { getStyle, setStyle, type KaiStyle } from '../companion/Kai';
 import { isDesktop } from '../lib/platform';
@@ -182,21 +182,32 @@ function DesktopSection() {
 }
 
 function AiKeySection() {
-  const [current, setCurrent] = useState(getAiKey());
+  const [current, setCurrent] = useState(getAiConfig());
+  const [provider, setProvider] = useState<AiProviderId>(current?.provider ?? 'gemini');
+  const [model, setModel] = useState(current?.model ?? '');
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
+  const info = aiProvider(provider);
+  const cur = current ? aiProvider(current.provider) : null;
   return (
-    <section className="stack"><h2>AI key (optional)</h2>
+    <section className="stack"><h2>AI provider (optional)</h2>
       <div className="muted small">
-        {current ? <>This app uses <b>your own Gemini key</b> ({maskKey(current)}).</> : <>This app uses <b>Kairo’s shared Gemini key</b>, which has a limited free quota.</>}
-        {' '}Your key is kept only on this device (each app, such as the website, the desktop app and Android, has its own). It is sent with your assistant and import requests so Kairo’s server can pass it to Google for that one call. Kairo does not store or log it.
-        Get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>.
+        {current && cur ? <>This app uses <b>your own {cur.label} key</b> ({maskKey(current.key)}) with {current.model ? <>model <b>{current.model}</b></> : <>the default model{cur.defaultModel ? <> ({cur.defaultModel})</> : null}</>}. If it fails (wrong key, no credits, provider down), <b>Kairo’s shared AI</b> answers instead and tells you so.</>
+          : <>This app uses <b>Kairo’s shared AI</b> (Google Gemini), which has a limited free quota.</>}
+        {' '}Your key is kept only on this device (each app, such as the website, the desktop app and Android, has its own). It is sent with your assistant and import requests so Kairo’s server can pass it to the provider for that one call. Kairo does not store or log it.
+        {' '}<a href={info.keyUrl} target="_blank" rel="noreferrer">Get a {info.label} key</a>.
       </div>
-      <Field label="Gemini API key"><input className="input" type="password" autoComplete="off" spellCheck={false} value={value} onChange={(e) => { setValue(e.target.value); setError(''); }} placeholder={current ? 'Paste a new key to replace it' : 'Paste your key'} aria-label="Gemini API key" /></Field>
+      <Field label="AI provider"><select className="input" value={provider} onChange={(e) => { setProvider(e.target.value as AiProviderId); setModel(''); setError(''); }}>
+        {AI_PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+      </select></Field>
+      <Field label="Model (optional)"><input className="input" list="ai-models" value={model} onChange={(e) => { setModel(e.target.value); setError(''); }} placeholder={info.defaultModel || 'Kairo’s default Gemini model'} spellCheck={false} autoComplete="off" /></Field>
+      <datalist id="ai-models">{info.models.map((m) => <option key={m} value={m} />)}</datalist>
+      {!info.canReadPdf && <div className="muted small">{info.label} cannot read PDF timetables here; for those, Kairo’s shared AI is used automatically.</div>}
+      <Field label={`${info.label} API key`}><input className="input" type="password" autoComplete="off" spellCheck={false} value={value} onChange={(e) => { setValue(e.target.value); setError(''); }} placeholder={current ? 'Paste a new key to replace it' : 'Paste your key'} aria-label={`${info.label} API key`} /></Field>
       {error && <div role="alert" className="error">{error}</div>}
       <div className="row">
-        <button className="btn" disabled={!value.trim()} onClick={() => { try { setAiKey(value); setCurrent(getAiKey()); setValue(''); } catch (e) { setError((e as Error).message); } }}>Save key</button>
-        {current && <button className="btn" onClick={() => { clearAiKey(); setCurrent(null); }}>Remove key</button>}
+        <button className="btn" disabled={!value.trim()} onClick={() => { try { setAiConfig({ provider, model, key: value }); setCurrent(getAiConfig()); setValue(''); } catch (e) { setError((e as Error).message); } }}>Save key</button>
+        {current && <button className="btn" onClick={() => { clearAiConfig(); setCurrent(null); setModel(''); }}>Remove key</button>}
       </div>
     </section>
   );

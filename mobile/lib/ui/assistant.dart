@@ -8,7 +8,8 @@ import '../data/store.dart';
 import 'widgets.dart';
 
 class _Msg {
-  _Msg(this.mine, this.text, {this.actions = const [], this.warnings = const [], this.error = false});
+  _Msg(this.mine, this.text, {this.actions = const [], this.warnings = const [], this.error = false, this.fallback});
+  final String? fallback;
   final bool mine, error;
   final String text;
   final List<AssistantAction> actions;
@@ -44,7 +45,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
         mode: mode, message: message, history: history,
         context: buildAssistantContext(tasks: s.tasks, entries: s.entries, events: s.events, goals: s.goals, vault: s.vault, courses: s.courses, tz: s.tz, now: DateTime.now().millisecondsSinceEpoch, query: message),
       );
-      if (mounted) setState(() => _msgs.add(_Msg(false, r.reply, actions: r.actions, warnings: r.warnings)));
+      if (mounted) setState(() => _msgs.add(_Msg(false, r.reply, actions: r.actions, warnings: r.warnings, fallback: r.fallback)));
     } on ApiException catch (e) {
       if (mounted) setState(() => _msgs.add(_Msg(false, e.message, error: true)));
     } catch (_) {
@@ -137,6 +138,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                           ],
                         ]),
                       ),
+                    if (m.fallback != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(m.fallback!, key: const Key('ai-fallback'), style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: .6)))),
                     if (m.warnings.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(m.warnings.join(' '), style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: .6)))),
                   ]),
                 ),

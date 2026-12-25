@@ -1,4 +1,5 @@
-import { extractSchedule, resolveGeminiKey } from '../../api/_lib/gemini';
+import { extractSchedule } from '../../api/_lib/gemini';
+import { resolveAi } from '../../api/_lib/ai';
 import { requireUser } from '../../api/_lib/auth';
 import { HttpError, json, route } from '../../api/_lib/http';
 import { rateLimit } from '../../api/_lib/limits';
@@ -24,8 +25,8 @@ export function makeExtractHandler(deps: Deps = {}) {
   return route('POST', async (req) => {
     const uid = await requireUser(req);
     rateLimit(`worker-extract:${uid}`, 10, 60 * 60 * 1000);
-    const key = resolveGeminiKey(req);
-    if (!key) throw new HttpError(503, 'AI import is not configured on the server yet.', 'not_configured');
+    const ai = resolveAi(req);
+    if (!ai.user && !ai.shared) throw new HttpError(503, 'AI import is not configured on the server yet.', 'not_configured');
 
     const body = (await req.json().catch(() => null)) as { mimeType?: unknown; dataBase64?: unknown } | null;
     const b64 = typeof body?.dataBase64 === 'string' ? body.dataBase64 : '';
@@ -35,8 +36,8 @@ export function makeExtractHandler(deps: Deps = {}) {
     if (!/^[A-Za-z0-9+/=]+$/.test(b64)) throw new HttpError(400, 'File data is not valid base64.', 'bad_request');
     const mimeType = body!.mimeType as string;
 
-    const cfg = { ...key, model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite', timeoutMs: 100_000, fetchImpl: deps.fetchImpl };
-    let result: NormalizedSchedule;
+    const cfg = { ...ai, timeoutMs: 100_000, fetchImpl: deps.fetchImpl };
+    let result: NormalizedSchedule & { ai?: unknown };
     if (mimeType === 'application/pdf') {
       let text = '';
       try { text = (await (deps.getPdfText ?? pdfText)(new Uint8Array(Buffer.from(b64, 'base64')))).trim(); }

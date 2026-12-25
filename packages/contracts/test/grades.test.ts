@@ -42,6 +42,14 @@ describe('GPA', () => {
   });
 });
 
+describe('failed courses', () => {
+  const rows = [{ credits: 4, points: 10, scaleMax: 10 }, { credits: 4, points: 0, scaleMax: 10 }];
+  it('count as zero by default and can be left out', () => {
+    expect(gpa(rows).gpa).toBe(5);
+    expect(gpa(rows, { excludeFailed: true })).toMatchObject({ gpa: 10, credits: 4, courses: 1 });
+  });
+});
+
 describe('what the next semester needs', () => {
   it('solves for the required average', () => {
     expect(requiredNext(8, 60, 20, 8.5, 10)).toEqual({ required: 10, reachable: true, alreadyMet: false });
@@ -50,8 +58,9 @@ describe('what the next semester needs', () => {
     expect(requiredNext(8, 60, 0, 9, 10)).toBeNull();
   });
   it('has the expected scale tables', () => {
-    expect(scaleById('ten-a').grades.find((g) => g.label === 'B-')!.points).toBe(7);
-    expect(scaleById('nope').id).toBe('ten-a');
+    const iit = scaleById('iit-bhilai');
+    expect(iit.grades.map((g) => [g.label, g.points])).toEqual([['A+', 10], ['A', 10], ['A-', 9], ['B', 8], ['B-', 7], ['C', 6], ['C-', 5], ['D', 4], ['F', 0]]);
+    expect(scaleById('nope').id).toBe('iit-bhilai');
     expect(scaleById('four').max).toBe(4);
   });
 });

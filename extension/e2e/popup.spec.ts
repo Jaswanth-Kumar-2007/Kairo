@@ -47,3 +47,33 @@ test('popup: wrong password, sign in, add a task due today, complete it, sign ou
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('form', { name: 'Sign in' })).toBeVisible();
 });
+
+test('right-click "Add to Kairo": text is kept (words only), shows in the popup, becomes a task only after Add', async () => {
+  const page = await ctx.newPage();
+  await page.goto(`chrome-extension://${key.id}/popup.html`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(/Good|Still up/, { timeout: 20_000 }).catch(async () => {
+    await page.getByLabel('Email').fill(email); await page.getByLabel('Password').fill(password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Good|Still up/, { timeout: 20_000 });
+  });
+  // the menu entry exists and the same handler the menu uses saves only the cleaned words
+  const sent = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'kairo-capture', text: '  Read   chapter 4\n before   Friday  ' }));
+  expect(sent).toEqual({ ok: true });
+  expect(await page.evaluate(() => chrome.runtime.sendMessage({ type: 'kairo-capture', text: '   ' }))).toEqual({ ok: false });
+  const stored = await page.evaluate(async () => (await chrome.storage.local.get('kairo.captures'))['kairo.captures']);
+  expect(stored).toHaveLength(1);
+  expect(Object.keys(stored[0]).sort()).toEqual(['id', 'text']);
+  expect(stored[0].text).toBe('Read chapter 4 before Friday');
+  await page.reload();
+  const box = page.getByTestId('captures');
+  await expect(box).toContainText('Read chapter 4 before Friday');
+  await expect(page.getByText('Read chapter 4 before Friday')).toHaveCount(1); // not a task yet
+  const pendingNow = async () => Number(/(\d+) more pending/.exec(await page.getByText(/more pending task/).innerText())![1]);
+  const before = await pendingNow();
+  await box.getByRole('button', { name: /Add “Read chapter 4/ }).click();
+  await expect(box).toHaveCount(0);
+  await expect.poll(pendingNow).toBe(before + 1); // it is now a real task (no deadline, so counted as pending)
+  expect(await page.evaluate(async () => (await chrome.storage.local.get('kairo.captures'))['kairo.captures'])).toEqual([]);
+  const menus = await ctx.serviceWorkers()[0]!.evaluate(() => new Promise<boolean>((res) => chrome.contextMenus.create({ id: 'kairo-add', title: 'x', contexts: ['selection'] }, () => res(!!chrome.runtime.lastError))));
+  expect(menus).toBe(true); // creating it again fails because the extension already registered "kairo-add"
+});

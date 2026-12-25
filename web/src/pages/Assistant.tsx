@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { AssistantAction, AssistantMode } from '@kairo/contracts';
+import type { AiMeta, AssistantAction, AssistantMode } from '@kairo/contracts';
 import { useData } from '../data/store';
 import { ApiError, askAssistant } from '../lib/api';
 import { buildAssistantContext } from '../lib/assistantContext';
 import { fmtWhen, fromInputDateTime } from '../lib/format';
 import { Sparkle } from '../ui/Icons';
 
-interface Msg { id: number; role: 'user' | 'model'; text: string; actions?: AssistantAction[]; warnings?: string[]; done?: Record<number, 'done' | 'dismissed'>; error?: boolean }
+interface Msg { id: number; role: 'user' | 'model'; text: string; actions?: AssistantAction[]; warnings?: string[]; ai?: AiMeta; done?: Record<number, 'done' | 'dismissed'>; error?: boolean }
 const CHIPS: { label: string; mode: AssistantMode; text: string }[] = [
   { label: 'Plan my day', mode: 'plan', text: 'Plan my day' },
   { label: 'What is due this week?', mode: 'chat', text: 'What is due this week?' },
@@ -31,7 +31,7 @@ export function AssistantPage() {
     setBusy(true);
     try {
       const r = await askAssistant({ mode: m, message, history, context: buildAssistantContext(state, now, message) });
-      setMsgs((p) => [...p, { id: ++seq.current, role: 'model', text: r.reply, actions: r.actions, warnings: r.warnings, done: {} }]);
+      setMsgs((p) => [...p, { id: ++seq.current, role: 'model', text: r.reply, actions: r.actions, warnings: r.warnings, ai: r.ai, done: {} }]);
     } catch (e) {
       setMsgs((p) => [...p, { id: ++seq.current, role: 'model', error: true, text: e instanceof ApiError ? e.message : 'Something went wrong. Try again.' }]);
     } finally { setBusy(false); }
@@ -96,6 +96,7 @@ export function AssistantPage() {
                         <button className="btn sm" onClick={() => setMsgs((p) => p.map((x) => (x.id === m.id ? { ...x, done: { ...x.done, [i]: 'dismissed' } } : x)))}>Skip</button></>}
                     </div>))}
                 </div>)}
+              {m.ai?.fellBack && <div className="sub" data-testid="ai-fallback" style={{ marginTop: 6 }}>Your own AI did not work ({m.ai.reason ?? 'it failed'}), so Kairo’s shared AI answered. Check Settings → AI provider.</div>}
               {m.warnings && m.warnings.length > 0 && <div className="sub" style={{ marginTop: 6 }}>{m.warnings.join(' ')}</div>}
             </div>))}
           {busy && <div className="bubble" role="status" style={{ alignSelf: 'flex-start', padding: '10px 14px' }}>Thinking…</div>}

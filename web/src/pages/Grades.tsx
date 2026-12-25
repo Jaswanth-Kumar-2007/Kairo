@@ -6,16 +6,18 @@ import { Empty, Field, ProgressBar, Skeleton } from '../ui/common';
 import { Plus, Trash } from '../ui/Icons';
 
 const SCALE_KEY = 'kairo.gradeScale';
+const NOF_KEY = 'kairo.gradeExcludeF';
 const KIND: Record<string, string> = { quiz: 'Quiz', assignment: 'Assignment', midterm: 'Midterm', final: 'Final exam', lab: 'Lab', project: 'Project', other: 'Other' };
 const fmt = (n: number | null, d = 2) => (n == null ? '-' : String(Math.round(n * 10 ** d) / 10 ** d));
 
 export function GradesPage() {
   const { state } = useData();
   const [scaleId, setScaleId] = useState(() => { try { return localStorage.getItem(SCALE_KEY) ?? GRADE_SCALES[0]!.id; } catch { return GRADE_SCALES[0]!.id; } });
+  const [noF, setNoF] = useState(() => { try { return localStorage.getItem(NOF_KEY) === '1'; } catch { return false; } });
   const scale = scaleById(scaleId);
   const finalOf = useMemo(() => new Map(state.finalGrades.map((g) => [g.courseId, g])), [state.finalGrades]);
   const items = (cs: Course[]) => cs.map((c) => ({ credits: c.credits, points: finalOf.get(c.id)?.points ?? null, scaleMax: finalOf.get(c.id)?.scaleMax ?? scale.max }));
-  const overall = gpa(items(state.courses));
+  const overall = gpa(items(state.courses), { excludeFailed: noF });
   const groups = useMemo(() => {
     const sems = [...state.semesters].sort((a, b) => b.startDate.localeCompare(a.startDate));
     const g = sems.map((s) => ({ key: s.id, name: s.name, courses: state.courses.filter((c) => c.semesterId === s.id) }));
@@ -32,6 +34,7 @@ export function GradesPage() {
           {GRADE_SCALES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select></Field>
       </div>
+      <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={noF} onChange={(e) => { setNoF(e.target.checked); try { localStorage.setItem(NOF_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ } }} /> Leave failed courses (F) out of the GPA <span className="muted small">(off: an F counts as 0, which is how most institutes average. Check your handbook.)</span></label>
       {!state.ready ? <Skeleton /> : state.courses.length === 0 ? (
         <Empty title="No courses yet" hint="Add your courses (with credits) in the Planner, then come back to track grades." />
       ) : (
@@ -42,7 +45,7 @@ export function GradesPage() {
               <div className="focus-time" data-testid="cgpa">{fmt(overall.gpa)}</div>
               <div className="muted small">{overall.gpa == null ? 'Enter a final grade on a course that has credits.' : `out of ${overall.scaleMax}, from ${overall.courses} course${overall.courses === 1 ? '' : 's'} and ${fmt(overall.credits, 1)} credits`}</div>
               <div className="row" style={{ flexWrap: 'wrap', marginTop: 10 }}>
-                {groups.map((g) => { const r = gpa(items(g.courses)); return r.gpa == null ? null : <span key={g.key} className="chip" data-testid="sgpa">{g.name}: {fmt(r.gpa)}</span>; })}
+                {groups.map((g) => { const r = gpa(items(g.courses), { excludeFailed: noF }); return r.gpa == null ? null : <span key={g.key} className="chip" data-testid="sgpa">{g.name}: {fmt(r.gpa)}</span>; })}
               </div>
             </div>
             <PlanCard overall={overall} />

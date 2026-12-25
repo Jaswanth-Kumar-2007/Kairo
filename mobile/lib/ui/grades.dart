@@ -17,9 +17,10 @@ class GradesScreen extends StatefulWidget {
 
 class _GradesScreenState extends State<GradesScreen> {
   String _scaleId = gradeScales.first.id;
+  bool _noF = false;
   final _target = TextEditingController(), _next = TextEditingController();
   @override
-  void initState() { super.initState(); SharedPreferences.getInstance().then((p) { if (mounted) setState(() => _scaleId = p.getString('kairo.gradeScale') ?? _scaleId); }); }
+  void initState() { super.initState(); SharedPreferences.getInstance().then((p) { if (mounted) setState(() { _scaleId = p.getString('kairo.gradeScale') ?? _scaleId; _noF = p.getBool('kairo.gradeExcludeF') ?? false; }); }); }
   @override
   void dispose() { _target.dispose(); _next.dispose(); super.dispose(); }
 
@@ -29,7 +30,7 @@ class _GradesScreenState extends State<GradesScreen> {
     final scale = scaleById(_scaleId);
     final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: .6);
     GpaItem item(Course c) { final g = s.finalGrades.where((g) => g.courseId == c.id).firstOrNull; return GpaItem(c.credits, g?.points, g?.scaleMax ?? scale.max); }
-    final overall = gpa(s.courses.map(item).toList());
+    final overall = gpa(s.courses.map(item).toList(), excludeFailed: _noF);
     final sems = [...s.semesters]..sort((a, b) => b.startDate.compareTo(a.startDate));
     final groups = [for (final sem in sems) (sem.id, sem.name, s.courses.where((c) => c.semesterId == sem.id).toList())];
     final loose = s.courses.where((c) => c.semesterId == null || !sems.any((x) => x.id == c.semesterId)).toList();
@@ -48,10 +49,11 @@ class _GradesScreenState extends State<GradesScreen> {
                     items: [for (final g in gradeScales) DropdownMenuItem(value: g.id, child: Text(g.name, overflow: TextOverflow.ellipsis))],
                     onChanged: (v) async { if (v == null) return; setState(() => _scaleId = v); (await SharedPreferences.getInstance()).setString('kairo.gradeScale', v); },
                   ),
+                  SwitchListTile(key: const Key('grade-nof'), contentPadding: EdgeInsets.zero, title: const Text('Leave failed courses (F) out of the GPA'), subtitle: const Text('Off: an F counts as 0, which is how most institutes average. Check your handbook.'), value: _noF, onChanged: (v) async { setState(() => _noF = v); (await SharedPreferences.getInstance()).setBool('kairo.gradeExcludeF', v); }),
                   const SectionTitle('Cumulative GPA'),
                   Text(_n(overall.gpa), key: const Key('cgpa'), style: Theme.of(context).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700)),
                   Text(overall.gpa == null ? 'Enter a final grade on a course that has credits.' : 'out of ${overall.scaleMax}, from ${overall.courses} course${overall.courses == 1 ? '' : 's'} and ${_n(overall.credits, 1)} credits', style: TextStyle(color: muted)),
-                  Wrap(spacing: 8, children: [for (final (id, name, cs) in groups) if (gpa(cs.map(item).toList()).gpa != null) Chip(key: Key('sgpa-$id'), label: Text('$name: ${_n(gpa(cs.map(item).toList()).gpa)}'))]),
+                  Wrap(spacing: 8, children: [for (final (id, name, cs) in groups) if (gpa(cs.map(item).toList(), excludeFailed: _noF).gpa != null) Chip(key: Key('sgpa-$id'), label: Text('$name: ${_n(gpa(cs.map(item).toList(), excludeFailed: _noF).gpa)}'))]),
                   const SectionTitle('Plan ahead'),
                   Row(children: [
                     Expanded(child: TextField(key: const Key('plan-target'), controller: _target, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Target GPA', hintText: overall.scaleMax == 10 ? 'e.g. 8.5' : 'e.g. 3.5'), onChanged: (_) => setState(() {}))),
@@ -105,7 +107,7 @@ class _CourseTileState extends State<_CourseTile> {
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: ExpansionTile(
-        key: PageStorageKey('course-${c.id}'), tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+        key: ValueKey('course-${c.id}'), tilePadding: const EdgeInsets.symmetric(horizontal: 14),
         title: Text(c.label, style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Text('${c.credits == null ? 'No credits (not counted)' : '${_n(c.credits, 1)} credits'}${prog.percent != null ? ' · ${_n(prog.percent, 1)}% so far' : ''}${fin != null ? ' · ${fin.label}' : ''}', style: TextStyle(color: muted)),
         childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14), expandedCrossAxisAlignment: CrossAxisAlignment.start,

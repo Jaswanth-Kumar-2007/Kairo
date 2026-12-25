@@ -49,20 +49,20 @@ test('own Gemini key: saved per app, sent only on AI requests, removable, bad fo
   await expect(page.getByRole('heading', { level: 1, name: /Key/ })).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole('link', { name: 'Settings' }).first().click();
-  await expect(page.getByText('Kairo’s shared Gemini key')).toBeVisible();
+  await expect(page.getByText('Kairo’s shared AI')).toBeVisible();
   await page.getByLabel('Gemini API key').fill('too short');
   await page.getByRole('button', { name: 'Save key' }).click();
-  await expect(page.getByRole('alert')).toContainText('does not look like a Gemini API key');
+  await expect(page.getByRole('alert')).toContainText('does not look like a Google Gemini API key');
 
   const MINE = 'AQ.my-own-gemini-key-0123456789';
   await page.getByLabel('Gemini API key').fill(MINE);
   await page.getByRole('button', { name: 'Save key' }).click();
-  await expect(page.getByText('your own Gemini key')).toBeVisible();
+  await expect(page.getByText('your own Google Gemini key')).toBeVisible();
   await expect(page.getByText('AQ.m…6789')).toBeVisible();          // masked, never shown in full
   await expect(page.getByLabel('Gemini API key')).toHaveValue('');
 
   const seen: Record<string, string | undefined>[] = [];
-  page.on('request', (r) => { if (r.url().includes('/api/')) seen.push({ url: r.url(), key: r.headers()['x-gemini-key'] }); });
+  page.on('request', (r) => { if (r.url().includes('/api/')) seen.push({ url: r.url(), key: r.headers()['x-ai-key'] }); });
   await page.getByRole('link', { name: 'Assistant' }).first().click();
   await page.getByLabel('Message').fill('hello there');
   await page.getByRole('button', { name: 'Send' }).click();
@@ -71,11 +71,40 @@ test('own Gemini key: saved per app, sent only on AI requests, removable, bad fo
 
   await page.getByRole('link', { name: 'Settings' }).first().click();
   await page.getByRole('button', { name: 'Remove key' }).click();
-  await expect(page.getByText('Kairo’s shared Gemini key')).toBeVisible();
+  await expect(page.getByText('Kairo’s shared AI')).toBeVisible();
   seen.length = 0;
   await page.getByRole('link', { name: 'Assistant' }).first().click();
   await page.getByLabel('Message').fill('again');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByTestId('msg-assistant')).toHaveCount(1);
   expect(seen.find((r) => r.url!.includes('/assistant/chat'))?.key).toBeUndefined();
+});
+
+test('own AI provider and model are sent first; when it fails the shared AI answers and the reply says so', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New here? Create an account' }).click();
+  await page.getByLabel('Name').fill('Provider Pick');
+  await page.getByLabel('Email').fill(`prov${Date.now()}@example.com`);
+  await page.getByLabel('Password').fill('correct-horse-9');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /Provider/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('link', { name: 'Settings' }).first().click();
+  await page.getByLabel('AI provider').selectOption('openai');
+  await page.getByLabel('Model (optional)').fill('gpt-4o');
+  await page.getByLabel('OpenAI API key').fill('sk-test-this-is-not-a-real-key-000000');
+  await page.getByRole('button', { name: 'Save key' }).click();
+  await expect(page.getByText('your own OpenAI key')).toBeVisible();
+  await expect(page.getByText('model gpt-4o')).toBeVisible();
+
+  let hdr: Record<string, string> = {};
+  page.on('request', (r) => { if (r.url().includes('/assistant/chat')) hdr = r.headers(); });
+  await page.getByRole('link', { name: 'Assistant' }).first().click();
+  await page.getByLabel('Message').fill('hello there');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByTestId('msg-assistant')).toBeVisible();
+  expect(hdr['x-ai-provider']).toBe('openai');
+  expect(hdr['x-ai-model']).toBe('gpt-4o');
+  expect(hdr['x-ai-key']).toBe('sk-test-this-is-not-a-real-key-000000');
+  // the fake key is refused by OpenAI (or unreachable), so the shared AI answered and the note is shown
+  await expect(page.getByTestId('ai-fallback')).toContainText('shared AI answered');
 });

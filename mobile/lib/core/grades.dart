@@ -7,7 +7,7 @@ class GradeScale {
 }
 
 const gradeScales = <GradeScale>[
-  GradeScale('ten-a', '10 point: A, A-, B, B-, C, C-, D, F', 10, [('A', 10), ('A-', 9), ('B', 8), ('B-', 7), ('C', 6), ('C-', 5), ('D', 4), ('F', 0)]),
+  GradeScale('iit-bhilai', 'IIT Bhilai: A+ 10, A 10, A- 9, B 8, B- 7, C 6, C- 5, D 4, F 0', 10, [('A+', 10), ('A', 10), ('A-', 9), ('B', 8), ('B-', 7), ('C', 6), ('C-', 5), ('D', 4), ('F', 0)]),
   GradeScale('ten-o', '10 point: O, A+, A, B+, B, C, P, F', 10, [('O', 10), ('A+', 9), ('A', 8), ('B+', 7), ('B', 6), ('C', 5), ('P', 4), ('F', 0)]),
   GradeScale('four', '4.0 scale: A to F with plus and minus', 4, [('A', 4), ('A-', 3.7), ('B+', 3.3), ('B', 3), ('B-', 2.7), ('C+', 2.3), ('C', 2), ('C-', 1.7), ('D+', 1.3), ('D', 1), ('F', 0)]),
 ];
@@ -64,8 +64,8 @@ class GpaResult {
   final int courses, scaleMax;
 }
 
-GpaResult gpa(List<GpaItem> items) {
-  final rows = items.where((i) => i.points != null && i.credits != null && i.credits! > 0).toList();
+GpaResult gpa(List<GpaItem> items, {bool excludeFailed = false}) {
+  final rows = items.where((i) => i.points != null && i.credits != null && i.credits! > 0 && !(excludeFailed && i.points == 0)).toList();
   if (rows.isEmpty) return GpaResult(null, 0, 0, items.isEmpty ? 10 : items.first.scaleMax);
   final count = <int, int>{};
   for (final r in rows) { count[r.scaleMax] = (count[r.scaleMax] ?? 0) + 1; }

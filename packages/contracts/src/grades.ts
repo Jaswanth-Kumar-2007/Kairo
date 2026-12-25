@@ -3,7 +3,7 @@ import type { Assessment } from './schemas';
 /** Letter grade tables. Universities differ, so the user picks one; the choice is stored on each final grade as plain points. */
 export interface GradeScale { id: string; name: string; max: 10 | 4; grades: { label: string; points: number }[] }
 export const GRADE_SCALES: GradeScale[] = [
-  { id: 'ten-a', name: '10 point: A, A-, B, B-, C, C-, D, F', max: 10, grades: [['A', 10], ['A-', 9], ['B', 8], ['B-', 7], ['C', 6], ['C-', 5], ['D', 4], ['F', 0]].map(([label, points]) => ({ label: label as string, points: points as number })) },
+  { id: 'iit-bhilai', name: 'IIT Bhilai: A+ 10, A 10, A- 9, B 8, B- 7, C 6, C- 5, D 4, F 0', max: 10, grades: [['A+', 10], ['A', 10], ['A-', 9], ['B', 8], ['B-', 7], ['C', 6], ['C-', 5], ['D', 4], ['F', 0]].map(([label, points]) => ({ label: label as string, points: points as number })) },
   { id: 'ten-o', name: '10 point: O, A+, A, B+, B, C, P, F', max: 10, grades: [['O', 10], ['A+', 9], ['A', 8], ['B+', 7], ['B', 6], ['C', 5], ['P', 4], ['F', 0]].map(([label, points]) => ({ label: label as string, points: points as number })) },
   { id: 'four', name: '4.0 scale: A to F with plus and minus', max: 4, grades: [['A', 4], ['A-', 3.7], ['B+', 3.3], ['B', 3], ['B-', 2.7], ['C+', 2.3], ['C', 2], ['C-', 1.7], ['D+', 1.3], ['D', 1], ['F', 0]].map(([label, points]) => ({ label: label as string, points: points as number })) },
 ];
@@ -54,9 +54,9 @@ export function neededOnRemaining(all: Assessment[], targetPercent: number): Nee
 export interface GpaItem { credits: number | null; points: number | null; scaleMax: number }
 export interface GpaResult { gpa: number | null; credits: number; courses: number; scaleMax: number }
 
-/** Credit-weighted average. Courses with no grade or no credits are left out. Mixed scales are converted to the most common one. */
-export function gpa(items: GpaItem[]): GpaResult {
-  const rows = items.filter((i) => i.points != null && i.credits != null && i.credits > 0);
+/** Credit-weighted average. Courses with no grade or no credits are left out; `excludeFailed` also leaves out courses graded 0 (F), for institutes that average only cleared courses. Mixed scales are converted to the most common one. */
+export function gpa(items: GpaItem[], opts: { excludeFailed?: boolean } = {}): GpaResult {
+  const rows = items.filter((i) => i.points != null && i.credits != null && i.credits > 0 && !(opts.excludeFailed && i.points === 0));
   if (!rows.length) return { gpa: null, credits: 0, courses: 0, scaleMax: items[0]?.scaleMax ?? 10 };
   const count = new Map<number, number>();
   for (const r of rows) count.set(r.scaleMax, (count.get(r.scaleMax) ?? 0) + 1);

@@ -87,10 +87,10 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 
 | Feature | Web | Android | Notes |
 |---|---|---|---|
-| Scores per course (quiz, midterm, lab...) with weights; running percentage over what is graded; "what average do I need on the rest to finish with X%" | Tested (browser e2e, 20 unit tests in the shared logic) | Built, logic unit-tested (same cases as the web). **Screen not yet run on a device**: it needs the new Firestore rules on the live project, see below | Items without a score yet are fine; the page warns when weights do not add to 100% |
-| Final grade per course from a grade scale (10-point A/A-/B..., 10-point O/A+/A..., 4.0 with plus/minus); semester GPA and cumulative GPA, weighted by credits; courses without credits or a grade are left out | Tested (e2e incl. a second device) | Built, same note | Universities differ, so the scale is your choice; the grade is stored as plain points so it means the same on every device |
+| Scores per course (quiz, midterm, lab...) with weights; running percentage over what is graded; "what average do I need on the rest to finish with X%" | Tested (browser e2e, 20 unit tests in the shared logic) | **Verified on an emulator against the live project** (release APK, test account): the course list synced from the web data, final grade A+ → GPA 10, B- → cumulative 8.71 (matches the hand sum), plan ahead "average of 9.1 over the next 20 credits", a quiz score gave "18% so far" and "70.5% needed on the remaining 80%" for a 60% goal, a bad weight is refused. Not driven on the device: the "leave F out" switch, editing a score, deleting an item, switching scale. A crash on reopening the screen was found by this test and fixed | Items without a score yet are fine; the page warns when weights do not add to 100% |
+| Final grade per course from a grade scale. **Default: IIT Bhilai (A+ 10, A 10, A- 9, B 8, B- 7, C 6, C- 5, D 4, F 0)**; also 10-point O/A+/A... and 4.0 with plus/minus; semester GPA and cumulative GPA, weighted by credits; courses without credits or a grade are left out | Tested (e2e incl. a second device) | Verified (see above) | The IIT Bhilai points come from its Students' Handbook (July 2023) as reported by a web search; the PDF itself could not be opened here. **Not confirmed: whether a failed (F) course stays in the CGPA.** So Kairo counts F as 0 by default and has a switch "Leave failed courses (F) out of the GPA". Check your handbook and set it. Repeat-course rules are not modelled |
 | **Plan ahead**: "to reach GPA X over N credits next term I need an average of Y" (says when it is not reachable) | Tested | Built | Plain arithmetic, not a prediction |
-| Rules | Firestore rules for `assessments` and `finalGrades` pass 4 new rule tests (bad weights, kinds, scales, other users, delete only after tombstone) | | **The rules must be deployed to the live project before grades save there** (a deploy of rules was not done yet) |
+| Rules | Firestore rules for `assessments` and `finalGrades` pass 4 new rule tests (bad weights, kinds, scales, other users, delete only after tombstone) | | **Deployed to the live project.** Checked with real writes: valid write accepted, weight 150 refused, delete without a tombstone refused, delete after a tombstone accepted |
 
 ### Push notifications (to your other devices)
 | Feature | Status | Notes |
@@ -137,7 +137,7 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 | **Two mascot styles** (ring and classic orange) with a switch in Settings | **Verified** (class change seen in `app.exe`) | Both are SVG and share every state |
 | **Private app-time log** (off until you switch it on): program name plus seconds per day, on this computer only | **Verified** (programs recorded; "Delete this log" button) | Idle over 2 minutes is not counted. No titles, no URLs, never uploaded. Shown on the Focus page of the desktop app |
 | Global shortcuts | **Not built** | |
-| Linux | **Not run.** CI builds the Linux package; nobody has started it | |
+| Linux | **Built and started in Docker** (Ubuntu 22.04, `docker/linux-test.Dockerfile`): API and contract tests pass there, `Kairo_0.1.0_amd64.deb` builds, no missing libraries, the app stays running for 25 s under a virtual display (Xvfb) and its "Kairo" window (1180x780) exists. **Not verified on Linux:** the mascot window, tray, wander, any real desktop or Wayland. App-time and mascot reactions are Windows-only | Run it yourself: `docker build -f docker/linux-test.Dockerfile -t kairo-linux-test .` |
 
 ### Understand: the assistant
 **Voice capture (Android).** A mic button in the Assistant puts what you say into the message box. You read it and press Send; in Quick add it becomes a proposed task that you still confirm. *Built.* Checked on the emulator up to the microphone permission, the recognizer starting and the "Did not catch that" message for silence. **Real speech is not verified**: the emulator has no microphone. It uses Android's own speech recognizer, so audio may go to Google's speech service (or stay on the phone with an offline language pack). Kairo stores no audio.
@@ -154,16 +154,23 @@ Also on Android (Assistant tab). Android was exercised on an emulator against a 
 
 The assistant sends your open tasks, this week's classes, near events, goals and notes that match your question to Google Gemini (`gemini-3.5-flash-lite`). Kairo's server keeps none of it. Live quality was checked on 2026-12-25 against the real API with invented data (planning, capture, reschedule, an injected "ignore previous instructions" note, an unanswerable question). It has not been tried by real users on their own data.
 
-### Your own AI key
-Settings → **AI key (optional)** on each app (web, desktop, Android): paste your own Gemini key and that app uses it instead of Kairo's shared free quota. When your credits run out, paste a new key or remove it. The key stays on that device, is sent only with assistant and import requests, and is never stored or logged by the server. Each app keeps its own.
+### Your own AI (provider, model and key)
+Settings → **AI provider** on the web, desktop and Android apps, like Orbive: pick a provider (Google Gemini, OpenAI, Anthropic Claude, Groq or OpenRouter), optionally a model (suggestions are listed; you can type any model name) and paste your key. **Your own AI is tried first.** If it fails (wrong key, no credits, rate limit, model not found, timeout, bad answer), Kairo's shared Gemini on Vercel answers instead, and the assistant tells you so ("Your own AI did not work (...), so Kairo's shared AI answered"). If you set nothing, the shared AI is used. A safety refusal from your provider is shown as a refusal, not retried elsewhere. Each app keeps its own setting; the key stays on that device and is sent only with assistant and import requests (never stored or logged by the server; the server only talks to the fixed provider hosts, so a key cannot be sent to an address you type).
+
+| Check | Result |
+|---|---|
+| Server: provider calls, error mapping, fallback, no key echo | Tested (11 new + updated API tests) |
+| Web | Browser e2e: a fake OpenAI key was sent first, the **real OpenAI API rejected it**, the shared AI answered and the note appeared |
+| Android | Settings tile (provider list, model, key) opens on the emulator; unit-tested. **A request with a real own key was not run on the device** |
+| Limits | Importing a PDF needs Gemini or Claude; OpenAI, Groq and OpenRouter fall back to the shared AI for PDFs. Not tested with a working paid key of each provider |
 
 ### Everywhere
 | Surface | Status | Notes |
 |---|---|---|
 | **Web** (React) on Vercel | Live | https://kairo-pi-sepia.vercel.app |
 | **Android** (Flutter + Kotlin) | Assistant, import, Vault and Focus verified on an emulator; the release APK signed in to the **live** project and used live Gemini, Firestore and the focus alarm | No physical phone tried. Earlier screen checks used local emulators; the live run covered sign-in, assistant quick add, two confirmed tasks and a focus session. Files over 3 MB cannot be imported on Android yet (web only). Signed with the debug key, so not Play-ready |
-| **Browser extension** (Edge / Chrome, MV3) | Tested in Edge with the real built extension and a real service worker | Popup plus **background reminders**: toolbar badge (red when overdue), one notification per reminder, snooze and dismiss, focus mode with a minutes-left badge, and focus nudges on sites you choose. Not tried on Chrome, not tried against the live project, not on any store |
-| **Desktop** (Tauri 2, Windows and Linux) | Windows `app.exe` run, signed in to the live project, mascot, reminders, focus, tray behaviour exercised | The MSI and setup.exe were built locally but never installed. Linux was never run. Unsigned, so SmartScreen will warn |
+| **Browser extension** (Edge / Chrome, MV3) | Tested in Edge with the real built extension and a real service worker | Popup plus right-click **Add to Kairo** on selected text (kept on this computer as words only, no page address; becomes a task only when you press Add in the popup) plus **background reminders**: toolbar badge (red when overdue), one notification per reminder, snooze and dismiss, focus mode with a minutes-left badge, and focus nudges on sites you choose. Not tried on Chrome, not tried against the live project, not on any store. The right-click entry is registered and the save/confirm path is tested; the browser's native menu itself cannot be clicked by the test tool |
+| **Desktop** (Tauri 2, Windows and Linux) | Windows `app.exe` run, signed in to the live project, mascot, reminders, focus, tray behaviour exercised | The MSI and setup.exe were built locally but never installed. Linux built and started in Docker only (see Desktop). Unsigned, so SmartScreen will warn |
 | **Release `v0.1.0`** (draft) | Installers, extension zip and APK attached | |
 
 ### Platform
@@ -173,15 +180,15 @@ Settings → **AI key (optional)** on each app (web, desktop, Android): paste yo
 | OCR worker on Render for big PDFs and photos | Live (wakes in about a minute after 15 idle minutes) |
 | Files on Supabase Storage | Verified against the real bucket |
 | **Supabase keep-alive**: Vercel Cron calls a protected endpoint every 3 days so the free project is never paused for inactivity | Deployed. The first scheduled run has not happened yet; see below |
-| Firestore security rules (deny by default, tombstones, owner only) | Tested (20 rules tests) and deployed |
+| Firestore security rules (deny by default, tombstones, owner only) | Tested (27 rules tests) and deployed |
 | CI (typecheck, tests, builds, Flutter, Gradle) | Green on GitHub |
 
 ### Not built yet
-(Android focus guard, Android screen time and the desktop app-time log are now built; see Focus and Desktop above.) Gmail integration (needs a Google OAuth client that only you can create) · reminders from the extension while closed (the desktop mascot only reminds while Kairo is running) · push notifications · real-account walkthrough on every client.
+(Focus guard, screen time, app-time log, voice capture, push to Android, grades and the AI provider choice are built; see above.) Gmail integration (needs a Google OAuth client that only you can create) · push to the browser and desktop (needs a web push key pair) · extension reminders while the browser is closed (browsers do not allow it) · real-account walkthrough on every client · real dictation on a physical phone.
 
 ## Ideas welcome
 
-This README is the full list on purpose, so you can see the gaps. Good next candidates: a morning digest, assistant on Android, "what changed" weekly review, study-session timer tied to a course, grade tracker and CGPA calculator, calendar (ICS) export and import, share a read-only timetable link, Gmail deadline extraction, widgets.
+This README is the full list on purpose, so you can see the gaps. Good next candidates: a morning digest, assistant on Android, "what changed" weekly review, study-session timer tied to a course, calendar (ICS) export and import, share a read-only timetable link, Gmail deadline extraction, widgets.
 
 ## How the keep-alive works
 

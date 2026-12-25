@@ -14,7 +14,7 @@ export interface NudgeConfig { sites: string[] }
 
 export const K = {
   snapshot: 'kairo.snapshot', alerts: 'kairo.alerts', focus: 'kairo.focus', pending: 'kairo.focus.pending',
-  nudge: 'kairo.nudge', pause: 'kairo.nudge.pause',
+  nudge: 'kairo.nudge', pause: 'kairo.nudge.pause', captures: 'kairo.captures',
 } as const;
 
 /** Sites suggested in the popup. Nothing is watched until the user grants access to a site. */
@@ -65,4 +65,11 @@ export async function tickExtFocus(now = Date.now()): Promise<{ run: FocusRun | 
   await set(K.focus, run);
   if (finished.length) await set(K.pending, [...(await get<FinishedFocus[]>(K.pending, [])), ...finished]);
   return { run, finished };
+}
+
+/** Text the user selected on a page and sent with "Add to Kairo". Only the words are kept: no page address, title or time of day. */
+export interface Capture { id: string; text: string }
+export const MAX_CAPTURES = 20;
+export function cleanCapture(raw: unknown): string {
+  return typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
 }

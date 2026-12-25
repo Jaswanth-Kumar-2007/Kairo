@@ -9,3 +9,4 @@ export * from './assistant';
 export * from './focus';
 export * from './companion';
 export * from './grades';
+export * from './aiProviders';

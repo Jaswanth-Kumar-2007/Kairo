@@ -81,7 +81,7 @@ void main() {
     test('AI requests carry the user\'s own Gemini key when one is saved, other requests never do', () async {
       await AiKey.set('AQ.my-own-gemini-key-0123456789');
       final seen = <String, String?>{};
-      final a = api(MockClient((r) async { seen[r.url.path] = r.headers['x-gemini-key']; return http.Response(jsonEncode({'classes': [], 'warnings': [], 'reply': '', 'actions': [], 'url': 'u', 'path': 'p', 'uploadUrl': 'https://s.test/put'}), 200); }));
+      final a = api(MockClient((r) async { seen[r.url.path] = r.headers['x-ai-key']; return http.Response(jsonEncode({'classes': [], 'warnings': [], 'reply': '', 'actions': [], 'url': 'u', 'path': 'p', 'uploadUrl': 'https://s.test/put'}), 200); }));
       await a.ask(mode: 'chat', message: 'x', history: [], context: {});
       await a.extractScheduleText('x');
       await a.vaultDownloadUrl('uid/x.txt');
@@ -91,6 +91,15 @@ void main() {
       await AiKey.clear();
       await a.ask(mode: 'chat', message: 'x', history: [], context: {});
       expect(seen['/api/assistant/chat'], isNull);
+    });
+    test('the chosen provider and model travel with the key, and a failed own AI is reported as a fallback note', () async {
+      await AiKey.set('sk-my-own-openai-key-0123456789', provider: 'openai', model: 'gpt-4o');
+      Map<String, String>? h;
+      final a = api(MockClient((r) async { h = r.headers; return http.Response(jsonEncode({'reply': 'hi', 'actions': [], 'warnings': [], 'ai': {'via': 'shared', 'fellBack': true, 'reason': 'OpenAI rejected your key.'}}), 200); }));
+      final r = await a.ask(mode: 'chat', message: 'x', history: [], context: {});
+      expect([h!['x-ai-provider'], h!['x-ai-model'], h!['x-ai-key']], ['openai', 'gpt-4o', 'sk-my-own-openai-key-0123456789']);
+      expect(r.fallback, contains('OpenAI rejected your key.'));
+      expect(r.fallback, contains('shared AI answered'));
     });
     test('a malformed key is refused locally', () async {
       await expectLater(AiKey.set('short'), throwsFormatException);

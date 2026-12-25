@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../core/ai_providers.dart';
 import '../data/push.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -73,7 +74,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
               _healthSection(context),
               const SectionTitle('Push notifications'),
               const _PushTile(),
-              const SectionTitle('AI key (optional)'),
+              const SectionTitle('AI provider (optional)'),
               const AiKeyTile(),
               const SectionTitle('Account'),
               Row(children: [
@@ -139,7 +140,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
   }
 }
 
-/// Per-app Gemini key. Swap it when your credits run out; remove it to fall back to Kairo's shared key.
+/// Per-app AI provider, model and key. Tried first; if it fails, Kairo's shared AI answers. Remove it to use only the shared AI.
 class AiKeyTile extends StatefulWidget {
   const AiKeyTile({super.key});
   @override
@@ -147,37 +148,66 @@ class AiKeyTile extends StatefulWidget {
 }
 
 class _AiKeyTileState extends State<AiKeyTile> {
-  final _ctl = TextEditingController();
+  final _ctl = TextEditingController(), _model = TextEditingController();
   String? _current, _error;
+  String _provider = 'gemini', _savedProvider = 'gemini', _savedModel = '';
   bool _loaded = false;
 
   @override
-  void initState() { super.initState(); AiKey.get().then((k) { if (mounted) setState(() { _current = k; _loaded = true; }); }); }
+  void initState() {
+    super.initState();
+    () async {
+      final k = await AiKey.get(), p = await AiKey.provider(), m = await AiKey.model();
+      if (mounted) setState(() { _current = k; _provider = p; _savedProvider = p; _savedModel = m; _model.text = m; _loaded = true; });
+    }();
+  }
   @override
-  void dispose() { _ctl.dispose(); super.dispose(); }
+  void dispose() { _ctl.dispose(); _model.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: .6);
     if (!_loaded) return const SizedBox(height: 48);
+    final info = aiProviderById(_provider), cur = aiProviderById(_savedProvider);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(
-        _current != null ? 'This app uses your own Gemini key (${AiKey.mask(_current!)}).' : 'This app uses Kairo’s shared Gemini key, which has a limited free quota.',
+        _current != null
+            ? 'This app uses your own ${cur.label} key (${AiKey.mask(_current!)}) with ${_savedModel.isEmpty ? 'the default model' : 'model $_savedModel'}. If it fails, Kairo’s shared AI answers instead and tells you.'
+            : 'This app uses Kairo’s shared AI (Google Gemini), which has a limited free quota.',
         key: const Key('ai-key-status'), style: const TextStyle(fontWeight: FontWeight.w600)),
       const SizedBox(height: 4),
-      Text('Your key stays on this phone (each app has its own) and is sent with assistant and import requests so Kairo’s server can pass it to Google for that one call. Kairo does not store or log it. Get a free key at aistudio.google.com/apikey.', style: TextStyle(fontSize: 12.5, color: muted)),
+      Text('Your key stays on this phone (each app has its own) and is sent with assistant and import requests so Kairo’s server can pass it to ${info.label} for that one call. Kairo does not store or log it. Get a key at ${info.keyUrl}.', style: TextStyle(fontSize: 12.5, color: muted)),
       const SizedBox(height: 8),
-      TextField(controller: _ctl, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: InputDecoration(labelText: 'Gemini API key', errorText: _error), onChanged: (_) => setState(() => _error = null)),
+      DropdownButtonFormField<String>(
+        key: const Key('ai-provider'), initialValue: _provider, decoration: const InputDecoration(labelText: 'AI provider'), isExpanded: true,
+        items: [for (final p in aiProviders) DropdownMenuItem(value: p.id, child: Text(p.label))],
+        onChanged: (v) => setState(() { _provider = v ?? 'gemini'; _model.clear(); _error = null; }),
+      ),
+      const SizedBox(height: 8),
+      Autocomplete<String>(
+        key: ValueKey('model-$_provider'), initialValue: TextEditingValue(text: _model.text),
+        optionsBuilder: (v) => info.models.where((m) => m.contains(v.text.toLowerCase())),
+        onSelected: (v) => _model.text = v,
+        fieldViewBuilder: (c, ctl, f, _) => TextField(key: const Key('ai-model'), controller: ctl, focusNode: f, autocorrect: false, enableSuggestions: false, onChanged: (v) => _model.text = v,
+            decoration: InputDecoration(labelText: 'Model (optional)', hintText: info.defaultModel.isEmpty ? 'Kairo’s default Gemini model' : info.defaultModel)),
+      ),
+      if (!info.canReadPdf) Padding(padding: const EdgeInsets.only(top: 4), child: Text('${info.label} cannot read PDF timetables here; for those, Kairo’s shared AI is used automatically.', style: TextStyle(fontSize: 12.5, color: muted))),
+      const SizedBox(height: 8),
+      TextField(key: const Key('ai-key'), controller: _ctl, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: InputDecoration(labelText: '${info.label} API key', errorText: _error), onChanged: (_) => setState(() => _error = null)),
       const SizedBox(height: 8),
       Row(children: [
         FilledButton(
+          key: const Key('ai-save'),
           onPressed: _ctl.text.trim().isEmpty ? null : () async {
-            try { await AiKey.set(_ctl.text); final k = await AiKey.get(); if (mounted) setState(() { _current = k; _ctl.clear(); }); }
-            on FormatException catch (e) { setState(() => _error = e.message); }
+            try {
+              await AiKey.set(_ctl.text, provider: _provider, model: _model.text);
+              final k = await AiKey.get(), p = await AiKey.provider(), m = await AiKey.model();
+              if (mounted) setState(() { _current = k; _savedProvider = p; _savedModel = m; _ctl.clear(); });
+            } on FormatException catch (e) { setState(() => _error = e.message); }
           },
           child: const Text('Save key')),
         const SizedBox(width: 8),
-        if (_current != null) OutlinedButton(onPressed: () async { await AiKey.clear(); if (mounted) setState(() => _current = null); }, child: const Text('Remove key')),
+        if (_current != null) OutlinedButton(onPressed: () async { await AiKey.clear(); if (mounted) setState(() { _current = null; _savedModel = ''; _model.clear(); }); }, child: const Text('Remove key')),
       ]),
     ]);
   }

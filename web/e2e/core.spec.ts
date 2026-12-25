@@ -214,6 +214,12 @@ test('grades: scores, needed average, final grade, GPA, plan ahead, synced to a 
   // final grade -> GPA (scale 10 point A=10)
   await card.getByLabel('Final grade for Data Structures').selectOption('A-');
   await expect(p1.getByTestId('cgpa')).toHaveText('9');
+  await card.getByLabel('Final grade for Data Structures').selectOption('A+');
+  await expect(p1.getByTestId('cgpa')).toHaveText('10');
+  await card.getByLabel('Final grade for Data Structures').selectOption('A');
+  await expect(p1.getByTestId('cgpa')).toHaveText('10');
+  await card.getByLabel('Final grade for Data Structures').selectOption('A-');
+  await expect(p1.getByTestId('cgpa')).toHaveText('9');
   await expect(p1.getByTestId('sgpa')).toContainText('Semester 3: 9');
   await p1.getByLabel('Target GPA').fill('9.5');
   await p1.getByLabel('Credits next term').fill('4');
