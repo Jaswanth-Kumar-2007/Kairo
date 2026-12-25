@@ -83,13 +83,13 @@ Last updated: 2026-12-25. Test evidence lives in `docs/08-implementation-report.
 | Render worker (`worker/`): big files up to 12 MB, PDF text layer first, Gemini file fallback | Tested (unit + run as built) | 6 tests incl. real PDFs; the esbuild bundle was run as a server and probed (401, 404, 413, CORS, health). Clean-clone `npm ci` + build works. **Never deployed to Render; Render's own build and the free-tier wake-up are untested** |
 | Vercel build of `/api` | Tested (built with Vercel's own builder offline, output executed) | Found and fixed two real bugs this way (ESM output, `type=module` clash). The Vercel runtime/launcher itself is untested until deployed |
 | Android on the real Firebase project | Implemented | Release builds read `google-services.json` (git-ignored); compiles. **Not run on a device against the live project** |
-| Schedule import: review-then-confirm screen (web Planner → Import schedule) | Tested (e2e, fake Gemini) | Photo/PDF or pasted text → editable review → one atomic batch (courses + classes + reminders); overlaps with existing classes unticked. Real Gemini output quality on real timetables is **unverified** |
+| Schedule import: review-then-confirm screen (web Planner → Import schedule) | Tested (e2e, fake Gemini) | Photo/PDF or pasted text → editable review → one atomic batch (courses + classes + reminders); overlaps with existing classes unticked. Real Gemini (`gemini-3.5-flash-lite`) verified 2026-12-25 on a pasted-text timetable (5/5 rows correct) and a drawn grid image (8/8 correct incl. lunch breaks). **Not yet tried on real, messy or handwritten timetables or on a scanned PDF** |
 | Schedule import on Android / extension / desktop | Not Started | Web only |
 | Knowledge Vault | Not Started | |
 | Android usage stats, focus mode | Not Started | |
 | Gmail integration (Worker OAuth, tokens in D1) | Not Started | 7-day token expiry in test mode |
 | AI assistant (Worker, free-tier Gemini) | Not Started | |
-| Blob storage | Blocked | Firebase Storage needs Blaze; R2 not subscribed. Plan is Supabase Storage free tier (doc 09), needs the user's account |
+| Blob storage (Supabase Storage) | In Progress | Private bucket `kairo-files` created (12 MB cap, type allowlist); upload, signed URL, anonymous-denied and bad-type rejection verified with the secret key. **No app code uses it yet** (vault upload flow not built). Free tier pauses after 7 idle days |
 | Vercel deploy of the web app and `/api` | Not Started | Needs user's Vercel account; see docs/10 |
 | Render OCR worker (large PDFs), Supabase storage | Not Started | Need user accounts; see doc 09 |
 

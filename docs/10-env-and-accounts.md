@@ -9,9 +9,9 @@ Rule: **public identifiers may be in client builds; secrets only on the server (
 | `VITE_WEB_URL` | No | Build env of the extension | extension "Open app" |
 | `VITE_API_BASE` | No | Build env of the **extension and desktop** (the deployed Vercel URL, no trailing slash). Leave empty for the web app (same origin) | web client |
 | `GEMINI_API_KEY` | **Yes** | Vercel env only | `/api/schedule/extract`, assistant |
-| `GEMINI_MODEL` | No | Vercel env (optional) | default `gemini-2.5-flash` |
+| `GEMINI_MODEL` | No | Vercel env + Render (set to `gemini-3.5-flash-lite`, the model tested) | model name |
 | `SUPABASE_URL`, `SUPABASE_BUCKET` | No | Vercel + Render env | file storage |
-| `SUPABASE_SERVICE_ROLE_KEY` | **Yes** (full DB access) | Vercel + Render env only | file storage |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Yes** (full access; holds the Supabase *secret key*, `sb_secret_...`) | Vercel + Render env only | file storage |
 | `VITE_OCR_WORKER_URL` | No | Vercel env + web build env (the `https://<name>.onrender.com` URL) | web client: files over 3 MB go straight to the worker |
 | `OCR_WORKER_SHARED_SECRET` | Yes | **Not used yet** (the worker authenticates users with their Firebase token, so no shared secret is needed) | reserved |
 | `DATABASE_URL`, `DIRECT_URL` | **Yes** (contain the DB password) | **Not used yet.** Keep only in local `.env`; do not add to Vercel/Render until a feature needs Postgres | Supabase Postgres (Firestore remains the source of truth) |
