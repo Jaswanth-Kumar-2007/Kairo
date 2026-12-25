@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../core/models.dart';
 import '../data/api.dart';
@@ -30,7 +31,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   bool _busy = false, _quickAdd = false;
 
   @override
-  void dispose() { _text.dispose(); _scroll.dispose(); super.dispose(); }
+  void dispose() { _speech.cancel(); _text.dispose(); _scroll.dispose(); super.dispose(); }
 
   Future<void> _send(String mode, String message) async {
     if (_busy || message.trim().isEmpty) return;
@@ -163,14 +164,41 @@ class _AssistantScreenState extends State<AssistantScreen> {
                     onSubmitted: (_) => _submit(),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 4),
+                IconButton(
+                  key: const Key('mic'),
+                  tooltip: _listening ? 'Stop listening' : 'Speak',
+                  onPressed: _busy ? null : _toggleMic,
+                  style: _listening ? IconButton.styleFrom(backgroundColor: cs.errorContainer, foregroundColor: cs.onErrorContainer) : null,
+                  icon: Icon(_listening ? Icons.stop : Icons.mic_none),
+                ),
                 IconButton.filled(tooltip: 'Send', onPressed: _busy ? null : _submit, icon: const Icon(Icons.send)),
               ]),
+              if (_voiceNote != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(_voiceNote!, key: const Key('voice-note'), style: TextStyle(fontSize: 12, color: cs.error))),
               Padding(padding: const EdgeInsets.only(top: 4), child: Text('Your open tasks, classes, events, goals and matching notes are sent to Google’s Gemini to answer. Kairo’s server stores nothing.', style: TextStyle(fontSize: 11.5, color: cs.onSurface.withValues(alpha: .55)))),
             ]),
           ),
         ),
       ]),
+    );
+  }
+
+  final stt.SpeechToText _speech = stt.SpeechToText();
+  bool _listening = false;
+  String? _voiceNote;
+
+  Future<void> _toggleMic() async {
+    if (_listening) { await _speech.stop(); if (mounted) setState(() => _listening = false); return; }
+    final ok = await _speech.initialize(
+      onStatus: (s) { if ((s == 'done' || s == 'notListening') && mounted) setState(() => _listening = false); },
+      onError: (e) { if (mounted) setState(() { _listening = false; _voiceNote = e.errorMsg == 'error_no_match' || e.errorMsg == 'error_speech_timeout' ? 'Did not catch that. Try again.' : 'Voice input failed (${e.errorMsg}).'; }); },
+    );
+    if (!ok) { if (mounted) setState(() => _voiceNote = 'Voice input is not available. Allow the microphone for Kairo in Android settings, and check that a speech service is installed.'); return; }
+    final base = _text.text.trim();
+    setState(() { _listening = true; _voiceNote = null; });
+    await _speech.listen(
+      listenOptions: stt.SpeechListenOptions(partialResults: true, cancelOnError: true, listenMode: stt.ListenMode.dictation, pauseFor: const Duration(seconds: 3), listenFor: const Duration(seconds: 45)),
+      onResult: (r) { if (!mounted) return; _text.text = base.isEmpty ? r.recognizedWords : '$base ${r.recognizedWords}'; _text.selection = TextSelection.collapsed(offset: _text.text.length); },
     );
   }
 

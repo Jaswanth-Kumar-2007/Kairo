@@ -100,7 +100,8 @@ Last updated: 2026-12-25 (night). Test evidence lives in `docs/08-implementation
 | Desktop reactions (app-switch glance, eyes closed on password field) and mascot style switch | Verified (`app.exe`; password only in real Edge) | Two booleans only; no keystrokes, titles or screenshots |
 | Desktop private app-time log | Verified | Program name + seconds/day, local, off by default, deletable |
 | Focus page redesign (borders, ring timer) | Verified (e2e 19 pass, screenshots) | |
-| Voice capture, push notifications (FCM), Gmail | Not Started | Gmail needs a Google OAuth app (test-mode 7-day tokens) |
+| Voice capture (Android, speech_to_text into the Assistant box) | Built; emulator checked up to the recognizer starting and the no-speech message. Real dictation not tested (no microphone on the emulator) | Audio handled by Android's recognizer; Kairo stores none |
+| Push notifications (FCM), Gmail | Not Started | Gmail needs a Google OAuth app (test-mode 7-day tokens) |
 | Gmail integration (Worker OAuth, tokens in D1) | Not Started | 7-day token expiry in test mode |
 | AI assistant (web): Ask, Quick add, Plan my day, confirm-before-apply proposals | Tested (unit, e2e with scripted Gemini) + live-checked | `/api/assistant/chat` on Vercel (401 without a token verified live). Real Gemini (`gemini-3.5-flash-lite`) run 2026-12-25 on invented data: plan, capture with real dates, complete + reschedule offers, an injected instruction ignored, an unknown fact not invented. Flat required-array schema was needed: the first loose schema produced garbled titles. Retries once on a 503. **Never used with a real account on the live site; not on Android/extension** |
 | Blob storage (Supabase Storage) | Verified (real bucket, via the API handlers) | Private bucket `kairo-files`; upload, download, delete, other-user refusal. Free tier pauses after 7 idle days: see the keep-alive row |

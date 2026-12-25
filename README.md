@@ -122,6 +122,8 @@ Statuses: **Verified** = exercised end to end on the real target · **Tested** =
 | Linux | **Not run.** CI builds the Linux package; nobody has started it | |
 
 ### Understand: the assistant
+**Voice capture (Android).** A mic button in the Assistant puts what you say into the message box. You read it and press Send; in Quick add it becomes a proposed task that you still confirm. *Built.* Checked on the emulator up to the microphone permission, the recognizer starting and the "Did not catch that" message for silence. **Real speech is not verified**: the emulator has no microphone. It uses Android's own speech recognizer, so audio may go to Google's speech service (or stay on the phone with an offline language pack). Kairo stores no audio.
+
 Also on Android (Assistant tab). Android was exercised on an emulator against a local API with a scripted stand-in for Gemini: ask, propose, confirm, and the task appears only after Confirm.
 
 | Feature | Web | Notes |
@@ -157,7 +159,7 @@ Settings → **AI key (optional)** on each app (web, desktop, Android): paste yo
 | CI (typecheck, tests, builds, Flutter, Gradle) | Green on GitHub |
 
 ### Not built yet
-(Android focus guard, Android screen time and the desktop app-time log are now built; see Focus and Desktop above.) Gmail integration · voice capture · reminders from the extension while closed (the desktop mascot only reminds while Kairo is running) · push notifications · real-account walkthrough on every client.
+(Android focus guard, Android screen time and the desktop app-time log are now built; see Focus and Desktop above.) Gmail integration · reminders from the extension while closed (the desktop mascot only reminds while Kairo is running) · push notifications · real-account walkthrough on every client.
 
 ## Ideas welcome
 
