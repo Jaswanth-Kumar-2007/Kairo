@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../core/ai_providers.dart';
 import '../data/push.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -44,6 +45,12 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: .6);
     return Scaffold(
       appBar: AppBar(title: const Text('Settings'), actions: [TextButton(onPressed: dirty ? () { try { s.savePrefs(d); toast(context, 'Settings saved'); setState(() {}); } on ValidationError catch (e) { toast(context, e.message); } } : null, child: const Text('Save'))]),
+      bottomNavigationBar: dirty ? Material(elevation: 8, child: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: Row(children: [
+        const Expanded(child: Text('You have unsaved changes.', key: Key('unsaved-bar'), style: TextStyle(fontWeight: FontWeight.w600))),
+        TextButton(key: const Key('discard-settings'), onPressed: () => setState(() { _d = _copy(s.prefs); _name.text = _d!.displayName; }), child: const Text('Discard')),
+        const SizedBox(width: 6),
+        FilledButton(key: const Key('save-settings'), onPressed: () { try { s.savePrefs(d); toast(context, 'Settings saved'); setState(() {}); } on ValidationError catch (e) { toast(context, e.message); } }, child: const Text('Save changes')),
+      ])))) : null,
       body: d == null
           ? const Skeleton()
           : ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 40), children: [
@@ -79,8 +86,10 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
               const _ActivityTile(),
               const SectionTitle('Push notifications'),
               const _PushTile(),
-              const SectionTitle('AI provider (optional)'),
+              const SectionTitle('AI providers'),
               const AiKeyTile(),
+              const SectionTitle('History on this phone'),
+              const _LocalHistoryTile(),
               const SectionTitle('Account'),
               Row(children: [
                 OutlinedButton(onPressed: () async { await Push.unregister(); await Native.setUser(null); await FirebaseAuth.instance.signOut(); }, child: const Text('Sign out')),
@@ -145,7 +154,8 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
   }
 }
 
-/// Per-app AI provider, model and key. Tried first; if it fails, Kairo's shared AI answers. Remove it to use only the shared AI.
+/// Your AI providers, tried in order for every assistant and import request. A provider that fails (wrong key, quota, outage) passes
+/// the request to the next one. When none works you are told to add or fix a key. Keys stay on this phone.
 class AiKeyTile extends StatefulWidget {
   const AiKeyTile({super.key});
   @override
@@ -154,58 +164,85 @@ class AiKeyTile extends StatefulWidget {
 
 class _AiKeyTileState extends State<AiKeyTile> {
   final _ctl = TextEditingController(), _model = TextEditingController();
-  String? _current, _error, _status;
-  bool _statusOk = false, _busy = false;
+  List<AiEntry>? _list;
+  String? _error, _status, _statusFor;
+  bool _statusOk = false, _busy = false, _allowPrivate = false;
   List<String> _listed = const [];
-  String _provider = 'gemini', _savedProvider = 'gemini', _savedModel = '';
-  bool _loaded = false;
-
-  /// What is typed, or the saved key of the same provider, so a saved key can be re-tested.
-  String get _keyToUse => _ctl.text.trim().isNotEmpty ? _ctl.text.trim() : (_current != null && _provider == _savedProvider ? _current! : '');
-  Future<void> _run(bool test) async {
-    if (_keyToUse.isEmpty) { setState(() { _status = 'Enter your API key first.'; _statusOk = false; }); return; }
-    setState(() { _busy = true; _status = null; });
-    try {
-      final api = Api();
-      if (test) {
-        final r = await api.aiTest(_provider, _keyToUse, _model.text.trim());
-        if (mounted) setState(() { _status = 'Works: ${aiProviderById(_provider).label}, model ${r.model}, answered in ${(r.ms / 1000).toStringAsFixed(1)} s.'; _statusOk = true; });
-      } else {
-        final m = await api.aiModels(_provider, _keyToUse);
-        if (mounted) setState(() { _listed = m; _statusOk = m.isNotEmpty; _status = m.isEmpty ? 'The provider returned no models for this key.' : '${m.length} models listed by ${aiProviderById(_provider).label}. Type or pick one in Model, then press Test key (some providers list models without checking the key).'; });
-      }
-    } on ApiException catch (e) {
-      if (mounted) setState(() { _status = e.message; _statusOk = false; });
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
+  String _provider = 'gemini';
 
   @override
-  void initState() {
-    super.initState();
-    () async {
-      final k = await AiKey.get(), p = await AiKey.provider(), m = await AiKey.model();
-      if (mounted) setState(() { _current = k; _provider = p; _savedProvider = p; _savedModel = m; _model.text = m; _loaded = true; });
-    }();
-  }
+  void initState() { super.initState(); AiList.load().then((l) { if (mounted) setState(() => _list = l); }); }
   @override
   void dispose() { _ctl.dispose(); _model.dispose(); super.dispose(); }
+
+  Future<void> _store(List<AiEntry> l) async { await AiList.save(l); if (mounted) setState(() => _list = l); }
+  void _swap(int i, int j) { final l = [..._list!]; final t = l[i]; l[i] = l[j]; l[j] = t; _store(l); }
+
+  Future<void> _test(AiEntry e) async {
+    setState(() { _busy = true; _status = null; _statusFor = e.id; });
+    try {
+      final r = await Api().aiTest(e.provider, e.key, e.model);
+      if (mounted) setState(() { _status = 'Works: model ${r.model}, answered in ${(r.ms / 1000).toStringAsFixed(1)} s.'; _statusOk = true; });
+    } on ApiException catch (x) {
+      if (mounted) setState(() { _status = x.message; _statusOk = false; });
+    } finally { if (mounted) setState(() => _busy = false); }
+  }
+
+  Future<void> _loadModels() async {
+    if (_ctl.text.trim().isEmpty) { setState(() { _statusFor = 'new'; _status = 'Enter the API key first.'; _statusOk = false; }); return; }
+    setState(() { _busy = true; _status = null; _statusFor = 'new'; });
+    try {
+      final m = await Api().aiModels(_provider, _ctl.text.trim());
+      if (mounted) setState(() { _listed = m; _statusOk = m.isNotEmpty; _status = m.isEmpty ? 'The provider returned no models for this key.' : '${m.length} models found. Type or pick one in Model.'; });
+    } on ApiException catch (x) {
+      if (mounted) setState(() { _status = x.message; _statusOk = false; });
+    } finally { if (mounted) setState(() => _busy = false); }
+  }
+
+  Future<void> _add() async {
+    try {
+      final e = AiEntry.make(provider: _provider, model: _model.text, key: _ctl.text);
+      final l = _list!;
+      if (l.length >= aiListMax) { setState(() => _error = 'You can add up to $aiListMax providers.'); return; }
+      await _store([...l, e.copyWith(allowPrivate: _allowPrivate)]);
+      if (mounted) setState(() { _ctl.clear(); _model.clear(); _error = null; _listed = const []; _status = null; _allowPrivate = false; });
+    } on FormatException catch (x) { setState(() => _error = x.message); }
+  }
 
   @override
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: .6);
-    if (!_loaded) return const SizedBox(height: 48);
-    final info = aiProviderById(_provider), cur = aiProviderById(_savedProvider);
+    final list = _list;
+    if (list == null) return const SizedBox(height: 48);
+    final info = aiProviderById(_provider);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(
-        _current != null
-            ? 'This app uses your own ${cur.label} key (${AiKey.mask(_current!)}) with ${_savedModel.isEmpty ? 'the default model' : 'model $_savedModel'}. If it fails, Kairo’s shared AI answers instead and tells you.'
-            : 'This app uses Kairo’s shared AI (Google Gemini), which has a limited free quota.',
+        list.where((e) => e.enabled).isEmpty
+            ? 'No AI provider yet. Add your own key below to use the assistant and timetable import.'
+            : 'Providers are tried from the top. If one fails, the next one answers.',
         key: const Key('ai-key-status'), style: const TextStyle(fontWeight: FontWeight.w600)),
       const SizedBox(height: 4),
-      Text('Your key stays on this phone (each app has its own) and is sent with assistant and import requests so Kairo’s server can pass it to ${info.label} for that one call. Kairo does not store or log it. Get a key at ${info.keyUrl}.', style: TextStyle(fontSize: 12.5, color: muted)),
+      Text('Keys stay on this phone (each app has its own). They are sent with a request only so the provider can answer it; Kairo does not store or log them. Reading your mail is only ever done by a provider you mark as allowed to see private data.', style: TextStyle(fontSize: 12.5, color: muted)),
       const SizedBox(height: 8),
+      for (var i = 0; i < list.length; i++)
+        Card(key: Key('ai-entry-$i'), margin: const EdgeInsets.only(bottom: 8), child: Padding(padding: const EdgeInsets.all(10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text('${i + 1}. ${aiProviderById(list[i].provider).label}', style: const TextStyle(fontWeight: FontWeight.w700))),
+            IconButton(tooltip: 'Move up', visualDensity: VisualDensity.compact, onPressed: i == 0 ? null : () => _swap(i, i - 1), icon: const Icon(Icons.arrow_upward, size: 18)),
+            IconButton(tooltip: 'Move down', visualDensity: VisualDensity.compact, onPressed: i == list.length - 1 ? null : () => _swap(i, i + 1), icon: const Icon(Icons.arrow_downward, size: 18)),
+          ]),
+          Text('${list[i].model.isEmpty ? 'Default model' : list[i].model} · ${AiKey.mask(list[i].key)}', style: TextStyle(fontSize: 12.5, color: muted)),
+          SwitchListTile(contentPadding: EdgeInsets.zero, dense: true, title: const Text('Use this provider'), value: list[i].enabled, onChanged: (v) => _store([...list]..[i] = list[i].copyWith(enabled: v))),
+          SwitchListTile(contentPadding: EdgeInsets.zero, dense: true, title: const Text('May read private data (mail)'), value: list[i].allowPrivate, onChanged: (v) => _store([...list]..[i] = list[i].copyWith(allowPrivate: v))),
+          if (_statusFor == list[i].id && _status != null) Text(_status!, style: TextStyle(fontSize: 13, color: _statusOk ? muted : Theme.of(context).colorScheme.error)),
+          Row(children: [
+            TextButton(onPressed: _busy ? null : () => _test(list[i]), child: const Text('Test')),
+            TextButton(onPressed: () => _store([...list]..removeAt(i)), child: const Text('Remove')),
+          ]),
+        ]))),
+      const SizedBox(height: 4),
+      Text(list.isEmpty ? 'Add a provider' : 'Add another provider', style: const TextStyle(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 4),
       DropdownButtonFormField<String>(
         key: const Key('ai-provider'), initialValue: _provider, decoration: const InputDecoration(labelText: 'AI provider'), isExpanded: true,
         items: [for (final p in aiProviders) DropdownMenuItem(value: p.id, child: Text(p.label))],
@@ -213,35 +250,20 @@ class _AiKeyTileState extends State<AiKeyTile> {
       ),
       const SizedBox(height: 8),
       Autocomplete<String>(
-        key: ValueKey('model-$_provider'), initialValue: TextEditingValue(text: _model.text),
+        key: ValueKey('model-$_provider-${_listed.length}'), initialValue: TextEditingValue(text: _model.text),
         optionsBuilder: (v) => {...info.models, ..._listed}.where((m) => m.toLowerCase().contains(v.text.toLowerCase())).take(40),
         onSelected: (v) => _model.text = v,
         fieldViewBuilder: (c, ctl, f, _) => TextField(key: const Key('ai-model'), controller: ctl, focusNode: f, autocorrect: false, enableSuggestions: false, onChanged: (v) => _model.text = v,
-            decoration: InputDecoration(labelText: 'Model (optional)', hintText: info.defaultModel.isEmpty ? 'Kairo’s default Gemini model' : info.defaultModel)),
+            decoration: InputDecoration(labelText: 'Model (optional)', hintText: info.defaultModel.isEmpty ? 'Default' : info.defaultModel)),
       ),
-      if (!info.canReadPdf) Padding(padding: const EdgeInsets.only(top: 4), child: Text('${info.label} cannot read PDF timetables here; for those, Kairo’s shared AI is used automatically.', style: TextStyle(fontSize: 12.5, color: muted))),
       const SizedBox(height: 8),
-      TextField(key: const Key('ai-key'), controller: _ctl, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: InputDecoration(labelText: '${info.label} API key', errorText: _error), onChanged: (_) => setState(() => _error = null)),
-      if (_status != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_status!, key: const Key('ai-status'), style: TextStyle(fontSize: 13, color: _statusOk ? muted : Theme.of(context).colorScheme.error))),
-      const SizedBox(height: 8),
+      TextField(key: const Key('ai-key'), controller: _ctl, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: InputDecoration(labelText: '${info.label} API key (get one at ${info.keyUrl})', errorText: _error), onChanged: (_) => setState(() => _error = null)),
+      SwitchListTile(contentPadding: EdgeInsets.zero, dense: true, title: const Text('May read private data (mail)'), value: _allowPrivate, onChanged: (v) => setState(() => _allowPrivate = v)),
+      if (_statusFor == 'new' && _status != null) Text(_status!, key: const Key('ai-status'), style: TextStyle(fontSize: 13, color: _statusOk ? muted : Theme.of(context).colorScheme.error)),
+      const SizedBox(height: 6),
       Wrap(spacing: 8, runSpacing: 4, children: [
-        OutlinedButton(key: const Key('ai-models'), onPressed: _busy ? null : () => _run(false), child: Text(_busy ? 'Working…' : 'Load my models')),
-        OutlinedButton(key: const Key('ai-test'), onPressed: _busy ? null : () => _run(true), child: const Text('Test key')),
-      ]),
-      const SizedBox(height: 8),
-      Row(children: [
-        FilledButton(
-          key: const Key('ai-save'),
-          onPressed: _ctl.text.trim().isEmpty ? null : () async {
-            try {
-              await AiKey.set(_ctl.text, provider: _provider, model: _model.text);
-              final k = await AiKey.get(), p = await AiKey.provider(), m = await AiKey.model();
-              if (mounted) setState(() { _current = k; _savedProvider = p; _savedModel = m; _ctl.clear(); });
-            } on FormatException catch (e) { setState(() => _error = e.message); }
-          },
-          child: const Text('Save key')),
-        const SizedBox(width: 8),
-        if (_current != null) OutlinedButton(onPressed: () async { await AiKey.clear(); if (mounted) setState(() { _current = null; _savedModel = ''; _model.clear(); }); }, child: const Text('Remove key')),
+        OutlinedButton(key: const Key('ai-models'), onPressed: _busy ? null : _loadModels, child: Text(_busy && _statusFor == 'new' ? 'Working…' : 'Load my models')),
+        FilledButton(key: const Key('ai-save'), onPressed: _ctl.text.trim().isEmpty ? null : _add, child: const Text('Add provider')),
       ]),
     ]);
   }
@@ -276,27 +298,91 @@ class _PushTileState extends State<_PushTile> {
   }
 }
 
-/// Every app signed in to this account. A green dot means that app is open right now (it checks in every minute).
-class _DevicesTile extends StatelessWidget {
+/// One tile per app (Website, Android, Windows, Linux). A green dot means that app is open right now (it checks in every minute).
+String deviceKind(Map<String, dynamic> d) {
+  final p = '${d['platform'] ?? ''}', n = '${d['name'] ?? ''}';
+  if (p == 'android') return 'android';
+  if (RegExp(r'^Browser extension').hasMatch(n)) return 'extension';
+  if (n == 'Desktop app' || n == 'Windows app') return 'windows';
+  if (n == 'Linux app') return 'linux';
+  return n.startsWith('Website') ? 'web' : 'other';
+}
+
+class _DevicesTile extends StatefulWidget {
   const _DevicesTile();
+  @override
+  State<_DevicesTile> createState() => _DevicesTileState();
+}
+
+class _DevicesTileState extends State<_DevicesTile> {
+  String? _msg;
+  static const _apps = [('web', 'Website'), ('android', 'Android'), ('windows', 'Windows'), ('linux', 'Linux')];
+  static const _stale = 30 * 86400000;
   @override
   Widget build(BuildContext context) {
     final s = StoreScope.of(context);
     final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: .6);
-    if (s.devices.isEmpty) return Text('No devices have checked in yet.', style: TextStyle(color: muted));
-    return Column(children: [
-      for (final d in s.devices)
-        Builder(builder: (c) {
-          final last = ((d['lastSeenAt'] as num?) ?? 0).toInt();
-          final me = d['id'] == s.deviceId;
-          final online = me || s.now - last < 150000;
-          return ListTile(
-            key: Key('device-${d['id']}'), contentPadding: EdgeInsets.zero, dense: true,
-            leading: Icon(Icons.circle, size: 12, color: online ? const Color(0xFF2FB457) : muted),
-            title: Text('${d['name'] ?? 'Device'}${me ? '  (this device)' : ''}'),
-            subtitle: Text(online ? 'Online' : 'Offline, last seen ${relTime(last, s.now)}', style: TextStyle(color: online ? const Color(0xFF2A9D4F) : muted)),
-          );
-        }),
+    const green = Color(0xFF2A9D4F);
+    int lastOf(Map<String, dynamic> d) => ((d['lastSeenAt'] as num?) ?? 0).toInt();
+    bool online(Map<String, dynamic> d) => d['id'] == s.deviceId || s.now - lastOf(d) < 150000;
+    final keep = <String>{};
+    for (final d in s.devices) {
+      final k = deviceKind(d);
+      if (k == 'extension' || k == 'other') continue;
+      if (online(d) || s.now - lastOf(d) < _stale) {
+        if (!s.devices.where((x) => keep.contains(x['id'])).any((x) => deviceKind(x) == k)) keep.add(d['id'] as String);
+      }
+    }
+    final junk = s.devices.where((d) => !online(d) && !keep.contains(d['id'])).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('The same account runs on every app, so tasks, semesters, grades, reminders and settings sync between them.', style: TextStyle(fontSize: 12.5, color: muted)),
+      const SizedBox(height: 8),
+      GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 2, childAspectRatio: 2.6, mainAxisSpacing: 8, crossAxisSpacing: 8, children: [
+        for (final a in _apps)
+          Builder(builder: (c) {
+            final mine = s.devices.where((d) => deviceKind(d) == a.$1).toList();
+            final on = mine.any(online);
+            final last = mine.fold<int>(0, (m, d) => lastOf(d) > m ? lastOf(d) : m);
+            return Container(
+              key: Key('app-${a.$1}'), padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.outlineVariant), borderRadius: BorderRadius.circular(10)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                Row(children: [Icon(Icons.circle, size: 10, color: on ? const Color(0xFF2FB457) : muted), const SizedBox(width: 6), Text(a.$2, style: const TextStyle(fontWeight: FontWeight.w700))]),
+                Text(on ? 'Online' : last > 0 ? 'Offline, last seen ${relTime(last, s.now)}' : 'Never opened', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: on ? green : muted)),
+              ]),
+            );
+          }),
+      ]),
+      if (junk.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: OutlinedButton(
+        key: const Key('remove-old-devices'),
+        onPressed: () { s.removeDevices(junk.map((d) => d['id'] as String).toList()); setState(() => _msg = 'Removed ${junk.length} old entr${junk.length == 1 ? 'y' : 'ies'}.'); },
+        child: Text('Remove ${junk.length} old or duplicate entr${junk.length == 1 ? 'y' : 'ies'}'))),
+      if (_msg != null) Text(_msg!, style: TextStyle(fontSize: 12.5, color: muted)),
+    ]);
+  }
+}
+
+/// History kept only on this phone (not in your account).
+class _LocalHistoryTile extends StatefulWidget {
+  const _LocalHistoryTile();
+  @override
+  State<_LocalHistoryTile> createState() => _LocalHistoryTileState();
+}
+
+class _LocalHistoryTileState extends State<_LocalHistoryTile> {
+  String? _msg;
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: .6);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Clears what this app remembers on this phone: the last sync time, the saved focus-timer setup and the grade scale you picked. Your tasks, goals, notes and files in your account are untouched.', style: TextStyle(fontSize: 12.5, color: muted)),
+      const SizedBox(height: 6),
+      OutlinedButton(key: const Key('clear-local'), onPressed: () async {
+        final p = await SharedPreferences.getInstance();
+        for (final k in p.getKeys().where((k) => k == 'kairo.lastSync' || k == 'kairo.focus.plan' || k.startsWith('kairo.gradeScale')).toList()) { await p.remove(k); }
+        if (mounted) setState(() => _msg = 'Cleared.');
+      }, child: const Text('Clear history on this phone')),
+      if (_msg != null) Text(_msg!, key: const Key('clear-local-msg'), style: TextStyle(fontSize: 12.5, color: muted)),
     ]);
   }
 }

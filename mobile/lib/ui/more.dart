@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'focus.dart';
 import 'goals.dart';
+import 'info.dart';
 import 'grades.dart';
 import 'screen_time.dart';
 import 'settings.dart';
@@ -25,6 +26,7 @@ class MoreScreen extends StatelessWidget {
           ListTile(leading: const Icon(Icons.school_outlined), title: const Text('Grades'), subtitle: const Text('Scores, final grades and GPA'), onTap: () => openScreen(context, const GradesScreen())),
           ListTile(leading: const Icon(Icons.track_changes), title: const Text('Goals'), subtitle: const Text('Progress from linked tasks'), onTap: () => openScreen(context, const GoalsScreen())),
           ListTile(leading: const Icon(Icons.menu_book_outlined), title: const Text('Knowledge Vault'), subtitle: const Text('Notes and files'), onTap: () => openScreen(context, const VaultScreen())),
+          ListTile(leading: const Icon(Icons.info_outline), title: const Text('Info'), subtitle: const Text('Guides for every page, about, star the project'), onTap: () => openScreen(context, const InfoScreen())),
           ListTile(leading: const Icon(Icons.settings_outlined), title: const Text('Settings'), subtitle: const Text('Profile, reminders, account'), onTap: () => openScreen(context, const SettingsScreen())),
         ]),
       );

@@ -9,8 +9,7 @@ import '../data/store.dart';
 import 'widgets.dart';
 
 class _Msg {
-  _Msg(this.mine, this.text, {this.actions = const [], this.warnings = const [], this.error = false, this.fallback, this.auto = false});
-  final String? fallback;
+  _Msg(this.mine, this.text, {this.actions = const [], this.warnings = const [], this.error = false, this.auto = false});
   final bool auto;
   final bool mine, error;
   final String text;
@@ -55,7 +54,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       );
       if (mounted) {
         // "Apply without asking" is opt-in and per app. It runs the same validated writes as Confirm, and never deletes anything.
-        final m = _Msg(false, r.reply, actions: r.actions, warnings: [...r.warnings], fallback: r.fallback, auto: _auto && r.actions.isNotEmpty);
+        final m = _Msg(false, r.reply, actions: r.actions, warnings: [...r.warnings], auto: _auto && r.actions.isNotEmpty);
         if (_auto) {
           for (var i = 0; i < r.actions.length; i++) {
             final err = _run(r.actions[i]);
@@ -158,8 +157,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                         ]),
                       ),
                     if (m.auto) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Applied automatically (you turned on “Make changes without asking”).', key: const Key('auto-applied'), style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: .6)))),
-                    if (m.fallback != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(m.fallback!, key: const Key('ai-fallback'), style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: .6)))),
-                    if (m.warnings.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(m.warnings.join(' '), style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: .6)))),
+                                        if (m.warnings.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(m.warnings.join(' '), style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: .6)))),
                   ]),
                 ),
               ),

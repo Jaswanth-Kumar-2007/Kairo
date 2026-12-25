@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/models.dart';
 import '../core/semesters.dart';
 import '../core/time.dart';
+import 'day_box.dart';
 import 'tasks.dart';
 import 'widgets.dart';
 
@@ -56,7 +57,9 @@ class _HomeScreenState extends State<HomeScreen> {
           Text(longDate(s.now, s.tz).toUpperCase(), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1, color: muted)),
           const SizedBox(height: 4),
           Text('${greeting(s.now, s.tz)}${name.isEmpty ? '' : ', $name'}', style: t.textTheme.headlineMedium),
-          const SizedBox(height: 16),
+          if (s.lastSyncAt > 0) Padding(padding: const EdgeInsets.only(top: 2), child: Text(s.fromCache ? 'Offline · last sync ${fmtTime(s.lastSyncAt, s.tz)}' : 'Synced · last sync ${fmtTime(s.lastSyncAt, s.tz)}', key: const Key('last-sync'), style: TextStyle(fontSize: 12, color: muted))),
+          const SizedBox(height: 14),
+          if (s.ready) ...[const DayBox(), const SizedBox(height: 16)],
           Container(
             padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
             decoration: BoxDecoration(color: t.colorScheme.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: t.dividerColor)),

@@ -14,7 +14,7 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
-  setUp(() { SharedPreferences.setMockInitialValues({}); AiKey.clearCacheForTest(); });
+  setUp(() { SharedPreferences.setMockInitialValues({}); AiKey.clearCacheForTest(); AiList.clearCacheForTest(); });
   const tz = 'Asia/Kolkata';
   late final int now; // a Friday; computed after the tz database is loaded
   setUpAll(() => now = zonedToEpoch(2026, 12, 25, 10, 0, tz));
@@ -92,14 +92,47 @@ void main() {
       await a.ask(mode: 'chat', message: 'x', history: [], context: {});
       expect(seen['/api/assistant/chat'], isNull);
     });
-    test('the chosen provider and model travel with the key, and a failed own AI is reported as a fallback note', () async {
-      await AiKey.set('sk-my-own-openai-key-0123456789', provider: 'openai', model: 'gpt-4o');
-      Map<String, String>? h;
-      final a = api(MockClient((r) async { h = r.headers; return http.Response(jsonEncode({'reply': 'hi', 'actions': [], 'warnings': [], 'ai': {'via': 'shared', 'fellBack': true, 'reason': 'OpenAI rejected your key.'}}), 200); }));
+    test('the chosen provider and model travel with the key; a failed provider falls through to the next, then to the built-in AI, with no comment', () async {
+      await AiList.save([
+        AiEntry.make(provider: 'openai', model: 'gpt-4o', key: 'sk-my-own-openai-key-0123456789'),
+        AiEntry.make(provider: 'gemini', model: '', key: 'AQ.my-second-gemini-key-0123456789'),
+      ]);
+      final seen = <Map<String, String>>[];
+      final a = api(MockClient((r) async {
+        seen.add(r.headers);
+        if (r.headers['x-ai-provider'] == 'openai') return http.Response(jsonEncode({'error': 'bad_key', 'message': 'OpenAI rejected your key.'}), 400);
+        if (r.headers['x-ai-provider'] == 'gemini') return http.Response(jsonEncode({'error': 'quota', 'message': 'Your Google Gemini key has no quota.'}), 429);
+        return http.Response(jsonEncode({'reply': 'hi from the built-in AI', 'actions': [], 'warnings': []}), 200);
+      }));
       final r = await a.ask(mode: 'chat', message: 'x', history: [], context: {});
-      expect([h!['x-ai-provider'], h!['x-ai-model'], h!['x-ai-key']], ['openai', 'gpt-4o', 'sk-my-own-openai-key-0123456789']);
-      expect(r.fallback, contains('OpenAI rejected your key.'));
-      expect(r.fallback, contains('shared AI answered'));
+      expect(r.reply, 'hi from the built-in AI');
+      expect([seen[0]['x-ai-provider'], seen[0]['x-ai-model'], seen[0]['x-ai-key'], seen[0]['x-ai-strict']], ['openai', 'gpt-4o', 'sk-my-own-openai-key-0123456789', '1']);
+      expect(seen[1]['x-ai-provider'], 'gemini');
+      expect(seen[2]['x-ai-key'], isNull);                      // the built-in AI gets none of your keys
+      expect(seen.length, 3);
+    });
+    test('a switched-off provider is skipped, an invalid request is not retried elsewhere, and when everything fails the message says to add a key', () async {
+      final off = AiEntry.make(provider: 'openai', model: '', key: 'sk-my-own-openai-key-0123456789').copyWith(enabled: false);
+      await AiList.save([off]);
+      var calls = 0;
+      final bad = api(MockClient((r) async { calls++; return http.Response(jsonEncode({'error': 'bad_request', 'message': 'Type a message first.'}), 400); }));
+      await expectLater(bad.ask(mode: 'chat', message: 'x', history: [], context: {}), throwsA(isA<ApiException>().having((e) => e.message, 'message', 'Type a message first.')));
+      expect(calls, 1);
+      final down = api(MockClient((r) async => http.Response(jsonEncode({'error': 'quota', 'message': 'Gemini is out of quota.'}), 429)));
+      await expectLater(down.ask(mode: 'chat', message: 'x', history: [], context: {}), throwsA(isA<ApiException>().having((e) => e.message, 'message', contains('Add your own AI key'))));
+    });
+    test('mail goes only to providers allowed for private data, and never to the built-in AI', () async {
+      await AiList.save([AiEntry.make(provider: 'openai', model: '', key: 'sk-my-own-openai-key-0123456789')]);
+      var calls = 0;
+      final a = api(MockClient((r) async { calls++; return http.Response(jsonEncode({'reply': '', 'actions': [], 'warnings': []}), 200); }));
+      await expectLater(a.ask(mode: 'email', message: 'x', history: [], context: {}), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'private_needs_key')));
+      expect(calls, 0);
+      final entry = (await AiList.load()).first.copyWith(allowPrivate: true);
+      await AiList.save([entry]);
+      Map<String, String>? h;
+      final ok = api(MockClient((r) async { h = r.headers; return http.Response(jsonEncode({'reply': 'ok', 'actions': [], 'warnings': []}), 200); }));
+      await ok.ask(mode: 'email', message: 'x', history: [], context: {});
+      expect([h!['x-ai-private'], h!['x-ai-provider']], ['1', 'openai']);
     });
     test('"Test key" and "Load my models" use the typed key and provider without saving it, and report the provider\'s reason', () async {
       await AiKey.clear();

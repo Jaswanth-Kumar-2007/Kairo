@@ -9,9 +9,11 @@ import '../core/models.dart';
 import 'ai_key.dart';
 
 class ApiException implements Exception {
-  ApiException(this.status, this.message);
+  ApiException(this.status, this.message, {this.code = ''});
   final int status;
   final String message;
+  /// the server's short reason, such as bad_key or quota
+  final String code;
   @override
   String toString() => message;
 }
@@ -20,6 +22,9 @@ class ApiException implements Exception {
 /// machine (reachable from the Android emulator at 10.0.2.2) because debug builds also talk to the Firebase emulators,
 /// whose tokens the live API would rightly refuse. Override with --dart-define=KAIRO_API=...
 const String apiBase = String.fromEnvironment('KAIRO_API', defaultValue: kReleaseMode ? 'https://kairo-pi-sepia.vercel.app' : 'http://10.0.2.2:8787');
+
+/// Failures after which trying the next provider makes sense. A request the server rejected as invalid is not retried elsewhere.
+const _nextProvider = {'bad_key', 'quota', 'upstream_error', 'upstream_timeout', 'busy', 'model_unavailable', 'empty', 'bad_json', 'unsupported_file'};
 
 class Api {
   Api({http.Client? client, Future<String?> Function()? token, String? base})
@@ -49,9 +54,29 @@ class Api {
       j = {};
     }
     if (res.statusCode >= 400) {
-      throw ApiException(res.statusCode, (j['message'] as String?) ?? (res.statusCode == 401 ? 'Sign in again to use this.' : 'Something went wrong (${res.statusCode}).'));
+      throw ApiException(res.statusCode, (j['message'] as String?) ?? (res.statusCode == 401 ? 'Sign in again to use this.' : 'Something went wrong (${res.statusCode}).'), code: (j['error'] as String?) ?? '');
     }
     return j;
+  }
+
+  /// Runs an AI request through your providers in order. After the last one, Kairo's own backup answers without comment.
+  /// [priv] marks requests with private content (mail): only providers you allowed for that are tried, and the backup is never used.
+  Future<T> withAiChain<T>(Future<T> Function(Map<String, String> headers) run, {bool priv = false}) async {
+    final mine = (await AiList.load()).where((e) => e.enabled && (!priv || e.allowPrivate));
+    for (final e in mine) {
+      try {
+        return await run({...e.headers, 'x-ai-strict': '1', if (priv) 'x-ai-private': '1'});
+      } on ApiException catch (err) {
+        if (!_nextProvider.contains(err.code)) rethrow;
+      }
+    }
+    if (priv) throw ApiException(400, 'To read your mail, add an AI provider in Settings and allow it to use private data.', code: 'private_needs_key');
+    try {
+      return await run(const {});
+    } on ApiException catch (err) {
+      if (const {'quota', 'bad_key', 'not_configured'}.contains(err.code)) throw ApiException(err.status, 'The assistant could not answer. Add your own AI key in Settings → AI providers, then try again.', code: 'needs_key');
+      rethrow;
+    }
   }
 
   // ---- schedule import ----
@@ -60,11 +85,11 @@ class Api {
         warnings: (j['warnings'] as List? ?? const []).cast<String>(),
       );
 
-  Future<({List<ProposedClass> classes, List<String> warnings})> extractScheduleText(String text) async => _parse(await call('/api/schedule/extract', {'text': text}, timeout: const Duration(seconds: 70), ai: true));
+  Future<({List<ProposedClass> classes, List<String> warnings})> extractScheduleText(String text) async => _parse(await withAiChain((h) => call('/api/schedule/extract', {'text': text}, timeout: const Duration(seconds: 70), aiOverride: h)));
 
   Future<({List<ProposedClass> classes, List<String> warnings})> extractScheduleFile(Uint8List bytes, String mimeType) async {
     if (bytes.length > importMaxFileBytes) throw ApiException(413, 'That file is over 3 MB. Crop it, lower the resolution, or paste the text instead. (Bigger files are supported on the web app.)');
-    return _parse(await call('/api/schedule/extract', {'mimeType': mimeType, 'dataBase64': base64Encode(bytes)}, timeout: const Duration(seconds: 70), ai: true));
+    return _parse(await withAiChain((h) => call('/api/schedule/extract', {'mimeType': mimeType, 'dataBase64': base64Encode(bytes)}, timeout: const Duration(seconds: 70), aiOverride: h)));
   }
 
   // ---- vault files (bytes live in Supabase Storage; the server only hands out signed links) ----
@@ -112,21 +137,14 @@ class Api {
   }
 
   // ---- assistant ----
-  Future<({String reply, List<AssistantAction> actions, List<String> warnings, String? fallback})> ask({required String mode, required String message, required List<Map<String, String>> history, required Map<String, dynamic> context}) async {
-    final j = await call('/api/assistant/chat', {'mode': mode, 'message': message, 'history': history, 'context': context}, timeout: const Duration(seconds: 60), ai: true);
+  Future<({String reply, List<AssistantAction> actions, List<String> warnings})> ask({required String mode, required String message, required List<Map<String, String>> history, required Map<String, dynamic> context}) async {
+    final j = await withAiChain((h) => call('/api/assistant/chat', {'mode': mode, 'message': message, 'history': history, 'context': context}, timeout: const Duration(seconds: 60), aiOverride: h), priv: mode == 'email');
     return (
       reply: (j['reply'] as String?) ?? '',
       actions: (j['actions'] as List? ?? const []).map((a) => AssistantAction.fromMap(Map<String, dynamic>.from(a as Map))).toList(),
       warnings: (j['warnings'] as List? ?? const []).cast<String>(),
-      fallback: _fallbackNote(j['ai']),
     );
   }
-}
-
-/// "Your own AI failed, Kairo's shared AI answered" note, or null when your own AI (or no own AI) answered.
-String? _fallbackNote(Object? ai) {
-  if (ai is! Map || ai['fellBack'] != true) return null;
-  return 'Your own AI did not work (${ai['reason'] ?? 'it failed'}), so Kairo’s shared AI answered. Check Settings → AI provider.';
 }
 
 String mimeFromName(String name) {

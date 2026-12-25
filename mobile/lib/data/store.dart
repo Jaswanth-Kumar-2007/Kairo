@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/models.dart';
 import '../core/native.dart';
@@ -13,7 +14,7 @@ import 'focus_controller.dart';
 import 'guard.dart';
 import 'push.dart';
 
-const appVersion = '2.3.0';
+const appVersion = '3.0.0';
 
 class ValidationError implements Exception {
   ValidationError(this.message);
@@ -51,6 +52,8 @@ class AppStore extends ChangeNotifier {
   Prefs prefs;
   final _loaded = <String>{};
   bool fromCache = false, pendingWrites = false;
+  /// When the server last confirmed our data (a snapshot that did not come from the cache and has nothing waiting to upload); 0 if never. Kept across restarts.
+  int lastSyncAt = 0;
   bool _prefsSeeded = false;
   final errors = StreamController<String>.broadcast();
   int now = DateTime.now().millisecondsSinceEpoch;
@@ -68,7 +71,13 @@ class AppStore extends ChangeNotifier {
     _guard.sync(focusing: r != null && r.phase == 'focus', endAt: r?.phaseEnd ?? 0, goal: r?.label ?? '');
   }
 
+  void _markSynced() {
+    lastSyncAt = DateTime.now().millisecondsSinceEpoch;
+    SharedPreferences.getInstance().then((p) => p.setInt('kairo.lastSync', lastSyncAt)).catchError((Object _) => false);
+  }
+
   void _start() {
+    SharedPreferences.getInstance().then((p) { final v = p.getInt('kairo.lastSync'); if (v != null && v > lastSyncAt) { lastSyncAt = v; notifyListeners(); } }).catchError((Object _) {});
     focus = FocusController(
       onFinished: _saveFocus,
       setAlarm: (s, t, b) => Native.scheduleFocusEnd(s, t, b).catchError((_) {}),
@@ -81,6 +90,7 @@ class AppStore extends ChangeNotifier {
         _loaded.add(key);
         fromCache = s.metadata.isFromCache;
         pendingWrites = s.metadata.hasPendingWrites;
+        if (!fromCache && !pendingWrites) _markSynced();
         notifyListeners();
       }, onError: (Object e) {
         _loaded.add(key);
@@ -566,6 +576,13 @@ class AppStore extends ChangeNotifier {
     _upsert(b, 'vaultItems', v.id, prev?.editable(), v.editable(), now);
     _commit(b, 'vault item');
     return v.id;
+  }
+
+  /// Deletes old or duplicate device entries (best effort; the list updates itself).
+  void removeDevices(List<String> ids) {
+    final b = _db.batch();
+    for (final id in ids) { if (id != deviceId) b.delete(_ref('devices', id)); }
+    _commit(b, 'devices');
   }
 
   /// Empties the activity log (a convenience feed only).

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../core/models.dart';
 import '../data/store.dart';
 import 'tasks.dart';
+import '../core/brief.dart';
+import 'day_box.dart';
 import 'widgets.dart';
 
 class GoalsScreen extends StatelessWidget {
@@ -44,6 +46,13 @@ class GoalsScreen extends StatelessWidget {
                         Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: pct / 100, minHeight: 6, backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest))),
                         SizedBox(width: 48, child: Text('$pct%', textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w700))),
                       ]),
+                      if (g.status == 'active') Builder(builder: (_) {
+                        final pace = goalPace(g, s.tasks, s.now);
+                        return Padding(padding: const EdgeInsets.only(top: 6), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text.rich(TextSpan(children: [TextSpan(text: paceLabels[pace.state]!, style: TextStyle(fontWeight: FontWeight.w700, color: DayBox.paceColor(context, pace.state))), TextSpan(text: '  ${pace.why}', style: TextStyle(color: muted))]), key: Key('goal-pace-${g.id}'), style: const TextStyle(fontSize: 12.5)),
+                          if (pace.nextTask != null) Text('Next: ${pace.nextTask!.title}${pace.nextTask!.dueAt != null ? ' · due ${fmtDay(pace.nextTask!.dueAt!, s.tz)}' : ''}', style: TextStyle(fontSize: 12.5, color: muted)),
+                        ]));
+                      }),
                     ]);
                   },
                 ),

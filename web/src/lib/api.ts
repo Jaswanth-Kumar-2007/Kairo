@@ -45,7 +45,7 @@ export async function withAiChain<T>(run: (headers: Record<string, string>) => P
   if (opts.priv) throw new ApiError(400, 'private_needs_key', 'To read your mail, add an AI provider in Settings and allow it to use private data.');
   try { return await run({}); }
   catch (err) {
-    if (err instanceof ApiError && (NEXT_PROVIDER.has(err.code) || err.code === 'not_configured')) throw new ApiError(err.status, 'needs_key', 'The assistant could not answer. Add your own AI key in Settings → AI providers, then try again.');
+    if (err instanceof ApiError && ['quota', 'bad_key', 'not_configured'].includes(err.code)) throw new ApiError(err.status, 'needs_key', 'The assistant could not answer. Add your own AI key in Settings → AI providers, then try again.');
     throw err;
   }
 }

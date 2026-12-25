@@ -126,7 +126,7 @@ class _MainShellState extends State<MainShell> {
     final pages = [HomeScreen(goTo: (i) => setState(() => _tab = i)), const TasksScreen(), const PlannerScreen(), const AssistantScreen(), const MoreScreen()];
     return Scaffold(
       body: Column(children: [
-        if (offline) Material(color: Theme.of(context).colorScheme.primary.withValues(alpha: .12), child: SafeArea(bottom: false, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Row(children: [const Icon(Icons.cloud_off, size: 16), const SizedBox(width: 8), const Expanded(child: Text('Offline. Changes are saved on this device and will sync later.', style: TextStyle(fontSize: 13)))])))),
+        if (offline) Material(color: Theme.of(context).colorScheme.primary.withValues(alpha: .12), child: SafeArea(bottom: false, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Row(children: [const Icon(Icons.cloud_off, size: 16), const SizedBox(width: 8), Expanded(child: Text('Offline. Changes are saved on this device and sync by themselves when you are back online.${s.lastSyncAt > 0 ? ' Last sync ${fmtTime(s.lastSyncAt, s.tz)}.' : ''}', style: const TextStyle(fontSize: 13)))])))),
         Expanded(child: IndexedStack(index: _tab, children: pages)),
       ]),
       bottomNavigationBar: NavigationBar(

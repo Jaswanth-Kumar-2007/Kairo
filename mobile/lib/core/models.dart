@@ -105,14 +105,14 @@ class Reminder {
 }
 
 class Goal {
-  Goal({required this.id, required this.title, this.description = '', this.category = 'learning', this.targetDate, this.status = 'active', this.manualProgress = 0});
+  Goal({required this.id, required this.title, this.description = '', this.category = 'learning', this.targetDate, this.status = 'active', this.manualProgress = 0, this.createdAt = 0});
   final String id;
   String title, description, category, status;
   int? targetDate;
-  int manualProgress;
+  int manualProgress, createdAt;
   factory Goal.fromMap(Map<String, dynamic> m) => Goal(
       id: m['id'], title: m['title'] ?? '', description: m['description'] ?? '', category: m['category'] ?? 'learning',
-      targetDate: _i(m['targetDate']), status: m['status'] ?? 'active', manualProgress: _i(m['manualProgress']) ?? 0);
+      targetDate: _i(m['targetDate']), status: m['status'] ?? 'active', manualProgress: _i(m['manualProgress']) ?? 0, createdAt: _i(m['createdAt']) ?? 0);
   Map<String, dynamic> editable() => {'title': title, 'description': description, 'category': category, 'targetDate': targetDate, 'status': status, 'manualProgress': manualProgress};
 }
 
