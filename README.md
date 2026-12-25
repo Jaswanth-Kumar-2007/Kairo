@@ -1,68 +1,89 @@
 <p align="center"><img src="docs/images/banner.svg" alt="Kairo: the right moment, every day" width="100%"></p>
 
 <p align="center">
-  <a href="https://kairo-pi-sepia.vercel.app"><b>Open the web app</b></a> ·
-  <a href="FEATURE_TRACKER.md">Feature tracker</a> ·
-  <a href="docs/08-implementation-report.md">Implementation report</a> ·
-  <a href="https://github.com/Jaswanth-Kumar-2007/Kairo/releases">Releases</a>
+  <a href="https://kairo-pi-sepia.vercel.app"><img alt="Open the web app" src="https://img.shields.io/badge/Open-web%20app-FF7A45?style=for-the-badge&logo=vercel&logoColor=white"></a>
+  <a href="https://github.com/Jaswanth-Kumar-2007/Kairo/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Jaswanth-Kumar-2007/Kairo?style=for-the-badge&color=15161A&label=release"></a>
+  <a href="https://github.com/Jaswanth-Kumar-2007/Kairo/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Jaswanth-Kumar-2007/Kairo/ci.yml?style=for-the-badge&label=CI"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2ea043?style=for-the-badge"></a>
 </p>
 
-*Kairos (καιρός): the right moment.* Kairo is a personal operating system for academics, tasks, knowledge, focus and goals, shared across the web, Android, a browser extension and a Windows/Linux desktop app.
+<p align="center"><i>Kairos (καιρός): the right moment.</i><br>A personal operating system for academics, tasks, knowledge, focus and goals, shared across the web, Android, Windows, Linux and a browser extension.</p>
 
 **Philosophy:** Capture → Organize → Understand → Schedule → Execute → Track → Improve.
+**Free-tier only:** Firebase Spark, Vercel Hobby, Render free and Supabase free. `npm run guard:spark` fails the build if a paid Firebase feature sneaks in. Kairo is independent of Orbive: its own Firebase project, package id, data and code.
 
-**Free-tier only.** Firebase Spark, Vercel Hobby, Render free and Supabase free. Nothing paid is enabled, and `npm run guard:spark` fails the build if a paid Firebase feature sneaks into the config. Kairo is independent of Orbive: its own Firebase project, package id, data and codebase.
-
-## Install and test (start here)
-
-Every download is in the `downloads/` folder next to this README on the machine that built them (it is not committed to git because the files are large). Verify a file with `SHA256SUMS.txt` in the same folder (`certutil -hashfile <file> SHA256` on Windows). All apps sign in to the **same account**; create one on the first screen or use the test account you were given. Do the steps in this order.
-
-### 1. Website (nothing to install)
-Open **https://kairo-pi-sepia.vercel.app** in Chrome, Edge or Firefox and sign in. Use this first: everything you create here appears in the other apps.
-
-### 2. Android phone: `Kairo-Android-0.1.0.apk` (58 MB)
-What it is: the full app, and the only one that rings reminders when it is closed (system alarms), blocks distractions during Focus, tracks screen time, takes voice input and receives push messages.
-1. Copy the file to the phone (USB, cloud drive or `adb install -r Kairo-Android-0.1.0.apk` from a computer with USB debugging on).
-2. Open it. Android asks to allow installs from that app (Files, Chrome...): allow once. Google Play Protect may say the app is unrecognised: it is signed with a debug key, not a Play Store key. Choose *Install anyway*.
-3. Open **Kairo**. You see the ring-and-dot opening animation, then the sign-in screen.
-4. Grant when asked, and why: **Notifications** (reminders and push), **Alarms & reminders** (exact reminder times), **Microphone** (voice typing). Optional, from Settings and Focus: **Usage access** (screen time and the focus guard), **Do not disturb access** (silence notifications during Focus), and set Kairo's battery use to **Unrestricted** so reminders are never delayed (on vivo, iQOO, Xiaomi, Oppo and similar phones also allow *Autostart*).
-5. Updating later: install the newer APK over the old one; data stays (it lives in your account).
-
-### 3. Windows PC: `Kairo-Setup-0.1.0-x64.exe` (2.3 MB, use this one)
-What it is: the desktop app with the mascot companion (reminder bubbles, focus timer, tray icon), the same planner, tasks, grades and assistant as the website, and the private app-time log. Windows 10 or 11, 64-bit; it uses Microsoft Edge WebView2, which Windows 11 already has (the installer fetches it on Windows 10 if missing).
-1. Double-click the file. Windows SmartScreen may say *Windows protected your PC* because the installer is not signed: click **More info → Run anyway**.
-2. Choose *Install for the current user* (no administrator needed), finish, and start **Kairo** from the Start menu.
-3. Sign in. Allow the mascot to stay in the corner or close it from its menu.
-4. Remove it from *Settings → Apps → Installed apps → Kairo*.
-
-`Kairo-0.1.0-x64.msi` (3.3 MB) is the same app as a Windows Installer package for managed or silent installs (`msiexec /i Kairo-0.1.0-x64.msi /qn`). Most people should use the `.exe`.
-
-### 4. Browser extension: `Kairo-Extension-0.1.0.zip` (0.3 MB)
-What it is: a toolbar popup with today's tasks, quick add, focus mode, a badge with your pending reminders, nudges on distracting sites you choose, and a right-click **Add to Kairo** for selected text. It works in Edge and Chrome, only while the browser is running.
-1. Unzip the file into a folder you will keep (the browser reads it from there).
-2. Edge: open `edge://extensions`, turn on **Developer mode**, click **Load unpacked**, pick the unzipped folder. Chrome: `chrome://extensions`, same steps.
-3. Click the puzzle icon, pin **Kairo**, open it and sign in. A new zip needs *Reload* on the extensions page.
-
-### 5. Linux: `Kairo-Linux-0.1.0-amd64.deb`
-What it is: the same desktop app for Ubuntu 22.04 or newer and Debian-based systems (X11 session). It was built inside Docker (Ubuntu 22.04) and started under a virtual display to confirm it opens its windows; it has not been used on a real Linux desktop, and Wayland tracking is not claimed.
-1. Install: `sudo apt install ./Kairo-Linux-0.1.0-amd64.deb` (apt pulls WebKitGTK and the other libraries it needs).
-2. Start **Kairo** from the applications menu, or run `kairo` in a terminal. Sign in as everywhere else.
-3. Remove: `sudo apt remove kairo`.
-Rebuild it yourself with `docker build --secret id=webenv,src=web/.env.production.local -f docker/linux-test.Dockerfile -t kairo-linux-test .` and copy the `.deb` out of `/app/desktop/src-tauri/target/release/bundle/deb/`.
-
-### Which file for what
-| I want to... | Use |
+| | |
 |---|---|
-| Try everything quickly | Website |
-| Get reminders that ring on my phone, Focus guard, screen time | Android APK |
-| Have the mascot and desktop reminders on Windows | `Kairo-Setup-0.1.0-x64.exe` |
-| The desktop app on Ubuntu or Debian | `Kairo-Linux-0.1.0-amd64.deb` |
-| Install on many PCs without clicks | `.msi` |
-| Add tasks while browsing | Extension zip |
+| [Install and test](#install-and-test) | which file to download and how to install it |
+| [Tech stack](#tech-stack) | what it is built with |
+| [Features in detail](#features-in-detail) | what each part does |
+| [Feature status](#every-feature-and-how-far-it-really-is) | verified, tested or only built |
+| [Develop](#develop) | run, test and build from source |
+| [Documents](#documents) | design docs, security, decisions |
 
-<p align="center"><img src="docs/images/android-splash.png" alt="Android opening animation" width="220"> <img src="docs/images/android-login.png" alt="Android sign-in" width="220"></p>
+## Install and test
 
-**The logo** is a black disc with an orange ring and a white dot that circles it. It is the app icon on Android, Windows, Linux, the browser extension and the browser tab, and it animates (the dot orbits the ring) on the website and desktop sign-in screen, the start-up loading screen, and Android when the app opens. The sign-in screen of the website and the desktop app shows the same ring-and-dot mark on its left side with the sign-in form on the right; Android shows it when the app opens and above its sign-in form. It holds still if the device is set to reduce motion.
+Get the files from the [latest release](https://github.com/Jaswanth-Kumar-2007/Kairo/releases/latest) (built by GitHub Actions when a `v*` tag is pushed). Every app signs in to the **same account**: create one on the first screen. Follow the steps in this order.
+
+| # | I want to... | Download | Size |
+|---|---|---|---|
+| 1 | Try it with nothing to install | [kairo-pi-sepia.vercel.app](https://kairo-pi-sepia.vercel.app) | - |
+| 2 | Use it on my Android phone | `Kairo-Android.apk` | ~59 MB |
+| 3 | Use it on Windows | `Kairo_2.0.0_x64-setup.exe` (or the `.msi` for managed installs) | ~2.4 MB |
+| 4 | Use it on Ubuntu or Debian | `Kairo_2.0.0_amd64.deb` (or the `.AppImage`) | ~5 MB |
+| 5 | Add tasks while browsing in Edge or Chrome | `kairo-extension.zip` | ~0.3 MB |
+
+> Builds are unsigned previews. Windows SmartScreen says *Windows protected your PC*: click **More info → Run anyway**. Android Play Protect may say the app is unrecognised (it uses a debug key): choose **Install anyway**.
+
+### 1. Website
+Open **https://kairo-pi-sepia.vercel.app** in Chrome, Edge or Firefox and sign in. Anything you create here appears in every other app.
+
+### 2. Android phone (`Kairo-Android.apk`)
+The only client that rings reminders when it is closed (system alarms). It also has the focus guard, screen time, voice input and push.
+1. Copy the APK to the phone (USB, a cloud drive, or `adb install -r Kairo-Android.apk`).
+2. Open it and allow installs from that app once.
+3. Open **Kairo**: the ring-and-dot animation plays, then sign-in.
+4. Allow, and why: **Notifications** (reminders, push), **Alarms & reminders** (exact times), **Microphone** (voice typing). Optional: **Usage access** (screen time, focus guard), **Do not disturb access** (silence during Focus), battery **Unrestricted**, and *Autostart* on vivo, Xiaomi and Oppo phones.
+5. To update, install the newer APK over the old one; your data lives in your account.
+
+### 3. Windows (`Kairo_2.0.0_x64-setup.exe`)
+The desktop app with the mascot companion (reminder bubbles, focus timer, tray icon), the full planner, grades and assistant, and the private app-time log. Windows 10 or 11, 64-bit (WebView2 is installed automatically if missing).
+1. Double-click the file, then **More info → Run anyway** if SmartScreen appears.
+2. Choose *Install for the current user* (no administrator needed) and finish.
+3. Start **Kairo** from the Start menu and sign in.
+4. Remove it in *Settings → Apps → Installed apps → Kairo*.
+
+Silent install of the `.msi`: `msiexec /i Kairo_2.0.0_x64_en-US.msi /qn`
+
+### 4. Linux (`Kairo_2.0.0_amd64.deb`)
+Ubuntu 22.04 or newer and other Debian-based systems on X11. Built in Docker and started under a virtual display; not used on a real Linux desktop, and Wayland tracking is not claimed.
+```bash
+sudo apt install ./Kairo_2.0.0_amd64.deb     # pulls WebKitGTK and other libraries
+kairo                                          # or open Kairo from the applications menu
+sudo apt remove kairo                          # uninstall
+```
+Or make it executable and run the AppImage: `chmod +x Kairo_2.0.0_amd64.AppImage && ./Kairo_2.0.0_amd64.AppImage`.
+
+### 5. Browser extension (`kairo-extension.zip`)
+A toolbar popup with today's tasks, quick add, focus mode, a reminder badge, nudges on sites you choose, and a right-click **Add to Kairo** for selected text. Works while the browser is running.
+1. Unzip into a folder you will keep.
+2. Edge: `edge://extensions`; Chrome: `chrome://extensions`. Turn on **Developer mode**, click **Load unpacked**, pick the folder.
+3. Pin **Kairo** from the puzzle icon and sign in. After an update, press *Reload* on that page.
+
+### Build the installers yourself
+```bash
+npm ci
+npm run build -w @kairo/extension                 # extension/dist  (zip it)
+cd desktop && npx tauri build                      # Windows .exe/.msi (or Linux .deb/.AppImage on Linux)
+cd mobile && flutter build apk --release           # Android APK
+docker build --secret id=webenv,src=web/.env.production.local \
+  -f docker/linux-test.Dockerfile -t kairo-linux-test .   # Linux .deb in Docker, then smoke-tested
+```
+To publish a release: `git tag v2.0.0 && git push origin v2.0.0`. The *Release* workflow builds everything and publishes the release page. Optional secret `GOOGLE_SERVICES_JSON` adds push to the CI-built APK.
+
+**The logo** is a black disc with an orange ring and a white dot that circles it. It is the app icon on every platform and the favicon, and it animates on the sign-in screen (left panel on web and desktop), the loading screen and Android's opening screen. It stands still if the device asks for reduced motion.
+
+<p align="center"><img src="docs/images/android-splash.png" alt="Android opening animation" width="200"> &nbsp; <img src="docs/images/android-login.png" alt="Android sign-in" width="200"></p>
 
 ## Screenshots
 
@@ -106,20 +127,24 @@ Two Kai styles (the ring one and the classic orange one) can be switched in Sett
 
 ## Tech stack
 
-| Layer | What is used | Why |
+<p align="center">
+  <img alt="React, TypeScript, Vite, Flutter, Dart, Kotlin, Rust, Tauri, Node.js, Firebase, Supabase, Vercel, Playwright, Docker, GitHub Actions" src="https://skillicons.dev/icons?i=react,ts,vite,flutter,dart,kotlin,rust,tauri,nodejs,firebase,supabase,vercel,playwright,docker,githubactions&perline=8">
+</p>
+
+| Layer | Built with | Why |
 |---|---|---|
-| Web app | React 18, TypeScript, Vite, hand-written CSS (light and dark themes), Playwright for end-to-end tests | One UI reused by the website, the desktop app and the extension popup |
-| Shared logic | `packages/contracts`: TypeScript + zod schemas, recurrence, reminder planner, semesters, grade scale, assistant contract; golden-tested and ported to Kotlin and Dart | The same rules on every client |
-| Android | Flutter (Dart) for screens, Kotlin native engine: Room, AlarmManager exact alarms, WorkManager, a foreground focus-guard service, usage-stats access, FCM push | Reminders must fire with the app closed |
-| Desktop | Tauri 2 (Rust) wrapping the web build, system tray, mascot window, WebView2 on Windows and WebKitGTK on Linux; installers via NSIS, MSI and deb | Small installers (about 2 to 3 MB) |
-| Extension | Chrome/Edge Manifest V3 popup, background service worker (alarms, notifications, context menu) | Quick capture and nudges while browsing |
-| Accounts and data | Firebase Auth and Firestore (Spark plan), security rules tested with the emulator (27 tests), per-user data paths | One account, same data everywhere, offline cache |
-| Files | Supabase Storage (free) in a private bucket, signed URLs minted by the API | Vault files without Firebase Storage's paid plan |
-| API | Vercel serverless functions in TypeScript (`/api`): assistant, schedule extraction, AI model list and key test, Gmail finder, vault URLs, push registration and send, keep-alive cron | Keys stay server-side |
-| OCR worker | Node worker on Render free tier for large PDFs and images | Heavy files |
-| AI | Gemini by default (shared key as fallback), or your own OpenAI, Anthropic, Gemini or NVIDIA key and model, sent per request and never stored on the server | Your key first, shared one only if yours fails |
-| Push | Firebase Cloud Messaging: Android and the browser | Reach your other devices |
-| CI and hosting | GitHub Actions (tests, typecheck, rules, builds, tag-triggered release), Vercel Hobby for web and API | Free tiers only |
+| **Web** | React 18 · TypeScript · Vite · plain CSS (light and dark) · Playwright | One UI reused by the website, the desktop app and the extension popup |
+| **Shared logic** | `packages/contracts`: TypeScript + zod (recurrence, reminder planner, semesters, grade scales, assistant contract), golden-tested and ported to Kotlin and Dart | The same rules on every client |
+| **Android** | Flutter (Dart) screens · Kotlin engine: Room, AlarmManager exact alarms, WorkManager, foreground focus-guard service, usage stats · FCM push | Reminders must fire with the app closed |
+| **Desktop** | Tauri 2 (Rust) around the web build · tray and mascot windows · WebView2 (Windows) and WebKitGTK (Linux) · NSIS, MSI and deb installers | 2 to 5 MB installers |
+| **Extension** | Chrome and Edge Manifest V3 · popup plus background service worker (alarms, notifications, context menu) | Quick capture while browsing |
+| **Accounts and data** | Firebase Auth and Firestore on Spark · rules tested on the emulator (27 tests) · offline cache | One account, same data everywhere |
+| **Files** | Supabase Storage, private bucket, signed URLs minted by the API | Vault files without a paid Firebase plan |
+| **API** | Vercel serverless functions (TypeScript): assistant, schedule extraction, model list and key test, Gmail finder, vault URLs, push, keep-alive cron | Keys stay on the server |
+| **OCR worker** | Node on Render free tier | Large PDFs and images |
+| **AI** | Gemini by default, or your own OpenAI, Anthropic, Gemini or NVIDIA key and model (sent per request, never stored); the shared Gemini key is the fallback | Your key first |
+| **Push** | Firebase Cloud Messaging for Android and the browser | Reach your other devices |
+| **Quality and hosting** | GitHub Actions (tests, typecheck, rules, builds, tagged release) · Docker for the Linux build · Vercel Hobby | Free tiers only |
 
 ## Features in detail
 
@@ -318,28 +343,34 @@ Not started, in no particular order: a morning digest, "what changed" weekly rev
 
 Supabase pauses a free project after 7 idle days. `vercel.json` registers a cron (`0 6 */3 * *`) that calls `GET /api/cron/keepalive`. Vercel adds `Authorization: Bearer $CRON_SECRET`, the endpoint refuses anything else, and it makes one authenticated read of the storage bucket (a query on the project database, which counts as activity). If Supabase fails, the function returns 502 so the miss shows in Vercel's cron log. To check it: Vercel dashboard → project → Settings → Cron Jobs.
 
-## Run it
+## Develop
 
-Prerequisites: Node 24, JDK 17, Flutter 3.41.9, Android SDK. Development needs no real Firebase project.
+Prerequisites: Node 24, JDK 17, Flutter 3.41.9 and the Android SDK (for the phone app), Rust and the Visual Studio Build Tools (for the desktop app). Development needs no real Firebase project: everything runs against the emulators.
 
-```
+```bash
 npm install
-npm test                                  # contracts unit tests
-npm run test:rules                        # Firestore rules (emulator, needs firebase-tools@14 on Java 17)
-npm run emulators                         # Auth + Firestore emulators
-npm run web:dev                           # web app on http://localhost:5173 (talks to the emulators)
-cd web && npm run test:e2e                # Playwright (Edge) against the emulators
-npm run dev -w @kairo/api                 # local /api on :8787 (KAIRO_FAKE_GEMINI=1 to run without a key)
-npm run test:e2e:ext                      # extension popup e2e (Edge, emulators)
-npm run build -w @kairo/extension         # extension -> extension/dist (load unpacked)
-cd desktop && npm run tauri build         # needs Rust + VS Build Tools; real config in web/.env.production.local
-cd mobile && flutter test && flutter build apk --debug
+
+# run
+npm run emulators                         # Firebase Auth + Firestore emulators
+npm run web:dev                           # web app on http://localhost:5173
+npm run dev -w @kairo/api                 # local /api on :8787 (KAIRO_FAKE_GEMINI=1 runs without a key)
+
+# test
+npm test                                  # shared-logic unit tests
+npm run test:rules                        # Firestore rules (emulator; firebase-tools@14 on Java 17)
+npm run test:e2e -w @kairo/web            # Playwright against the emulators
+npm run test:e2e:ext                      # extension popup e2e
+cd mobile && flutter test
 cd mobile/android && ./gradlew :app:testDebugUnitTest
+
+# build
+npm run build -w @kairo/extension         # extension/dist, load unpacked
+cd desktop && npx tauri build             # real config from web/.env.production.local
+cd mobile && flutter build apk --debug    # talks to the emulators at 10.0.2.2
 ```
 
-Regenerate the screenshots (emulators plus local data, nothing live): `npx firebase-tools@14 emulators:exec --only auth,firestore --project demo-kairo "npm run shots -w @kairo/web"`.
-
-The debug APK talks to the emulators at `10.0.2.2`. Real Firebase config (`web/.env.production.local`, `google-services.json`) and every secret are git-ignored; see [docs/10](docs/10-env-and-accounts.md).
+Regenerate the screenshots (emulators and local data only): `npx firebase-tools@14 emulators:exec --only auth,firestore --project demo-kairo "npm run shots -w @kairo/web"`.
+Real Firebase config (`web/.env.production.local`, `google-services.json`) and every secret are git-ignored; see [docs/10](docs/10-env-and-accounts.md).
 
 ## Documents
 
@@ -373,3 +404,7 @@ kairo/
   .github/workflows/    CI and tag-triggered release builds
   firebase/             rules, indexes, emulator config (Spark: Auth and Firestore only)
 ```
+
+## License
+
+[MIT](LICENSE) © 2026 Jaswanth Kumar
