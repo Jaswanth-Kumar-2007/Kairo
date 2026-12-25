@@ -11,6 +11,8 @@ import { reportError } from '../lib/errors';
 
 interface ActionCtx { uid: string; deviceId: string; state: () => DataState }
 
+export interface ImportItem { title: string; courseCode: string; courseName: string; kind: TimetableEntry['kind']; weekday: number; startMin: number; endMin: number; room: string; faculty: string }
+
 export class ValidationError extends Error {}
 
 type EditableTask = Omit<Task, 'schemaVersion' | 'createdAt' | 'updatedAt' | 'rev' | 'deletedAt' | 'lastWriterDeviceId'>;
@@ -198,6 +200,47 @@ export class Actions {
     const now = Date.now(); const b = writeBatch(db);
     this.deleteCourseInto(b, c, now);
     this.commit(b, 'course deletion');
+  }
+
+  /**
+   * Saves a reviewed schedule in ONE atomic batch: any missing courses, every class, and its reminders.
+   * Everything is validated before the first write, so a bad row cannot leave a half-imported timetable.
+   */
+  importSchedule(items: ImportItem[], remindBeforeMin: number | null, semesterId: string | null): { courses: number; classes: number } {
+    if (items.length === 0) throw new ValidationError('Nothing selected to import.');
+    if (items.length > 100) throw new ValidationError('Import at most 100 classes at a time.');
+    const now = Date.now();
+    const palette = ['#e0561b', '#2f7d4f', '#3b6fd4', '#a24bc4', '#c28a10', '#0f8b8d', '#c2372e', '#6b7280'];
+    const norm = (v: string) => v.trim().toLowerCase();
+    const known = [...this.s.courses];
+    const created: Course[] = [];
+    const entries: { e: TimetableEntry; label: string }[] = [];
+    for (const it of items) {
+      let courseId: string | null = null;
+      let label = it.title;
+      if (it.kind !== 'break' && (it.courseCode.trim() || it.courseName.trim())) {
+        let c = known.find((x) => (it.courseCode.trim() && norm(x.code) === norm(it.courseCode)) || (!it.courseCode.trim() && norm(x.name) === norm(it.courseName)));
+        if (!c) {
+          c = { id: newId('c'), ...this.stamp(now), semesterId, code: it.courseCode.trim(), name: (it.courseName.trim() || it.title).slice(0, 120), credits: null, faculty: it.faculty.trim(), color: palette[(known.length) % palette.length]! };
+          if (!CourseSchema.safeParse(c).success) throw new ValidationError(`“${it.title}” has an invalid course name or code.`);
+          known.push(c); created.push(c);
+        }
+        courseId = c.id; label = `${c.code ? c.code + ' ' : ''}${c.name}`;
+      }
+      const e: TimetableEntry = { id: newId('e'), ...this.stamp(now), courseId, title: it.title.trim(), kind: it.kind, weekday: it.weekday, startMin: it.startMin, endMin: it.endMin, room: it.room.trim(), faculty: it.faculty.trim(), remindBeforeMin: it.kind === 'break' ? null : remindBeforeMin, tz: this.tz };
+      const ok = TimetableEntrySchema.safeParse(e);
+      if (!ok.success) throw new ValidationError(`“${it.title}”: ${ok.error.issues[0]?.message ?? 'invalid class'}`);
+      entries.push({ e, label });
+    }
+    const b = writeBatch(db);
+    for (const c of created) b.set(this.ref('courses', c.id), c);
+    for (const { e, label } of entries) {
+      b.set(this.ref('timetableEntries', e.id), e);
+      this.applyReminders(b, e.id, planClassReminder(e, label, now, this.c.deviceId), now);
+    }
+    this.log(b, 'entry_created', `Imported ${entries.length} classes from a schedule`, null, now);
+    this.commit(b, 'schedule import');
+    return { courses: created.length, classes: entries.length };
   }
 
   private courseLabel(courseId: string | null, fallback: string): string {

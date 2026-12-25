@@ -1,0 +1,44 @@
+// Local stand-in for Vercel: serves /api/* from the same handlers. Reads ../.env. Not used in production.
+import { createServer, type IncomingMessage } from 'node:http';
+import { existsSync } from 'node:fs';
+import { handle as health } from './health';
+import { handle as extract } from './schedule/extract';
+
+if (existsSync('../.env')) process.loadEnvFile('../.env');
+
+// KAIRO_FAKE_GEMINI=1 answers Gemini calls locally so the whole flow can be tested without a key or quota.
+if (process.env.KAIRO_FAKE_GEMINI === '1') {
+  process.env.GEMINI_API_KEY ||= 'fake';
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+    if (String(url).startsWith('https://generativelanguage.googleapis.com/')) {
+      const classes = [
+        { courseCode: 'CS101', courseName: 'Intro to Computing', kind: 'lecture', weekday: 'Monday', start: '09:00', end: '10:00', room: 'L1', faculty: 'Dr Rao' },
+        { courseCode: 'CS101', courseName: 'Intro to Computing', kind: 'lab', weekday: 'Wednesday', start: '14:00', end: '17:00', room: 'Lab 2', faculty: '' },
+        { courseCode: 'MA102', courseName: 'Calculus', kind: 'lecture', weekday: 'Tuesday', start: '11:00', end: '12:00', room: 'L3', faculty: 'Dr Sen' },
+        { courseName: 'Unreadable cell', weekday: 'Friday', start: '', end: '' },
+      ];
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ classes }) }] } }] }), { status: 200 });
+    }
+    return real(url as never, init);
+  }) as typeof fetch;
+}
+
+async function toRequest(req: IncomingMessage): Promise<Request> {
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  const body = chunks.length ? Buffer.concat(chunks) : undefined;
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
+  const hasBody = body && req.method !== 'GET' && req.method !== 'HEAD';
+  return new Request(`http://localhost${req.url}`, { method: req.method, headers, body: hasBody ? body : undefined });
+}
+
+const routes: Record<string, (r: Request) => Promise<Response>> = { '/api/health': health, '/api/schedule/extract': extract };
+
+createServer(async (req, res) => {
+  const handler = routes[(req.url ?? '').split('?')[0]!];
+  const out = handler ? await handler(await toRequest(req)) : new Response('{"error":"not_found"}', { status: 404, headers: { 'content-type': 'application/json' } });
+  res.writeHead(out.status, Object.fromEntries(out.headers));
+  res.end(Buffer.from(await out.arrayBuffer()));
+}).listen(Number(process.env.API_PORT ?? 8787), () => console.log(`api dev server on :${process.env.API_PORT ?? 8787}`));

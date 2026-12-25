@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "ES2022", "lib": ["ES2022", "DOM", "DOM.Iterable"], "module": "ESNext", "moduleResolution": "Bundler",
     "jsx": "react-jsx", "strict": true, "noEmit": true, "skipLibCheck": true, "isolatedModules": true,
-    "noUnusedLocals": true, "noUnusedParameters": true, "types": ["vite/client", "chrome"],
+    "noUnusedLocals": true, "noUnusedParameters": true, "types": ["vite/client", "chrome", "node"],
     "baseUrl": ".", "paths": { "@web/*": ["../web/src/*"] }
   },
   "include": ["src", "../web/src", "e2e"],

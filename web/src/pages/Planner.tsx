@@ -5,6 +5,7 @@ import { ValidationError } from '../data/actions';
 import { fmtWhen, fromInputDateTime, hhmmToMin, minToHHMM, toInputDateTime, WEEKDAYS, WEEKDAYS_LONG } from '../lib/format';
 import { Empty, Field, Modal, Skeleton } from '../ui/common';
 import { Plus, Trash } from '../ui/Icons';
+import { ScheduleImport } from './ScheduleImport';
 
 type Tab = 'week' | 'day' | 'events' | 'courses';
 const COLORS = ['#e0561b', '#2f7d4f', '#3b6fd4', '#a24bc4', '#c28a10', '#0f8b8d', '#c2372e', '#6b7280'];
@@ -17,6 +18,7 @@ export function PlannerPage() {
   const [event, setEvent] = useState<AcademicEvent | null | 'new'>(null);
   const [course, setCourse] = useState<Course | null | 'new'>(null);
   const [semester, setSemester] = useState<Semester | null | 'new'>(null);
+  const [importing, setImporting] = useState(false);
   const tz = state.prefs.timezone;
   const todayWd = zonedParts(now, tz).isoWeekday;
   const [dayWd, setDayWd] = useState(todayWd);
@@ -28,7 +30,7 @@ export function PlannerPage() {
         <div className="row">
           {tab === 'courses' ? <><button className="btn" onClick={() => setSemester('new')}><Plus /> Semester</button><button className="btn primary" onClick={() => setCourse('new')}><Plus /> Course</button></>
             : tab === 'events' ? <button className="btn primary" onClick={() => setEvent('new')}><Plus /> Event</button>
-            : <button className="btn primary" onClick={() => setEntry({ e: null, weekday: tab === 'day' ? dayWd : undefined })}><Plus /> Class</button>}
+            : <><button className="btn" onClick={() => setImporting(true)}>Import schedule</button><button className="btn primary" onClick={() => setEntry({ e: null, weekday: tab === 'day' ? dayWd : undefined })}><Plus /> Class</button></>}
         </div>
       </div>
       <div className="segmented" role="group" aria-label="Planner view" style={{ marginBottom: 20 }}>
@@ -45,6 +47,7 @@ export function PlannerPage() {
       {entry && <EntryEditor entry={entry.e} weekday={entry.weekday} onClose={() => setEntry(null)} />}
       {event && <EventEditor event={event === 'new' ? null : event} onClose={() => setEvent(null)} />}
       {course && <CourseEditor course={course === 'new' ? null : course} onClose={() => setCourse(null)} />}
+      {importing && <ScheduleImport onClose={() => setImporting(false)} />}
       {semester && <SemesterEditor semester={semester === 'new' ? null : semester} onClose={() => setSemester(null)} />}
     </>
   );

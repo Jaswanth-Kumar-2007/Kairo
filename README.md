@@ -27,6 +27,7 @@ npm run test:rules                        # Firestore rules (emulator, needs fir
 npm run emulators                         # Auth + Firestore emulators
 npm run web:dev                           # web app on http://localhost:5173 (talks to the emulators)
 cd web && npm run test:e2e                # Playwright (Edge) against the emulators
+npm run dev -w @kairo/api                 # local /api on :8787 (KAIRO_FAKE_GEMINI=1 to run without a key)
 npm run test:e2e:ext                      # extension popup e2e (Edge, emulators)
 npm run build -w @kairo/extension         # extension -> extension/dist (load unpacked)
 cd desktop && npm run tauri build         # needs Rust + VS Build Tools; real config in web/.env.production.local
@@ -50,6 +51,7 @@ The debug APK talks to the emulators at `10.0.2.2`. Cleartext HTTP is allowed in
 | 07 | [Spark-first vs Blaze](docs/07-spark-first-decision.md) | Quotas, cost analysis, billing risks, migration path |
 | 08 | [Implementation report](docs/08-implementation-report.md) | What was built, tests run and their results, known bugs, not built |
 | 09 | [Free-platform plan](docs/09-free-platform-plan.md) | Vercel, Render, Supabase, Firebase, GitHub: limits, one-login design, build order |
+| 10 | [Env vars and accounts](docs/10-env-and-accounts.md) | Which variable goes in `.env`, Vercel, Render, GitHub |
 | - | [Feature tracker](FEATURE_TRACKER.md) | Status of every feature |
 
 ## Layout
@@ -58,7 +60,8 @@ The debug APK talks to the emulators at `10.0.2.2`. Cleartext HTTP is allowed in
 kairo/
   docs/
   packages/contracts/   shared TypeScript schemas (zod) + generated JSON Schema
-  backend/              (not created yet) API/OCR layer, see docs/09 (Vercel + Render)
+  api/                  Vercel serverless functions (/api): token verification, schedule extraction
+  backend/              (not created yet) Render OCR worker, see docs/09
   web/                  React + TypeScript (Vite)
   mobile/               Flutter app + Kotlin native reminder engine (Room, AlarmManager, WorkManager)
   extension/            Chrome/Edge MV3 popup (reuses web data layer)

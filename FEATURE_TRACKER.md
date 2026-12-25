@@ -79,13 +79,16 @@ Last updated: 2026-12-25. Test evidence lives in `docs/08-implementation-report.
 
 | Module | Status | Notes |
 |---|---|---|
-| Timetable extraction (client OCR + Worker → Gemini) | Not Started | Needs sample files |
+| Schedule import: `/api` layer (Firebase token verification, Gemini extraction, rate limit, CORS) | Tested (unit) | 10 API tests incl. real RS256 signature checks. **Not deployed; never run on Vercel**, and the Gemini call has only been tested against a fake. Needs `GEMINI_API_KEY` |
+| Schedule import: review-then-confirm screen (web Planner → Import schedule) | Tested (e2e, fake Gemini) | Photo/PDF or pasted text → editable review → one atomic batch (courses + classes + reminders); overlaps with existing classes unticked. Real Gemini output quality on real timetables is **unverified** |
+| Schedule import on Android / extension / desktop | Not Started | Web only |
 | Knowledge Vault | Not Started | |
 | Android usage stats, focus mode | Not Started | |
 | Gmail integration (Worker OAuth, tokens in D1) | Not Started | 7-day token expiry in test mode |
 | AI assistant (Worker, free-tier Gemini) | Not Started | |
 | Blob storage | Blocked | Firebase Storage needs Blaze; R2 not subscribed. Plan is Supabase Storage free tier (doc 09), needs the user's account |
-| Vercel deploy of the web app, Render OCR worker, Supabase | Not Started | Need user accounts; see doc 09 |
+| Vercel deploy of the web app and `/api` | Not Started | Needs user's Vercel account; see docs/10 |
+| Render OCR worker (large PDFs), Supabase storage | Not Started | Need user accounts; see doc 09 |
 
 ## Docs
 
@@ -94,4 +97,5 @@ Last updated: 2026-12-25. Test evidence lives in `docs/08-implementation-report.
 | PRD, architecture, schema, security, roadmap | Implemented |
 | Spark-first decision, quotas, costs (07) | Implemented (quotas checked 2026-12-25; re-verify in consoles) |
 | Implementation report (08) | Implemented |
+| Env and accounts guide (10) | Implemented | Which variable goes where |
 | Free-platform plan (09) | Implemented | Limits researched 2026-12-25; re-verify before relying on them |
