@@ -35,7 +35,7 @@
 | **Desktop** | Tauri 2 (Rust) around the web build · tray and mascot windows · WebView2 (Windows) and WebKitGTK (Linux) · NSIS, MSI and deb installers | 2 to 5 MB installers |
 | **Extension** | Edge, Chrome, Brave and Firefox, Manifest V3 · popup plus background service worker (alarms, notifications, context menu) | Quick capture while browsing |
 | **Accounts and data** | Firebase Auth and Firestore on Spark · rules tested on the emulator (27 tests) · offline cache | One account, same data everywhere |
-| **Files** | Supabase Storage, private bucket, signed URLs minted by the API | Vault files without a paid Firebase plan |
+| **Files** | Supabase Storage (private bucket) and Backblaze B2 as a second provider, signed URLs minted by the API | Vault files without a paid Firebase plan. With both set, the faster one goes first and the other is the fallback (`STORAGE_PRIMARY=auto`); B2 needs a CORS rule on the bucket for browser uploads |
 | **API** | Vercel serverless functions (TypeScript): assistant, schedule extraction, model list and key test, Gmail finder, vault URLs, push, keep-alive cron | Keys stay on the server |
 | **OCR worker** | Node on Render free tier | Large PDFs and images |
 | **AI** | Gemini by default, or your own OpenAI, Anthropic, Gemini or NVIDIA key and model (sent per request, never stored); the shared Gemini key is the fallback | Your key first |
