@@ -5,6 +5,7 @@ import { ValidationError } from '../data/actions';
 import { ApiError, MAX_UPLOAD_BYTES, extractScheduleFromFile, extractScheduleFromText } from '../lib/api';
 import { hhmmToMin, minToHHMM, WEEKDAYS_LONG } from '../lib/format';
 import { Field, Modal } from '../ui/common';
+import { TimeInput } from '../ui/DateTime';
 
 type Row = ProposedClass & { include: boolean; clash: string };
 const ACCEPT = 'image/png,image/jpeg,image/webp,application/pdf';
@@ -91,8 +92,8 @@ export function ScheduleImport({ onClose }: { onClose: () => void }) {
                     <td><input className="input" value={r.title} aria-label={`Title ${i + 1}`} maxLength={120} onChange={(e) => patch(i, { title: e.target.value, courseName: r.courseName === r.title ? e.target.value : r.courseName })} />
                       {r.clash && <div className="sub">{r.clash}</div>}</td>
                     <td><select className="input" value={r.weekday} aria-label={`Day ${i + 1}`} onChange={(e) => patch(i, { weekday: Number(e.target.value) })}>{WEEKDAYS_LONG.map((d, k) => <option key={d} value={k + 1}>{d}</option>)}</select></td>
-                    <td><input className="input" type="time" value={minToHHMM(r.startMin)} aria-label={`Start ${i + 1}`} onChange={(e) => patch(i, { startMin: hhmmToMin(e.target.value) })} /></td>
-                    <td><input className="input" type="time" value={minToHHMM(Math.min(r.endMin, 1439))} aria-label={`End ${i + 1}`} onChange={(e) => patch(i, { endMin: hhmmToMin(e.target.value) })} /></td>
+                    <td><TimeInput value={minToHHMM(r.startMin)} label={`Start ${i + 1}`} onChange={(v) => v && patch(i, { startMin: hhmmToMin(v) })} /></td>
+                    <td><TimeInput value={minToHHMM(Math.min(r.endMin, 1439))} label={`End ${i + 1}`} onChange={(v) => v && patch(i, { endMin: hhmmToMin(v) })} /></td>
                     <td><input className="input" value={r.room} aria-label={`Room ${i + 1}`} maxLength={60} onChange={(e) => patch(i, { room: e.target.value })} /></td>
                   </tr>))}</tbody>
               </table>

@@ -20,6 +20,16 @@ export const K = {
 
 /** Sites suggested in the popup. Nothing is watched until the user grants access to a site. */
 export const SUGGESTED_SITES = ['youtube.com', 'netflix.com', 'instagram.com', 'primevideo.com', 'hotstar.com', 'reddit.com', 'x.com', 'facebook.com', 'tiktok.com'];
+/** Firefox runs this same extension, but its notifications cannot have buttons, a priority or "stay until clicked". */
+export const isFirefox = typeof navigator !== 'undefined' && /Firefox\//.test(navigator.userAgent);
+type NoteOptions = chrome.notifications.NotificationOptions<true>;
+/** Notification options that every browser accepts: the extras are dropped where the browser does not support them. */
+export const noteOptions = (o: NoteOptions): NoteOptions => {
+  if (!isFirefox) return o;
+  const { buttons: _b, priority: _p, requireInteraction: _r, ...rest } = o as NoteOptions & { requireInteraction?: boolean };
+  return rest as NoteOptions;
+};
+
 /** Smallest and largest focus block the popup accepts (minutes). */
 export const FOCUS_MIN = 1, FOCUS_MAX = 180;
 export const clampFocusMin = (v: unknown, fallback = DEFAULT_FOCUS_PLAN.focusMin) => {

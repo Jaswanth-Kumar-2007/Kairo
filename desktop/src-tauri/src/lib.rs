@@ -103,6 +103,7 @@ fn open_main(app: AppHandle, path: Option<String>) {
 fn set_mascot_visible(app: AppHandle, visible: bool) {
   if let Some(w) = app.get_webview_window("companion") {
     let _ = if visible { w.show() } else { w.hide() };
+    if visible { let _ = w.set_always_on_top(true); let _ = w.set_visible_on_all_workspaces(true); }
   }
 }
 
@@ -157,9 +158,51 @@ fn get_autostart(app: AppHandle) -> bool {
   app.autolaunch().is_enabled().unwrap_or(false)
 }
 
+/// A system notification (Windows toast, Linux desktop notification). Used when the mascot is switched off and for the "test notification" button.
+#[tauri::command]
+fn notify_desktop(app: AppHandle, title: String, body: String) -> Result<(), String> {
+  use tauri_plugin_notification::NotificationExt;
+  let t: String = title.chars().take(80).collect();
+  let b: String = body.chars().take(240).collect();
+  app.notification().builder().title(t).body(b).show().map_err(|e| e.to_string())
+}
+
+/// Linux only. Two things make the mascot unreliable there, so they are handled before the window toolkit starts:
+///  * On Wayland an application may not place a window or keep it on top, so the mascot would sit in a random spot and sink behind other windows.
+///    Running through XWayland (when it is available) gives a normal window that can be placed and kept on top.
+///  * The WebKitGTK renderer path used by default on some graphics drivers (notably NVIDIA on Ubuntu 24.04) shows a blank white window.
+///    The software-compositing-safe path is used unless the user already chose one.
+#[cfg(target_os = "linux")]
+fn linux_display_setup() {
+  let has = |k: &str| std::env::var_os(k).map(|v| !v.is_empty()).unwrap_or(false);
+  // SAFETY: called first thing in run(), before any other thread exists.
+  unsafe {
+    if has("WAYLAND_DISPLAY") && has("DISPLAY") && !has("GDK_BACKEND") { std::env::set_var("GDK_BACKEND", "x11"); }
+    if !has("WEBKIT_DISABLE_DMABUF_RENDERER") { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1"); }
+  }
+}
+
+/// Linux only: keep the mascot on every desktop/workspace and on top. Some window managers forget "on top" when a window is shown again.
+#[cfg(target_os = "linux")]
+fn keep_mascot_on_display(app: AppHandle) {
+  std::thread::spawn(move || loop {
+    std::thread::sleep(Duration::from_secs(5));
+    if let Some(w) = app.get_webview_window("companion") {
+      if w.is_visible().unwrap_or(false) {
+        let _ = w.set_visible_on_all_workspaces(true);
+        let _ = w.set_always_on_top(true);
+        let _ = w.set_skip_taskbar(true);
+      }
+    }
+  });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+  #[cfg(target_os = "linux")]
+  linux_display_setup();
   tauri::Builder::default()
+    .plugin(tauri_plugin_notification::init())
     // A second launch just brings the first one forward; never two mascots.
     .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_main(app.clone(), None)))
     // Remember window positions. Visibility is handled by the app itself.
@@ -173,7 +216,7 @@ pub fn run() {
     .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
     .manage(RoamState::default())
     .manage(watch::WatchState::default())
-    .invoke_handler(tauri::generate_handler![watch::set_watch, watch::activity_recent, watch::activity_clear, set_roam, open_main, set_mascot_visible, fit_companion, place_companion_default, save_positions, set_autostart, get_autostart, bridge::set_focus_state])
+    .invoke_handler(tauri::generate_handler![watch::set_watch, watch::activity_recent, watch::activity_clear, set_roam, open_main, set_mascot_visible, fit_companion, place_companion_default, save_positions, set_autostart, get_autostart, bridge::set_focus_state, notify_desktop])
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(tauri_plugin_log::Builder::default().level(log::LevelFilter::Info).build())?;
@@ -185,6 +228,8 @@ pub fn run() {
         let st = app.state::<watch::WatchState>().inner().clone();
         bridge::start(app.handle().clone(), move || st.lock().map(|w| w.reactions).unwrap_or(false));
       }
+      #[cfg(target_os = "linux")]
+      keep_mascot_on_display(app.handle().clone());
       start_roaming(app.handle().clone(), app.state::<RoamState>().inner().clone());
 
       // Started by "start with the computer": go straight to the tray and the mascot.

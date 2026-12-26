@@ -9,7 +9,7 @@ import { fmtClock, useFocusTicker } from '../data/useFocusTicker';
 import { focusSource } from '../lib/platform';
 import { MOOD_LABEL } from './Mascot';
 import { IDLE_ACTS, Kai, getStyle, isFaceAct, type KaiAct, type KaiStyle } from './Kai';
-import { applyWatch, fitCompanion, getAnim, getRoam, savePositions, setRoamState, listenTauri, markPlaced, mascotEnabled, openMain, placeCompanionDefault, setMascotEnabled, setMascotVisible, wasPlaced, type AnimLevel } from './bridge';
+import { notifyDesktop, applyWatch, fitCompanion, getAnim, getRoam, savePositions, setRoamState, listenTauri, markPlaced, mascotEnabled, openMain, placeCompanionDefault, setMascotEnabled, setMascotVisible, wasPlaced, type AnimLevel } from './bridge';
 import './companion.css';
 
 const ALERTS = 'kairo.companion.alerts';
@@ -105,6 +105,20 @@ export function Companion() {
   const courseLabel = useCallback((id: string | null) => { const c = state.courses.find((x) => x.id === id); return c ? `${c.code ? c.code + ' ' : ''}${c.name}` : ''; }, [state.courses]);
   const all = useMemo(() => activeAlerts({ now: clock, tz, tasks: state.tasks, events: state.events, entries: state.entries, courseLabel }), [clock, tz, state.tasks, state.events, state.entries, courseLabel]);
   const { shown, waiting } = visibleAlerts(all, alertState, clock, quiet);
+  // Mascot switched off: reminders still arrive, as system notifications (once per reminder, remembered across restarts).
+  useEffect(() => {
+    if (mascotEnabled() || quiet) return;
+    let seen: Record<string, number> = {};
+    try { seen = JSON.parse(localStorage.getItem('kairo.companion.notified') ?? '{}'); } catch { /* start fresh */ }
+    const now = Date.now(); let changed = false;
+    for (const a of shown) {
+      if (seen[a.key]) continue;
+      seen[a.key] = now; changed = true;
+      void notifyDesktop(a.title, a.body).catch(() => {});
+    }
+    for (const k of Object.keys(seen)) if (now - seen[k]! > 3 * 86400_000) { delete seen[k]; changed = true; }
+    if (changed) localStorage.setItem('kairo.companion.notified', JSON.stringify(seen));
+  }, [shown, quiet]);
   const hasWork = state.tasks.some(isOpen);
   const dueSoon = state.tasks.some((t) => isOpen(t) && t.dueAt != null && t.dueAt < clock + 24 * 3600_000);
   // the extension re-sends every 30 s while the site is in front; silence for 90 s means it has gone

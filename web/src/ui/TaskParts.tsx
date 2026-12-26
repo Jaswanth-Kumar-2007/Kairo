@@ -5,6 +5,7 @@ import { ValidationError } from '../data/actions';
 import { fmtWhen, fromInputDateTime, toInputDateTime, WEEKDAYS } from '../lib/format';
 import { Bell, Check, Repeat, Trash } from './Icons';
 import { Field, Modal } from './common';
+import { DateTimeInput } from './DateTime';
 
 export const CATEGORY_LABEL: Record<string, string> = {
   academics: 'Academics', career: 'Career', learning: 'Technical learning', personal: 'Personal goals', projects: 'Projects',
@@ -117,8 +118,8 @@ export function TaskEditor({ task, initial, onClose }: { task: Task | null; init
             {TASK_STATUSES.map((c) => <option key={c} value={c}>{STATUS_LABEL[c]}</option>)}</select></Field>
         </div>
         <div className="grid2">
-          <Field label="Start"><input className="input" type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} aria-label="Start" /></Field>
-          <Field label="Deadline"><input className="input" type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} aria-label="Deadline" /></Field>
+          <Field label="Start"><DateTimeInput value={startAt} onChange={setStartAt} label="Start" /></Field>
+          <Field label="Deadline"><DateTimeInput value={dueAt} onChange={setDueAt} label="Deadline" /></Field>
         </div>
         <div className="grid2">
           <Field label="Course"><select className="input" value={courseId} onChange={(e) => setCourseId(e.target.value)}>

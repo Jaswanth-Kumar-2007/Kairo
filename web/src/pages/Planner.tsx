@@ -6,6 +6,7 @@ import { fmtWhen, fromInputDateTime, hhmmToMin, minToHHMM, toInputDateTime, WEEK
 import { Empty, Field, Modal, Skeleton } from '../ui/common';
 import { Plus, Trash } from '../ui/Icons';
 import { ScheduleImport } from './ScheduleImport';
+import { DateInput, DateTimeInput, TimeInput } from '../ui/DateTime';
 
 type Tab = 'week' | 'day' | 'events' | 'courses';
 const COLORS = ['#e0561b', '#2f7d4f', '#3b6fd4', '#a24bc4', '#c28a10', '#0f8b8d', '#c2372e', '#6b7280'];
@@ -199,8 +200,8 @@ function EntryEditor({ entry, weekday, onClose }: { entry: TimetableEntry | null
           <Field label="Day"><select className="input" value={wd} onChange={(e) => setWd(Number(e.target.value))} aria-label="Day">{WEEKDAYS_LONG.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select></Field>
         </div>
         <div className="grid2">
-          <Field label="Starts"><input className="input" type="time" value={start} onChange={(e) => setStart(e.target.value)} aria-label="Starts" /></Field>
-          <Field label="Ends"><input className="input" type="time" value={end} onChange={(e) => setEnd(e.target.value)} aria-label="Ends" /></Field>
+          <Field label="Starts"><TimeInput value={start} onChange={setStart} label="Starts" /></Field>
+          <Field label="Ends"><TimeInput value={end} onChange={setEnd} label="Ends" /></Field>
         </div>
         <div className="grid2">
           <Field label="Room"><input className="input" value={room} onChange={(e) => setRoom(e.target.value)} maxLength={60} /></Field>
@@ -247,7 +248,7 @@ function EventEditor({ event, onClose }: { event: AcademicEvent | null; onClose:
             {state.courses.map((c) => <option key={c.id} value={c.id}>{c.code ? `${c.code} · ` : ''}{c.name}</option>)}</select></Field>
         </div>
         <div className="grid2">
-          <Field label="Date and time"><input className="input" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} aria-label="Event date and time" /></Field>
+          <Field label="Date and time"><DateTimeInput value={start} onChange={setStart} label="Event" /></Field>
           <Field label="Location"><input className="input" value={location} onChange={(e) => setLocation(e.target.value)} maxLength={100} /></Field>
         </div>
         <Field label="Notes"><textarea className="input" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} /></Field>
@@ -320,8 +321,8 @@ function SemesterEditor({ semester, onClose }: { semester: Semester | null; onCl
       <form id="sem-form" className="modal-body" onSubmit={submit} noValidate>
         <Field label="Name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Semester 3" maxLength={80} aria-label="Semester name" /></Field>
         <div className="grid2">
-          <Field label="Starts"><input className="input" type="date" value={start} onChange={(e) => setStart(e.target.value)} aria-label="Semester start" /></Field>
-          <Field label="Ends"><input className="input" type="date" value={end} onChange={(e) => setEnd(e.target.value)} aria-label="Semester end" /></Field>
+          <Field label="Starts"><DateInput value={start} onChange={setStart} label="Semester start" /></Field>
+          <Field label="Ends"><DateInput value={end} onChange={setEnd} label="Semester end" /></Field>
         </div>
         {start && end && end > start && semesterOverlap({ startDate: start, endDate: end }, state.semesters, semester?.id).length > 0 && (
           <div className="muted small" role="note">These dates overlap with {semesterOverlap({ startDate: start, endDate: end }, state.semesters, semester?.id).map((o) => o.name).join(', ')}. That is allowed; both terms' classes will show while they overlap.</div>

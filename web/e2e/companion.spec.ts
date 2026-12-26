@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { fillDT } from './dt';
 
 // The mascot page (/companion) is an ordinary route, so its logic is tested in a browser against the emulators.
 // What this cannot show: the transparent always-on-top window itself, which only exists in the desktop shell.
@@ -17,7 +18,7 @@ const localInput = (offsetMin: number) => (page: Page) => page.evaluate((m) => {
 }, offsetMin);
 async function addTask(page: Page, title: string, offsetMin: number) {
   await page.getByLabel('Quick task title').fill(title);
-  await page.getByLabel('Quick task deadline').fill(await localInput(offsetMin)(page));
+  await fillDT(page, 'Quick task deadline', await localInput(offsetMin)(page));
   await page.getByLabel('Quick task title').press('Enter');
   await expect(page.getByText(title).first()).toBeVisible();
 }

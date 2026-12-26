@@ -18,7 +18,7 @@ test('home summary box, goal pace, info pages, unsaved-changes bar and last sync
   await page.getByRole('button', { name: 'New goal' }).first().click();
   await page.getByLabel('Goal title').fill('Learn Rust');
   const target = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
-  await page.getByLabel('Target date').fill(target);
+  await page.getByLabel('Target date', { exact: true }).fill(target);
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByTestId('goal-pace')).toContainText('Needs tasks');
   await page.getByRole('button', { name: 'Add task' }).click();

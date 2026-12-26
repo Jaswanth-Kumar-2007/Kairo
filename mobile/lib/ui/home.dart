@@ -4,6 +4,7 @@ import '../core/models.dart';
 import '../core/semesters.dart';
 import '../core/time.dart';
 import 'day_box.dart';
+import 'home_kai.dart';
 import 'tasks.dart';
 import 'widgets.dart';
 
@@ -54,6 +55,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 24), children: [
+          Align(alignment: Alignment.centerLeft, child: HomeKai(hour: zonedParts(s.now, s.tz).hour)),
+          const SizedBox(height: 8),
           Text(longDate(s.now, s.tz).toUpperCase(), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1, color: muted)),
           const SizedBox(height: 4),
           Text('${greeting(s.now, s.tz)}${name.isEmpty ? '' : ', $name'}', style: t.textTheme.headlineMedium),

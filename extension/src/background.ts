@@ -1,6 +1,6 @@
 import { classifySite, encodeSiteMessage, remainingMs, cleanUsageItems, usageDocId } from '@kairo/contracts';
 import { fetchSnapshot, currentUid, uploadUsage } from './bgFirebase';
-import { MAX_CAPTURES, cleanCapture, evaluate, get, K, loadAlertState, hostMatches, loadFocus, saveAlertState, set, tickExtFocus, type Snapshot } from './shared';
+import { MAX_CAPTURES, cleanCapture, evaluate, get, K, loadAlertState, hostMatches, loadFocus, noteOptions, saveAlertState, set, tickExtFocus, type Snapshot } from './shared';
 
 /**
  * Background worker: wakes once a minute (chrome.alarms) and
@@ -36,7 +36,7 @@ export async function tick(now = Date.now()) {
   await chrome.action.setTitle({ title: ev.shown.length ? `Kairo: ${ev.shown.map((a) => a.title).slice(0, 3).join(', ')}` : 'Kairo' });
 
   if (finished.length) {
-    await chrome.notifications.create(`focus-${now}`, { type: 'basic', iconUrl: 'icons/icon128.png', title: 'Focus block done', message: 'Nice work. Take a short break.', priority: 1 });
+    await chrome.notifications.create(`focus-${now}`, noteOptions({ type: 'basic', iconUrl: 'icons/icon128.png', title: 'Focus block done', message: 'Nice work. Take a short break.', priority: 1 }));
   }
   // Pop-ups: not while focusing, not in quiet hours.
   if (!run && !ev.quiet) {
@@ -44,10 +44,10 @@ export async function tick(now = Date.now()) {
     for (const a of ev.shown.slice(0, 3)) {
       if (st.notified[a.key]) continue;
       st.notified[a.key] = now; changed = true;
-      await chrome.notifications.create(a.key, {
+      await chrome.notifications.create(a.key, noteOptions({
         type: 'basic', iconUrl: 'icons/icon128.png', title: a.title, message: a.body, priority: a.overdue ? 2 : 1,
         buttons: [{ title: `Snooze ${snap?.snoozeMin ?? 10} min` }, { title: 'Dismiss' }],
-      });
+      }));
     }
     if (changed) await saveAlertState(st, now);
   }
@@ -76,7 +76,7 @@ chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'tick') void tick(); i
 chrome.runtime.onInstalled.addListener(() => chrome.alarms.create('watch', { periodInMinutes: 0.5 }));
 chrome.runtime.onStartup.addListener(() => chrome.alarms.create('watch', { periodInMinutes: 0.5 }));
 
-chrome.notifications.onButtonClicked.addListener(async (id, button) => {
+chrome.notifications.onButtonClicked?.addListener(async (id, button) => {
   if (id.startsWith('kairo-focus-site:')) {   // from the "you opened a distracting site" notification
     const [, host, tab] = id.split(':');
     if (button === 0 && Number(tab) > 0) { try { await chrome.tabs.remove(Number(tab)); } catch { /* already closed */ } }
@@ -88,7 +88,7 @@ chrome.notifications.onButtonClicked.addListener(async (id, button) => {
   st.notified[id] = st.notified[id] ?? now;
   await saveAlertState(st, now); chrome.notifications.clear(id); await tick(now);
 });
-chrome.notifications.onClicked.addListener((id) => { chrome.notifications.clear(id); chrome.action.openPopup?.().catch(() => {}); });
+chrome.notifications.onClicked.addListener((id) => { chrome.notifications.clear(id); try { void chrome.action.openPopup?.()?.catch?.(() => {}); } catch { /* the browser only opens it from some events */ } });
 
 // Snoozed reminders may need to pop up again: forget that we notified so the next tick shows them.
 async function releaseSnoozed(now: number) {
@@ -137,12 +137,12 @@ async function siteSeen(host: string, here: boolean, tabId?: number) {
     if ((pause[host] ?? 0) > now || now - (noted.get(host) ?? 0) < NOTE_EVERY_MS) return;
     noted.set(host, now);
     const left = Math.max(1, Math.ceil((f.end - now) / 60_000));
-    await chrome.notifications.create(`kairo-focus-site:${host}:${tabId ?? 0}`, {
+    await chrome.notifications.create(`kairo-focus-site:${host}:${tabId ?? 0}`, noteOptions({
       type: 'basic', iconUrl: 'icons/icon128.png', priority: 2, requireInteraction: false,
       title: f.label ? `Focus on: ${f.label}` : 'You are in a focus session',
       message: `You opened ${host}. ${left} min left in this block. Get back to it!`,
       buttons: [{ title: 'Close this tab' }, { title: 'Allow 5 minutes' }],
-    });
+    }));
   }
 }
 

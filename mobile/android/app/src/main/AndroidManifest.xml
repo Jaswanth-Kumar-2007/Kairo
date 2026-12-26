@@ -16,6 +16,7 @@
         android:label="Kairo"
         android:name=".KairoApplication"
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"

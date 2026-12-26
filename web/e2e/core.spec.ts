@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { fillDT } from './dt';
 
 const PROJECT = 'demo-kairo';
 const email = `user${Date.now()}@example.com`;
@@ -64,7 +65,7 @@ test('wrong password shows an error', async ({ page }) => {
 test('create task with deadline: shows in Today, creates reminders, syncs to a second device', async () => {
   await p1.getByRole('link', { name: 'Home' }).first().click();
   await p1.getByLabel('Quick task title').fill('Write probability notes');
-  await p1.getByLabel('Quick task deadline').fill(inMinutes(180));
+  await fillDT(p1, 'Quick task deadline', inMinutes(180));
   await p1.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(p1.getByTestId('task-row').filter({ hasText: 'Write probability notes' })).toBeVisible();
 
@@ -91,7 +92,7 @@ test('edit with full form, filters, search, recurrence', async () => {
   await p1.getByRole('link', { name: 'Tasks' }).first().click();
   await p1.getByRole('button', { name: 'New task' }).first().click();
   await p1.getByLabel('Title', { exact: true }).fill('Weekly DSA practice');
-  await p1.getByLabel('Deadline').fill(inMinutes(60 * 24 * 2));
+  await fillDT(p1, 'Deadline', inMinutes(60 * 24 * 2));
   await p1.getByLabel('Repeat', { exact: true }).selectOption('weekly');
   await p1.getByRole('button', { name: 'Create task' }).click();
   const row = p1.getByTestId('task-row').filter({ hasText: 'Weekly DSA practice' });
@@ -126,8 +127,8 @@ test('validation: empty title and bad date range are blocked', async () => {
   await p1.getByRole('button', { name: 'Create task' }).click();
   await expect(p1.getByRole('alert')).toContainText('title');
   await p1.getByLabel('Title', { exact: true }).fill('x');
-  await p1.getByLabel('Start').fill('2030-01-02T10:00');
-  await p1.getByLabel('Deadline').fill('2030-01-01T10:00');
+  await fillDT(p1, 'Start', '2030-01-02T10:00');
+  await fillDT(p1, 'Deadline', '2030-01-01T10:00');
   await p1.getByRole('button', { name: 'Create task' }).click();
   await expect(p1.getByRole('alert')).toContainText('Start must be before');
   await p1.getByRole('button', { name: 'Cancel' }).click();
@@ -146,8 +147,8 @@ test('academics: semester, course, timetable entry (with overlap guard), event',
   await p1.getByRole('button', { name: 'Courses' }).click();
   await p1.getByRole('button', { name: 'Semester' }).click();
   await p1.getByLabel('Semester name').fill('Semester 3');
-  await p1.getByLabel('Semester start').fill(dateOnly(-30));
-  await p1.getByLabel('Semester end').fill(dateOnly(120));
+  await p1.getByLabel('Semester start', { exact: true }).fill(dateOnly(-30));
+  await p1.getByLabel('Semester end', { exact: true }).fill(dateOnly(120));
   await p1.getByRole('button', { name: 'Save' }).click();
   await p1.getByRole('button', { name: 'Course', exact: true }).click();
   await p1.getByLabel('Course code').fill('CS201');
@@ -160,8 +161,8 @@ test('academics: semester, course, timetable entry (with overlap guard), event',
   await p1.getByRole('button', { name: 'Class', exact: true }).click();
   await p1.getByLabel('Course', { exact: true }).selectOption({ label: 'CS201 · Data Structures' });
   await p1.getByLabel('Day').selectOption('3');
-  await p1.getByLabel('Starts').fill('10:00');
-  await p1.getByLabel('Ends').fill('11:00');
+  await p1.getByLabel('Starts', { exact: true }).fill('10:00');
+  await p1.getByLabel('Ends', { exact: true }).fill('11:00');
   await p1.getByRole('button', { name: 'Save' }).click();
   await expect(p1.getByTestId('slot').filter({ hasText: 'Data Structures' })).toBeVisible();
   await expect.poll(async () => (await docs('reminders')).filter((r) => r.source?.type === 'class' && r.state === 'scheduled').length).toBe(1);
@@ -173,8 +174,8 @@ test('academics: semester, course, timetable entry (with overlap guard), event',
   await p1.getByRole('button', { name: 'Class', exact: true }).click();
   await p1.getByLabel('Class title').fill('Clash');
   await p1.getByLabel('Day').selectOption('3');
-  await p1.getByLabel('Starts').fill('10:30');
-  await p1.getByLabel('Ends').fill('11:30');
+  await p1.getByLabel('Starts', { exact: true }).fill('10:30');
+  await p1.getByLabel('Ends', { exact: true }).fill('11:30');
   await p1.getByRole('button', { name: 'Save' }).click();
   await expect(p1.getByRole('alert')).toContainText('Overlaps');
   await p1.getByRole('button', { name: 'Cancel' }).click();
@@ -182,7 +183,7 @@ test('academics: semester, course, timetable entry (with overlap guard), event',
   await p1.getByRole('button', { name: 'Events' }).click();
   await p1.getByRole('button', { name: 'Event', exact: true }).click();
   await p1.getByLabel('Event title').fill('Quiz 1');
-  await p1.getByLabel('Event date and time').fill(inMinutes(60 * 30));
+  await fillDT(p1, 'Event', inMinutes(60 * 30));
   await p1.getByRole('button', { name: 'Save' }).click();
   await expect(p1.getByText('Quiz 1')).toBeVisible();
   await expect.poll(async () => (await docs('reminders')).filter((r) => r.source?.type === 'event').length).toBe(2);
@@ -228,11 +229,11 @@ test('semesters: validation, past terms stay out of the timetable and stop their
   // validation: end must be after start; names must be unique
   await p1.getByRole('button', { name: 'Semester' }).click();
   await p1.getByLabel('Semester name').fill('Old Term');
-  await p1.getByLabel('Semester start').fill(dateOnly(-400));
-  await p1.getByLabel('Semester end').fill(dateOnly(-400));
+  await p1.getByLabel('Semester start', { exact: true }).fill(dateOnly(-400));
+  await p1.getByLabel('Semester end', { exact: true }).fill(dateOnly(-400));
   await p1.getByRole('button', { name: 'Save' }).click();
   await expect(p1.getByRole('alert')).toContainText('after the start');
-  await p1.getByLabel('Semester end').fill(dateOnly(-300));
+  await p1.getByLabel('Semester end', { exact: true }).fill(dateOnly(-300));
   await p1.getByLabel('Semester name').fill('semester 3');
   await p1.getByRole('button', { name: 'Save' }).click();
   await expect(p1.getByRole('alert')).toContainText('already have a semester');
@@ -251,8 +252,8 @@ test('semesters: validation, past terms stay out of the timetable and stop their
   await p1.getByRole('button', { name: 'Class', exact: true }).click();
   await p1.getByLabel('Course', { exact: true }).selectOption({ label: 'OLD101 · Ancient History' });
   await p1.getByLabel('Day').selectOption('3');
-  await p1.getByLabel('Starts').fill('10:00');   // same slot as the running term's class: no clash across terms
-  await p1.getByLabel('Ends').fill('11:00');
+  await p1.getByLabel('Starts', { exact: true }).fill('10:00');   // same slot as the running term's class: no clash across terms
+  await p1.getByLabel('Ends', { exact: true }).fill('11:00');
   await p1.getByRole('button', { name: 'Save' }).click();
   await expect(p1.getByRole('alert')).toHaveCount(0);
   // not on the timetable (it is last year's), but one click brings it back

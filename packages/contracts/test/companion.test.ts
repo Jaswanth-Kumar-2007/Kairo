@@ -117,3 +117,16 @@ describe('mascot mood', () => {
     expect(m({ hourLocal: 2, awake: true, shown: [alert({})] })).toBe('upcoming');
   });
 });
+
+import { HOME_MOODS, MASCOT_MOODS, dayPart, homeMood } from '../src/companion';
+describe('home screen mascot', () => {
+  it('splits the day into morning, afternoon, evening and night', () => {
+    expect([0, 4, 5, 11, 12, 16, 17, 21, 22, 23].map(dayPart)).toEqual(['night', 'night', 'morning', 'morning', 'afternoon', 'afternoon', 'evening', 'evening', 'night', 'night']);
+  });
+  it('every part has valid moods and the seed varies the face', () => {
+    for (const list of Object.values(HOME_MOODS)) for (const m of list) { expect(MASCOT_MOODS).toContain(m.mood); expect(m.line.length).toBeGreaterThan(10); }
+    expect(homeMood(9, 0).mood).not.toBe(homeMood(9, 0.99).mood);
+    expect(homeMood(9, 1).part).toBe('morning');
+    expect(homeMood(2, 0.5).mood).toBeDefined();
+  });
+});

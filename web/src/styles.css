@@ -317,3 +317,40 @@ label.toggle input[type=checkbox]:disabled { opacity: .5; cursor: not-allowed; }
 .info-body { max-width: 680px; line-height: 1.55; }
 .info-body ul, .info-body ol { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; margin: 0; }
 @media (max-width: 800px) { .info-layout { grid-template-columns: 1fr; } .info-nav { flex-direction: row; flex-wrap: wrap; position: static; } }
+
+/* date and time fields (ui/DateTime.tsx) */
+.dt { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+.dt-in { padding-right: 34px; min-width: 0; }
+.dt-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); cursor: pointer; }
+.dt-btn:hover, .dt-btn:focus-visible { background: var(--line); color: var(--text); }
+.dt-pop { position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; width: 264px; padding: 10px; background: var(--surface, var(--bg)); color: var(--text); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.28); }
+.dt-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.dt-head button, .dt-foot button { border: 0; background: transparent; color: inherit; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 15px; }
+.dt-foot button { font-size: 13px; color: var(--accent); font-weight: 600; }
+.dt-head button:hover, .dt-foot button:hover { background: var(--line); }
+.dt-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.dt-dow { font-size: 11px; text-align: center; color: var(--text-2); padding: 2px 0; }
+.dt-day { border: 0; background: transparent; color: inherit; border-radius: 8px; height: 30px; cursor: pointer; font-size: 13px; }
+.dt-day:hover:not(:disabled) { background: var(--line); }
+.dt-day.now { outline: 1px solid var(--accent); }
+.dt-day.on { background: var(--accent); color: #1a1208; font-weight: 700; }
+.dt-day:disabled { opacity: .35; cursor: default; }
+.dt-foot { display: flex; justify-content: space-between; margin-top: 6px; }
+.dt-time { width: 190px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dt-col { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px; max-height: 210px; overflow: auto; align-content: start; }
+.dt-time .dt-col:last-of-type { grid-template-columns: 1fr; }
+.dt-full { grid-column: 1 / -1; justify-content: flex-end; }
+.dt-pair { display: inline-flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.dt-pair .dt { width: 150px; }
+.dt-pair .dt:last-child { width: 118px; }
+.dt-pair.compact .dt-in { min-height: 32px; padding-top: 3px; padding-bottom: 3px; }
+.grid2 .dt, .field .dt { width: 100%; }
+.field .dt-pair { display: grid; grid-template-columns: 1fr 120px; width: 100%; }
+.field .dt-pair .dt, .field .dt-pair .dt:last-child { width: 100%; }
+@media (max-width: 420px) { .dt-pair .dt { width: 100%; } .dt-pair .dt:last-child { width: 100%; } .field .dt-pair { grid-template-columns: 1fr; } }
+
+/* the mascot on the Home screen */
+.home-kai { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.home-kai-say { max-width: 260px; font-size: 13px; line-height: 1.35; color: var(--text-2); background: var(--surface); border: 1px solid var(--line); border-radius: 14px 14px 14px 4px; padding: 8px 12px; }
+@media (max-width: 560px) { .home-kai-say { display: none; } }
+.page-head { gap: 12px; }

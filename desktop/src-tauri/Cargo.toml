@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "3.2.0"
+version = "4.0.0"
 description = "Kairo desktop app"
 authors = ["Kairo"]
 license = ""
@@ -26,6 +26,7 @@ tauri-plugin-window-state = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-log = "2"
+tauri-plugin-notification = "2"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.62"

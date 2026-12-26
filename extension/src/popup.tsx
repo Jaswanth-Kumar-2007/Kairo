@@ -1,13 +1,15 @@
 import { StrictMode, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
-import { isOpen, startOfDay, type Task } from '@kairo/contracts';
+import { isOpen, startOfDay, zonedParts, type Task } from '@kairo/contracts';
 import { auth } from '@web/lib/firebase';
 import { DataProvider, useData } from '@web/data/store';
 import { fmtWhen, fromInputDateTime, greeting, longDate } from '@web/lib/format';
 import { TaskEditor, TaskRow } from '@web/ui/TaskParts';
 import { Empty, Field, PasswordInput, Skeleton, Spinner, Toasts } from '@web/ui/common';
 import { Logo } from '@web/ui/Icons';
+import { DateTimeInput } from '@web/ui/DateTime';
+import { HomeKai } from '@web/companion/HomeKai';
 import { FocusPanel, Reminders, useBackgroundSync } from './panels';
 import { Captures } from './captures';
 import { Bookmarks } from './bookmarks';
@@ -86,13 +88,15 @@ function Main() {
         </div>
       </div>
 
+      <HomeKai hour={zonedParts(now, tz).hour} size={64} />
+
       <form className="quick-card" onSubmit={add} aria-label="Quick add task">
         <div className="quick">
           <input placeholder="Add a task…" aria-label="Quick task title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
           <button className="btn primary sm" type="submit" disabled={!title.trim()}>Add</button>
         </div>
         <label className="quick-due"><span className="muted small">Due (optional)</span>
-          <input type="datetime-local" className="input" aria-label="Quick task deadline" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+          <DateTimeInput compact label="Quick task deadline" value={due} onChange={setDue} /></label>
       </form>
 
       {!state.ready ? <div className="section"><Skeleton rows={4} /></div> : (

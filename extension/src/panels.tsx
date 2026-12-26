@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_FOCUS_PLAN, isOpen, remainingMs, type FinishedFocus, type FocusRun } from '@kairo/contracts';
 import { useData } from '@web/data/store';
+import { sendTestNotification, type TestResult } from '@web/lib/testNotify';
 import {
   clampFocusMin, evaluate, FOCUS_MAX, FOCUS_MIN, get, HOST_RE, K, loadAlertState, loadFocus, saveAlertState, set, startExtFocus, stopExtFocus, SUGGESTED_SITES,
   type NudgeConfig, type Snapshot,
@@ -63,6 +64,17 @@ export function Reminders() {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Sends one notification from the extension so you can see that reminders and focus alerts will reach you (the system may still mute the browser). */
+function TestNote() {
+  const [res, setRes] = useState<TestResult | null>(null);
+  return (
+    <div style={{ marginTop: 10 }}>
+      <button className="btn sm" onClick={async () => setRes(await sendTestNotification())}>Send test notification</button>
+      {res && <div role="status" className={res.ok ? 'muted small' : 'err'} style={{ marginTop: 4 }}>{res.message}</div>}
     </div>
   );
 }
@@ -148,6 +160,7 @@ export function FocusPanel() {
           <span className="small">Count my time on the sites above and show it with my other devices in Kairo.<br /><span className="muted">Only the site name and seconds are saved, never pages, titles or history. Off by default.</span></span>
         </label>
       </details>
+      <TestNote />
     </div>
   );
 }

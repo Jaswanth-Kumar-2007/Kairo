@@ -3,6 +3,8 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import key from '../scripts/key.json' with { type: 'json' };
+import { fillDT } from './dt';
+import { browserLaunch } from './browser';
 
 // Loads the real built extension in Edge, signs in, and checks what the BACKGROUND worker does: badge, notifications,
 // refresh from Firestore while the popup is closed, snooze, focus mode and the focus nudge card on a chosen site.
@@ -25,7 +27,7 @@ test.beforeAll(async () => {
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(mf));
 
   ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'kairo-ext-')), {
-    channel: 'msedge', headless: false, args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`, '--headless=new'],
+    ...browserLaunch(), headless: false, args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`, '--headless=new'],
   });
   sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker');
 });
@@ -36,7 +38,7 @@ const notes = () => sw.evaluate(() => new Promise<string[]>((res) => chrome.noti
 const local = (offsetMin: number) => { const d = new Date(Date.now() + offsetMin * 60_000); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
 async function addTask(page: Page, title: string, offsetMin: number) {
   await page.getByLabel('Quick task title').fill(title);
-  await page.getByLabel('Quick task deadline').fill(local(offsetMin));
+  await fillDT(page, 'Quick task deadline', local(offsetMin));
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByText(title).first()).toBeVisible();
 }

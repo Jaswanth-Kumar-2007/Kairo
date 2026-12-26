@@ -13,6 +13,8 @@ export const fitCompanion = (height: number) => call('fit_companion', { height }
 export const setRoamState = (enabled: boolean, paused: boolean) => call('set_roam', { enabled, paused });
 /** Tells the desktop app's local bridge whether a focus block is running, so the browser extension can nudge you. One short line, nothing else. */
 export const setFocusState = (line: string) => call('set_focus_state', { line });
+/** A system notification from the desktop app (Windows toast / Linux notification). */
+export const notifyDesktop = (title: string, body: string) => call('notify_desktop', { title, body });
 export const savePositions = () => call('save_positions');
 export const placeCompanionDefault = () => call('place_companion_default');
 export const getAutostart = async () => (await call<boolean>('get_autostart')) ?? false;

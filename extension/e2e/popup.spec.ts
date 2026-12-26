@@ -3,6 +3,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import key from '../scripts/key.json' with { type: 'json' };
+import { fillDT } from './dt';
+import { browserLaunch } from './browser';
 
 // Run with the Auth + Firestore emulators up (see `npm run test:e2e:ext` at the repo root).
 const dist = resolve(import.meta.dirname, '../dist-test');
@@ -15,7 +17,7 @@ test.beforeAll(async () => {
   });
   expect(r.ok).toBeTruthy();
   ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'kairo-ext-')), {
-    channel: 'msedge', headless: false,
+    ...browserLaunch(), headless: false,
     args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--headless=new'],
   });
 });
@@ -37,7 +39,7 @@ test('popup: wrong password, sign in, add a task due today, complete it, sign ou
   const soon = new Date(Date.now() + 5 * 60_000); // today (unless run in the last 5 minutes of the day)
   const local = new Date(soon.getTime() - soon.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
   await page.getByLabel('Quick task title').fill('Extension task');
-  await page.getByLabel('Quick task deadline').fill(local);
+  await fillDT(page, 'Quick task deadline', local);
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByTestId('task-row').getByText('Extension task')).toBeVisible();
 

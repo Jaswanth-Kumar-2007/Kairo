@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kairo",
-  "version": "3.2.0",
+  "version": "4.0.0",
   "description": "Your tasks, deadlines and reminders from Kairo, with a toolbar badge and focus nudges.",
   "icons": {
     "16": "icons/icon16.png",
@@ -37,6 +37,24 @@
   ],
   "background": {
     "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ],
     "type": "module"
-  }
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "kairo@kairo-app.dev",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": [
+          "authenticationInfo"
+        ],
+        "optional": [
+          "websiteActivity"
+        ]
+      }
+    }
+  },
+  "minimum_chrome_version": "116"
 }

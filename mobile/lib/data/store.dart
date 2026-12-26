@@ -14,7 +14,7 @@ import 'focus_controller.dart';
 import 'guard.dart';
 import 'push.dart';
 
-const appVersion = '3.2.0';
+const appVersion = '4.0.0';
 
 class ValidationError implements Exception {
   ValidationError(this.message);
@@ -63,7 +63,11 @@ class AppStore extends ChangeNotifier {
   int now = DateTime.now().millisecondsSinceEpoch;
 
   static const _keys = ['tasks', 'goals', 'semesters', 'courses', 'assessments', 'finalGrades', 'entries', 'events', 'reminders', 'activity', 'vault', 'focus', 'prefs'];
-  bool get ready => _keys.every(_loaded.contains);
+  /// True once every list has delivered its first answer, or after a few seconds regardless: a list that is slow or stuck must never
+  /// leave a screen on its grey loading boxes (it looked like a blank screen). Late data still appears as soon as it arrives.
+  bool _giveUpWaiting = false;
+  Timer? _readyTimer;
+  bool get ready => _giveUpWaiting || _keys.every(_loaded.contains);
   String get tz => prefs.timezone;
 
   CollectionReference<Map<String, dynamic>> _col(String n) => _db.collection('users/$uid/$n');
@@ -88,6 +92,7 @@ class AppStore extends ChangeNotifier {
       cancelAlarm: () => Native.cancelFocusEnd().catchError((_) {}),
     )..load();
     focus.addListener(_syncGuard);
+    _readyTimer = Timer(const Duration(seconds: 5), () { if (!ready) { _giveUpWaiting = true; notifyListeners(); } });
     void listen(String key, Query<Map<String, dynamic>> q, void Function(List<Map<String, dynamic>>) set) {
       _subs.add(q.snapshots(includeMetadataChanges: true).listen((s) {
         set(s.docs.map((d) => d.data()).toList());
@@ -185,6 +190,7 @@ class AppStore extends ChangeNotifier {
     _tick?.cancel();
     _beat?.cancel();
     _usageTimer?.cancel();
+    _readyTimer?.cancel();
     errors.close();
     super.dispose();
   }

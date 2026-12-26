@@ -7,6 +7,7 @@ import { Empty, Field, Modal, ProgressBar, Skeleton } from '../ui/common';
 import { Plus, Trash } from '../ui/Icons';
 import { TaskEditor } from '../ui/TaskParts';
 import type { Task } from '@kairo/contracts';
+import { DateInput } from '../ui/DateTime';
 
 const CAT: Record<string, string> = {
   academics: 'Academics', career: 'Career', learning: 'Technical learning', aiml: 'AI / ML', opensource: 'Open source',
@@ -96,7 +97,7 @@ function GoalEditor({ goal, onClose }: { goal: Goal | null; onClose: () => void 
           <Field label="Status"><select className="input" value={status} onChange={(e) => setStatus(e.target.value as never)}>{GOAL_STATUSES.map((c) => <option key={c} value={c}>{STATUS[c]}</option>)}</select></Field>
         </div>
         <div className="grid2">
-          <Field label="Target date"><input className="input" type="date" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Target date" /></Field>
+          <Field label="Target date"><DateInput value={target} onChange={setTarget} label="Target date" /></Field>
           <Field label="Manual progress (%)"><input className="input" inputMode="numeric" value={progress} onChange={(e) => setProgress(e.target.value)} disabled={linked > 0} aria-label="Manual progress" /></Field>
         </div>
         {linked > 0 && <div className="muted small">Progress is calculated from {linked} linked task{linked === 1 ? '' : 's'}.</div>}

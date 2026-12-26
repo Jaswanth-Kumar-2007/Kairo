@@ -18,6 +18,8 @@ import { isDesktop } from '../lib/platform';
 import { getDeviceId } from '../lib/device';
 import { disableWebPush, enableWebPush, webPushEnabled, webPushSupported } from '../lib/webpush';
 import { getAnim, getAutostart, getReactions, setReactionsPref, getTrack, setTrackPref, applyWatch, getRoam, setRoamPref, mascotEnabled, setAnim, setAutostart, setMascotEnabled, setMascotVisible, type AnimLevel } from '../companion/bridge';
+import { TimeInput } from '../ui/DateTime';
+import { sendTestNotification, type TestResult } from '../lib/testNotify';
 const COLLECTIONS = ['tasks', 'goals', 'semesters', 'courses', 'assessments', 'finalGrades', 'timetableEntries', 'academicEvents', 'vaultItems', 'focusSessions', 'reminders', 'deliveries', 'activity', 'devices', 'preferences'];
 
 export function SettingsPage() {
@@ -68,8 +70,8 @@ export function SettingsPage() {
           <Field label="Snooze length (minutes)"><input className="input" style={{ maxWidth: 140 }} inputMode="numeric" value={draft.snoozeMinutes} onChange={(e) => set('snoozeMinutes', Math.max(1, Math.min(1440, Number(e.target.value.replace(/\D/g, '')) || 1)))} aria-label="Snooze minutes" /></Field>
           <label className="toggle"><input type="checkbox" checked={draft.quietHours.enabled} onChange={(e) => set('quietHours', { ...draft.quietHours, enabled: e.target.checked })} /> Quiet hours</label>
           {draft.quietHours.enabled && <div className="grid2" style={{ maxWidth: 360 }}>
-            <Field label="From"><input className="input" type="time" value={minToHHMM(draft.quietHours.startMin)} onChange={(e) => e.target.value && set('quietHours', { ...draft.quietHours, startMin: hhmmToMin(e.target.value) })} /></Field>
-            <Field label="Until"><input className="input" type="time" value={minToHHMM(draft.quietHours.endMin)} onChange={(e) => e.target.value && set('quietHours', { ...draft.quietHours, endMin: hhmmToMin(e.target.value) })} /></Field></div>}
+            <Field label="From"><TimeInput label="Quiet hours from" value={minToHHMM(draft.quietHours.startMin)} onChange={(v) => v && set('quietHours', { ...draft.quietHours, startMin: hhmmToMin(v) })} /></Field>
+            <Field label="Until"><TimeInput label="Quiet hours until" value={minToHHMM(draft.quietHours.endMin)} onChange={(v) => v && set('quietHours', { ...draft.quietHours, endMin: hhmmToMin(v) })} /></Field></div>}
         </section>
         <DevicesSection />
         <ActivitySection />
@@ -77,6 +79,7 @@ export function SettingsPage() {
         <DataSection />
         <PushSection />
         <AiKeySection />
+        <section className="stack"><h2>Check notifications</h2><TestNotification /></section>
         {isDesktop() && <DesktopSection />}
         <section className="stack"><h2>Account</h2>
           <div className="row"><button className="btn" onClick={() => signOut(auth)}>Sign out</button><button className="btn danger" onClick={() => setDeleting(true)}>Delete account…</button></div>
@@ -436,6 +439,20 @@ function PushSection() {
       {note && <div role="status" className="muted small">{note}</div>}
       <BrowserPush />
     </section>
+  );
+}
+
+/** One button that sends a real test notification the way this app delivers them (system, extension or browser). */
+function TestNotification() {
+  const [res, setRes] = useState<TestResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="stack" style={{ marginTop: 8 }} data-testid="test-notification">
+      <b>Test notification</b>
+      <div className="muted small">{isDesktop() ? 'Sends a system notification from the desktop app, the same way reminders arrive when the mascot is off.' : 'Sends a notification from this browser, to check that reminders can reach you here.'}</div>
+      <div><button className="btn sm" disabled={busy} onClick={async () => { setBusy(true); setRes(await sendTestNotification()); setBusy(false); }}>Send test notification</button></div>
+      {res && <div role="status" className={res.ok ? 'muted small' : 'err'} data-via={res.via}>{res.message}</div>}
+    </div>
   );
 }
 

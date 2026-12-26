@@ -129,3 +129,37 @@ export function chooseMood(input: {
   if (!input.hasWork) return 'completed';
   return input.dueSoon ? 'working' : 'idle';
 }
+
+// ---- the mascot on the Home screen of every app ----
+export type DayPart = 'morning' | 'afternoon' | 'evening' | 'night';
+export const dayPart = (hour: number): DayPart => (hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'afternoon' : hour >= 17 && hour < 22 ? 'evening' : 'night');
+
+/** A few faces and a short line for each part of the day. `seed` (0..1) picks one, so opening the app never feels the same twice. */
+export const HOME_MOODS: Record<DayPart, Array<{ mood: MascotMood; line: string }>> = {
+  morning: [
+    { mood: 'waking', line: 'Good morning! A fresh start. What is first?' },
+    { mood: 'celebrating', line: 'Morning! Today is going to be a good one.' },
+    { mood: 'love', line: 'Good morning. I saved you a spot on the list.' },
+  ],
+  afternoon: [
+    { mood: 'working', line: 'Afternoon. Keeping an eye on your tasks.' },
+    { mood: 'laptop', line: 'Busy afternoon? I am working right beside you.' },
+    { mood: 'focused', line: 'Good afternoon. Ready for a focus block?' },
+    { mood: 'reading', line: 'Afternoon. A little reading before the next thing?' },
+  ],
+  evening: [
+    { mood: 'listening', line: 'Good evening. Winding down with some music.' },
+    { mood: 'reading', line: 'Evening. A good time to read and review the day.' },
+    { mood: 'idle', line: 'Good evening. Anything left for today?' },
+    { mood: 'love', line: 'Evening. You did well today.' },
+  ],
+  night: [
+    { mood: 'sleeping', line: 'Late already. Rest well, the list will keep.' },
+    { mood: 'waking', line: 'Still up? Let us finish one thing, then sleep.' },
+  ],
+};
+export function homeMood(hour: number, seed: number): { part: DayPart; mood: MascotMood; line: string } {
+  const part = dayPart(hour); const list = HOME_MOODS[part];
+  const pick = list[Math.min(list.length - 1, Math.floor(Math.max(0, Math.min(0.9999, seed)) * list.length))]!;
+  return { part, ...pick };
+}

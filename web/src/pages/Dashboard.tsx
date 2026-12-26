@@ -6,6 +6,8 @@ import { fmtWhen, fromInputDateTime, greeting, longDate, minToHHMM } from '../li
 import { TaskEditor, TaskRow } from '../ui/TaskParts';
 import { Empty, ProgressBar, Skeleton } from '../ui/common';
 import { Plus } from '../ui/Icons';
+import { DateTimeInput } from '../ui/DateTime';
+import { HomeKai } from '../companion/HomeKai';
 
 const PRIO: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
 
@@ -47,12 +49,13 @@ export function Dashboard() {
     <>
       <div className="page-head">
         <div><div className="kicker">{longDate(now, tz)}</div><h1 style={{ marginTop: 4 }}>{greeting(now, tz)}{name ? `, ${name}` : ''}</h1></div>
+        <HomeKai hour={p.hour} />
       </div>
 
       <form className="quick" onSubmit={quickAdd} aria-label="Quick add task">
         <Plus style={{ color: 'var(--text-3)' }} />
         <input placeholder="Add a task…  press Enter" aria-label="Quick task title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
-        <input type="datetime-local" className="input" style={{ width: 'auto', minHeight: 32, padding: '3px 8px' }} aria-label="Quick task deadline" value={due} onChange={(e) => setDue(e.target.value)} />
+        <DateTimeInput compact label="Quick task deadline" value={due} onChange={setDue} />
         <button type="button" className="btn ghost sm" onClick={() => title.trim() && setEditing({ draft: { title: title.trim(), dueAt: fromInputDateTime(due, tz) } })}>More</button>
         <button className="btn primary sm" type="submit" disabled={!title.trim()}>Add</button>
       </form>
