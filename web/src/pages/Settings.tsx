@@ -299,7 +299,7 @@ function DevicesSection() {
   const me = getDeviceId();
   const online = (d: Dev) => d.id === me || tick - d.lastSeenAt < 150_000;
   // One row per app: the same app reinstalled or reopened registers again, which used to show twice.
-  const rows = (list ?? []).filter((d) => { const k = deviceKind(d); return k !== 'extension' && k !== 'other' && (online(d) || tick - d.lastSeenAt < STALE_MS); })
+  const rows = [...(list ?? [])].sort((a, b) => Number(b.id === me) - Number(a.id === me)).filter((d) => { const k = deviceKind(d); return k !== 'extension' && k !== 'other' && (online(d) || tick - d.lastSeenAt < STALE_MS); })
     .filter((d, i, all) => all.findIndex((x) => deviceKind(x) === deviceKind(d) && (deviceKind(d) !== 'web' || x.name === d.name)) === i);
   const junk = (list ?? []).filter((d) => !online(d) && !rows.some((r) => r.id === d.id));
   async function removeOld() {

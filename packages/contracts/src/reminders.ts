@@ -19,6 +19,33 @@ export const taskReminderId = (taskId: string, offsetMin: number) => `t_${taskId
 export const eventReminderId = (eventId: string, offsetMin: number) => `e_${eventId}_${offsetMin}`;
 export const classReminderId = (entryId: string) => `c_${entryId}`;
 
+/** Coding work gets a hint to open the editor. Plain keyword match on the title and tags, nothing is sent anywhere. */
+export const isTechnicalWork = (title: string, tags: string[] = []) => /\b(cod(e|ing)|program(ming)?|develop(ment|er)?|debug|api|app|website|backend|frontend|full.?stack|github|commit|codealpha|leetcode|algorithm|database|deploy)\b/i.test(`${title} ${tags.join(' ')}`);
+
+/** Reminder offsets (minutes before the deadline) for "every day at HH:MM until it is due": the next `max` days, earliest first.
+ *  A task keeps at most 5 offsets, so a longer run is extended by saving the task again. */
+export function dailyOffsets(dueAt: number, timeMin: number, tz: string, now: number, max = 5): number[] {
+  const out: number[] = [];
+  for (let i = 0; i <= 400 && out.length < max; i++) {
+    const day = addDays(now, i, tz);
+    const p = zonedParts(day, tz);
+    const fire = zonedToEpoch(p.year, p.month, p.day, Math.floor(timeMin / 60), timeMin % 60, tz);
+    if (fire >= dueAt) break;
+    if (fire > now) out.push(Math.round((dueAt - fire) / 60000));
+  }
+  return out;
+}
+
+function taskBody(off: number, dueAt: number, fireAt: number, tz: string, technical: boolean): string {
+  let base = offsetLabel(off);
+  if (off % 60 !== 0) { // daily "at a time" reminders: say it in calendar days
+    const a = zonedParts(fireAt, tz), b = zonedParts(dueAt, tz);
+    const days = Math.round((Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / 86400000);
+    base = days <= 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due in ${days} days`;
+  }
+  return technical && off > 0 ? `${base} · good time to open VS Code and work on it for 60 to 90 minutes` : base;
+}
+
 export function planTaskReminders(task: Task, tz: string, now: number, deviceId: string): Reminder[] {
   if (task.deletedAt || task.dueAt == null || task.status === 'completed' || task.status === 'cancelled' || task.status === 'deferred') return [];
   const out: Reminder[] = [];
@@ -27,7 +54,7 @@ export function planTaskReminders(task: Task, tz: string, now: number, deviceId:
     if (fireAtUtc <= now) continue;
     out.push({
       ...base(taskReminderId(task.id, off), now, deviceId),
-      source: { type: 'task', id: task.id }, title: task.title, body: offsetLabel(off),
+      source: { type: 'task', id: task.id }, title: task.title, body: taskBody(off, task.dueAt, fireAtUtc, tz, isTechnicalWork(task.title, task.tags)),
       fireAtUtc, tz, state: 'scheduled', weekly: null,
     });
   }

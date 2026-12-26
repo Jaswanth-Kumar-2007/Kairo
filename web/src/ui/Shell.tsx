@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { Calendar, GradeCap, Info, Month, Home, Logo, Settings, Target, Sparkle, Tasks, Timer, Vault } from './Icons';
 import { useFocusTicker } from '../data/useFocusTicker';
@@ -22,7 +22,10 @@ const NAV = [
 ];
 
 export function Shell() {
-  const { state } = useData();
+  const { state, actions } = useData();
+  const [syncMsg, setSyncMsg] = useState('');
+  const [syncing, setSyncing] = useState(false);
+  async function syncNow() { setSyncing(true); setSyncMsg(''); const r = await actions.syncNow(); setSyncing(false); setSyncMsg(r.message); setTimeout(() => setSyncMsg(''), 6000); }
   useFocusTicker();
   const theme = state.prefs.theme;
   useEffect(() => {
@@ -42,6 +45,8 @@ export function Shell() {
     <div className="status-bar" role="status">
       <span className={`dot ${offline || state.pendingWrites ? 'off' : ''}`} />
       {offline ? 'Offline: changes saved on this device' : state.pendingWrites ? 'Syncing…' : 'Synced'}
+      <button type="button" className="btn" data-testid="sync-now" disabled={syncing} onClick={syncNow} style={{ marginLeft: 8, padding: '2px 8px' }}>{syncing ? 'Syncing…' : 'Sync now'}</button>
+      {syncMsg && <span className="faint" role="status" data-testid="sync-msg"> {syncMsg}</span>}
       {state.lastSyncAt > 0 && <span className="faint" data-testid="last-sync"> · last sync {new Date(state.lastSyncAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>}
     </div>
   );

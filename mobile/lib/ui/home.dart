@@ -60,7 +60,13 @@ class _HomeScreenState extends State<HomeScreen> {
           Text(longDate(s.now, s.tz).toUpperCase(), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1, color: muted)),
           const SizedBox(height: 4),
           Text('${greeting(s.now, s.tz)}${name.isEmpty ? '' : ', $name'}', style: t.textTheme.headlineMedium),
-          if (s.lastSyncAt > 0) Padding(padding: const EdgeInsets.only(top: 2), child: Text(s.fromCache ? 'Offline · last sync ${fmtTime(s.lastSyncAt, s.tz)}' : 'Synced · last sync ${fmtTime(s.lastSyncAt, s.tz)}', key: const Key('last-sync'), style: TextStyle(fontSize: 12, color: muted))),
+          Row(children: [
+            if (s.lastSyncAt > 0) Flexible(child: Text(s.fromCache ? 'Offline · last sync ${fmtTime(s.lastSyncAt, s.tz)}' : 'Synced · last sync ${fmtTime(s.lastSyncAt, s.tz)}', key: const Key('last-sync'), style: TextStyle(fontSize: 12, color: muted))),
+            TextButton(key: const Key('sync-now'), style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)), onPressed: () async {
+              final m = await s.syncNow();
+              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+            }, child: const Text('Sync now', style: TextStyle(fontSize: 12))),
+          ]),
           const SizedBox(height: 14),
           if (s.ready) ...[const DayBox(), const SizedBox(height: 16)],
           Container(

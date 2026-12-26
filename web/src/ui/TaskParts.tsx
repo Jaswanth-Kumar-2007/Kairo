@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { TASK_CATEGORIES, PRIORITIES, TASK_STATUSES, type Recurrence, type Task } from '@kairo/contracts';
+import { TASK_CATEGORIES, PRIORITIES, TASK_STATUSES, dailyOffsets, type Recurrence, type Task } from '@kairo/contracts';
 import { useData } from '../data/store';
 import { ValidationError } from '../data/actions';
 import { fmtWhen, fromInputDateTime, toInputDateTime, WEEKDAYS } from '../lib/format';
 import { Bell, Check, Repeat, Trash } from './Icons';
 import { Field, Modal } from './common';
-import { DateTimeInput } from './DateTime';
+import { DateTimeInput, TimeInput } from './DateTime';
 
 export const CATEGORY_LABEL: Record<string, string> = {
   academics: 'Academics', career: 'Career', learning: 'Technical learning', personal: 'Personal goals', projects: 'Projects',
@@ -67,6 +67,8 @@ export function TaskEditor({ task, initial, onClose }: { task: Task | null; init
   const [interval, setIntervalN] = useState(String(src.recurrence?.interval ?? 1));
   const [weekdays, setWeekdays] = useState<number[]>(src.recurrence?.byWeekday ?? []);
   const [offsets, setOffsets] = useState<number[]>(src.reminderOffsetsMin ?? (src.dueAt ? state.prefs.defaultReminderOffsetsMin : state.prefs.defaultReminderOffsetsMin));
+  const [dailyAt, setDailyAt] = useState('09:00');
+  const [dailyMsg, setDailyMsg] = useState('');
   const [error, setError] = useState('');
 
   function submit(e: FormEvent) {
@@ -144,7 +146,22 @@ export function TaskEditor({ task, initial, onClose }: { task: Task | null; init
         <div className="field"><span className="label">Reminders (need a deadline)</span>
           <div className="chips">{REMINDER_PRESETS.map(([m, label]) => (
             <button type="button" key={m} className="chip" aria-pressed={offsets.includes(m)}
-              onClick={() => setOffsets((o) => o.includes(m) ? o.filter((x) => x !== m) : [...o, m].slice(0, 5))}>{label}</button>))}</div></div>
+              onClick={() => setOffsets((o) => o.includes(m) ? o.filter((x) => x !== m) : [...o, m].slice(0, 5))}>{label}</button>))}</div>
+          <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }} data-testid="daily-reminder">
+            <span className="faint">Every day at</span>
+            <TimeInput label="Daily reminder" value={dailyAt} onChange={setDailyAt} style={{ width: 110 }} />
+            <button type="button" className="btn" onClick={() => {
+              const due = fromInputDateTime(dueAt, tz);
+              const [h, m] = dailyAt.split(':').map(Number);
+              if (due == null) { setDailyMsg('Set a deadline first.'); return; }
+              if (!Number.isFinite(h) || !Number.isFinite(m)) { setDailyMsg('Type a time such as 09:00 or 7:30 pm.'); return; }
+              const o = dailyOffsets(due, h * 60 + m, tz, Date.now());
+              if (!o.length) { setDailyMsg('No day left before the deadline at that time.'); return; }
+              setOffsets(o); setDailyMsg(`${o.length} daily reminder${o.length === 1 ? '' : 's'} set (the next ${o.length} day${o.length === 1 ? '' : 's'}, up to 5; save again later to add more).`);
+            }}>Remind me daily until due</button>
+          </div>
+          {dailyMsg && <div className="faint" role="status">{dailyMsg}</div>}
+        </div>
         {error && <div className="err" role="alert">{error}</div>}
       </form>
     </Modal>

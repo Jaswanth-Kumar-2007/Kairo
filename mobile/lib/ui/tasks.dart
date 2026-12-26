@@ -102,6 +102,8 @@ class _TaskFormState extends State<TaskForm> {
   late final TextEditingController _title, _desc, _est, _tags, _interval;
   String _error = '';
   bool _offsetsTouched = false;
+  int _dailyAt = 9 * 60;
+  String _dailyMsg = '';
 
   @override
   void initState() {
@@ -176,6 +178,24 @@ class _TaskFormState extends State<TaskForm> {
                   t.reminderOffsetsMin = cur.toList()..sort();
                 })),
         ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: DateField(label: 'Every day at', value: minToHHMM(_dailyAt), onTap: () async {
+            final p = await showTimePicker(context: context, initialTime: TimeOfDay(hour: _dailyAt ~/ 60, minute: _dailyAt % 60));
+            if (p != null) setState(() => _dailyAt = p.hour * 60 + p.minute);
+          })),
+          const SizedBox(width: 10),
+          FilledButton.tonal(key: const Key('daily-reminder'), onPressed: () {
+            if (t.dueAt == null) { setState(() => _dailyMsg = 'Set a deadline first.'); return; }
+            final o = dailyOffsets(t.dueAt!, _dailyAt, s.tz, DateTime.now().millisecondsSinceEpoch);
+            setState(() {
+              if (o.isEmpty) { _dailyMsg = 'No day left before the deadline at that time.'; return; }
+              _offsetsTouched = true; t.reminderOffsetsMin = o;
+              _dailyMsg = '${o.length} daily reminder${o.length == 1 ? '' : 's'} set (the next ${o.length} day${o.length == 1 ? '' : 's'}, up to 5; save again later to add more).';
+            });
+          }, child: const Text('Remind me daily')),
+        ]),
+        if (_dailyMsg.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_dailyMsg, style: const TextStyle(fontSize: 12.5))),
         if (_error.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error, style: TextStyle(color: Theme.of(context).colorScheme.error))),
         const SizedBox(height: 18),
         Row(children: [

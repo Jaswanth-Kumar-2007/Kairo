@@ -1,5 +1,5 @@
 import { pushTaskCreated } from '../lib/api';
-import { doc, increment, setDoc, writeBatch, type WriteBatch } from 'firebase/firestore';
+import { doc, enableNetwork, getDocFromServer, increment, setDoc, waitForPendingWrites, writeBatch, type WriteBatch } from 'firebase/firestore';
 import {
   AcademicEventSchema, AssessmentSchema, FinalGradeSchema, CourseSchema, GoalSchema, SemesterSchema, TaskSchema, TimetableEntrySchema, VaultItemSchema, completeTask,
   diffReminders, entrySemester, newId, planClassReminder, semesterPhase, semesterProblem, semesterWindow, planEventReminders, planTaskReminders, reopenTask, SCHEMA_VERSION,
@@ -10,7 +10,7 @@ import { db } from '../lib/firebase';
 import type { DataState } from './types';
 import { reportError } from '../lib/errors';
 
-interface ActionCtx { uid: string; deviceId: string; state: () => DataState }
+interface ActionCtx { uid: string; deviceId: string; state: () => DataState; markSynced?: () => void }
 
 export interface ImportItem { title: string; courseCode: string; courseName: string; kind: TimetableEntry['kind']; weekday: number; startMin: number; endMin: number; room: string; faculty: string }
 
@@ -27,6 +27,20 @@ type EditableTask = Omit<Task, 'schemaVersion' | 'createdAt' | 'updatedAt' | 're
  */
 export class Actions {
   constructor(private c: ActionCtx) {}
+
+  /** The manual "Sync now" button: reconnect, push everything waiting, then ask the server once to confirm. Returns a message for the user. */
+  async syncNow(): Promise<{ ok: boolean; message: string }> {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, message: 'No internet connection. Your changes are saved on this device and will sync by themselves.' };
+    try {
+      await enableNetwork(db).catch(() => {});
+      await Promise.race([waitForPendingWrites(db), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 20000))]);
+      await getDocFromServer(doc(db, `users/${this.c.uid}/preferences/main`));
+      this.c.markSynced?.();
+      return { ok: true, message: 'Synced with the server.' };
+    } catch {
+      return { ok: false, message: 'Could not reach the server yet. Changes stay on this device and sync when the connection is back.' };
+    }
+  }
 
   private get s() { return this.c.state(); }
   private get tz() { return this.s.prefs.timezone; }

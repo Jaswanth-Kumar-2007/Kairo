@@ -221,13 +221,40 @@ String taskReminderId(String taskId, int off) => 't_${taskId}_$off';
 String eventReminderId(String id, int off) => 'e_${id}_$off';
 String classReminderId(String id) => 'c_$id';
 
+/// Coding work gets a hint to open the editor (port of isTechnicalWork in reminders.ts).
+bool isTechnicalWork(String title, [List<String> tags = const []]) =>
+    RegExp(r'\b(cod(e|ing)|program(ming)?|develop(ment|er)?|debug|api|app|website|backend|frontend|full.?stack|github|commit|codealpha|leetcode|algorithm|database|deploy)\b', caseSensitive: false).hasMatch('$title ${tags.join(' ')}');
+
+/// Offsets (minutes before the deadline) for "every day at [timeMin] until it is due": the next [max] days, earliest first.
+List<int> dailyOffsets(int dueAt, int timeMin, String tz, int now, {int max = 5}) {
+  final out = <int>[];
+  for (var i = 0; i <= 400 && out.length < max; i++) {
+    final p = zonedParts(addDays(now, i, tz), tz);
+    final fire = zonedToEpoch(p.year, p.month, p.day, timeMin ~/ 60, timeMin % 60, tz);
+    if (fire >= dueAt) break;
+    if (fire > now) out.add(((dueAt - fire) / 60000).round());
+  }
+  return out;
+}
+
+String _taskBody(int off, int dueAt, int fireAt, String tz, bool technical) {
+  var base = offsetLabel(off);
+  if (off % 60 != 0) {
+    final a = zonedParts(fireAt, tz), b = zonedParts(dueAt, tz);
+    final days = (DateTime.utc(b.year, b.month, b.day).difference(DateTime.utc(a.year, a.month, a.day)).inHours / 24).round();
+    base = days <= 0 ? 'Due today' : days == 1 ? 'Due tomorrow' : 'Due in $days days';
+  }
+  return technical && off > 0 ? '$base · good time to open VS Code and work on it for 60 to 90 minutes' : base;
+}
+
 List<Reminder> planTaskReminders(Task t, String tz, int now) {
   if (t.dueAt == null || !t.isOpen) return [];
   final out = <Reminder>[];
+  final technical = isTechnicalWork(t.title, t.tags);
   for (final off in t.reminderOffsetsMin.toSet()) {
     final fire = t.dueAt! - off * 60000;
     if (fire <= now) continue;
-    out.add(Reminder(id: taskReminderId(t.id, off), sourceType: 'task', sourceId: t.id, title: t.title, body: offsetLabel(off), fireAtUtc: fire, tz: tz));
+    out.add(Reminder(id: taskReminderId(t.id, off), sourceType: 'task', sourceId: t.id, title: t.title, body: _taskBody(off, t.dueAt!, fire, tz, technical), fireAtUtc: fire, tz: tz));
   }
   return out;
 }

@@ -42,7 +42,9 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
   const prefsWritten = useRef(false);
   // When the server last confirmed our data (a snapshot that did not come from the cache and has nothing waiting to upload). Kept across restarts.
   const [lastSyncAt, setLastSyncAt] = useState<number>(() => { try { return Number(localStorage.getItem('kairo.lastSync')) || 0; } catch { return 0; } });
+  const markSyncedRef = useRef<() => void>(() => {});
   const markSynced = () => { const t = Date.now(); setLastSyncAt(t); try { localStorage.setItem('kairo.lastSync', String(t)); } catch { /* storage unavailable */ } };
+  markSyncedRef.current = markSynced;
   // Firestore reconnects by itself; nudge it the moment the browser regains a connection instead of waiting for its back-off timer.
   useEffect(() => { const on = () => { void enableNetwork(db).catch(() => {}); }; window.addEventListener('online', on); return () => window.removeEventListener('online', on); }, []);
 
@@ -107,7 +109,7 @@ export function DataProvider({ user, children }: { user: User; children: ReactNo
   stateRef.current = state;
 
   const actions = useMemo(
-    () => new Actions({ uid, deviceId: getDeviceId(), state: () => stateRef.current }),
+    () => new Actions({ uid, deviceId: getDeviceId(), state: () => stateRef.current, markSynced: () => markSyncedRef.current() }),
     [uid],
   );
 

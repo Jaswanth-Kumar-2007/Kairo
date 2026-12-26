@@ -84,6 +84,18 @@ class AppStore extends ChangeNotifier {
     SharedPreferences.getInstance().then((p) => p.setInt('kairo.lastSync', lastSyncAt)).catchError((Object _) => false);
   }
 
+  /// Manual "Sync now": push anything waiting, then ask the server once. Returns a message for the user.
+  Future<String> syncNow() async {
+    try {
+      await _db.waitForPendingWrites().timeout(const Duration(seconds: 20));
+      await _db.doc('users/$uid/preferences/main').get(const GetOptions(source: Source.server)).timeout(const Duration(seconds: 15));
+      _markSynced(); fromCache = false; notifyListeners();
+      return 'Synced with the server.';
+    } catch (_) {
+      return 'Could not reach the server yet. Changes stay on this phone and sync when the connection is back.';
+    }
+  }
+
   void _start() {
     SharedPreferences.getInstance().then((p) { final v = p.getInt('kairo.lastSync'); if (v != null && v > lastSyncAt) { lastSyncAt = v; notifyListeners(); } }).catchError((Object _) {});
     focus = FocusController(

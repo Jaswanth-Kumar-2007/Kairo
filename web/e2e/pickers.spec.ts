@@ -77,3 +77,24 @@ test('the test notification button sends a browser notification', async ({ page,
   await expect(page.getByTestId('test-notification').getByRole('status')).toContainText('Sent from this browser');
   expect(await page.evaluate(() => (window as unknown as { __shown: string[] }).__shown)).toEqual(['Kairo test notification']);
 });
+
+test('daily reminder until the deadline, with a time, and the Sync now button', async ({ page }) => {
+  await signUp(page, 'Dana Daily');
+  await page.getByRole('link', { name: 'Tasks' }).first().click();
+  await page.getByRole('button', { name: 'New task' }).first().click();
+  await page.getByLabel('Title', { exact: true }).fill('CodeAlpha internship task: build the API');
+  const due = new Date(Date.now() + 4 * 86400000 + 3600000); // a few days ahead, late in the day
+  const pad = (n: number) => String(n).padStart(2, '0');
+  await page.getByLabel('Deadline date', { exact: true }).fill(`${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}`);
+  await page.getByLabel('Deadline time', { exact: true }).fill('23:59');
+  await page.getByLabel('Deadline time', { exact: true }).blur();
+  const daily = page.getByTestId('daily-reminder');
+  await daily.getByLabel('Daily reminder', { exact: true }).fill('9:00 am');
+  await daily.getByRole('button', { name: 'Remind me daily until due' }).click();
+  await expect(page.getByText(/daily reminders? set/)).toBeVisible();
+  await page.getByRole('button', { name: 'Create task' }).click();
+  await expect(page.getByText('CodeAlpha internship task: build the API').first()).toBeVisible();
+
+  await page.getByTestId('sync-now').click();
+  await expect(page.getByTestId('sync-msg')).toContainText(/Synced|saved on this device|Could not reach/, { timeout: 30_000 });
+});
