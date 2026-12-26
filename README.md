@@ -179,8 +179,8 @@ Get the files from the [latest release](https://github.com/Jaswanth-Kumar-2007/K
 |---|---|---|---|
 | 1 | Try it with nothing to install | [kairo-pi-sepia.vercel.app](https://kairo-pi-sepia.vercel.app) | - |
 | 2 | Use it on my Android phone | `Kairo-Android.apk` | ~59 MB |
-| 3 | Use it on Windows | `Kairo_4.1.0_x64-setup.exe` (or the `.msi` for managed installs) | ~2.4 MB |
-| 4 | Use it on Ubuntu or Debian | `Kairo_4.1.0_amd64.deb` (or the `.AppImage`) | ~5 MB |
+| 3 | Use it on Windows | `Kairo_4.2.0_x64-setup.exe` (or the `.msi` for managed installs) | ~2.4 MB |
+| 4 | Use it on Ubuntu or Debian | `Kairo_4.2.0_amd64.deb` (or the `.AppImage`) | ~5 MB |
 | 5 | Add tasks while browsing in Edge, Chrome, Brave or Firefox | `kairo-extension.zip` | ~0.3 MB |
 
 > Builds are unsigned previews. Windows SmartScreen says *Windows protected your PC*: click **More info → Run anyway**. Android Play Protect may say the app is unrecognised (it uses a debug key): choose **Install anyway**.
@@ -207,23 +207,23 @@ The only client that rings reminders when it is closed (system alarms). It also 
 4. Allow, and why: **Notifications** (reminders, push), **Alarms & reminders** (exact times), **Microphone** (voice typing). Optional: **Usage access** (screen time, focus guard), **Do not disturb access** (silence during Focus), battery **Unrestricted**, and *Autostart* on vivo, Xiaomi and Oppo phones.
 5. To update, install the newer APK over the old one; your data lives in your account.
 
-### 3. Windows (`Kairo_4.1.0_x64-setup.exe`)
+### 3. Windows (`Kairo_4.2.0_x64-setup.exe`)
 The desktop app with the mascot companion (reminder bubbles, focus timer, tray icon), the full planner, grades and assistant, and the private app-time log. Windows 10 or 11, 64-bit (WebView2 is installed automatically if missing).
 1. Double-click the file, then **More info → Run anyway** if SmartScreen appears.
 2. Choose *Install for the current user* (no administrator needed) and finish.
 3. Start **Kairo** from the Start menu and sign in.
 4. Remove it in *Settings → Apps → Installed apps → Kairo*.
 
-Silent install of the `.msi`: `msiexec /i Kairo_4.1.0_x64_en-US.msi /qn`
+Silent install of the `.msi`: `msiexec /i Kairo_4.2.0_x64_en-US.msi /qn`
 
-### 4. Linux (`Kairo_4.1.0_amd64.deb`)
+### 4. Linux (`Kairo_4.2.0_amd64.deb`)
 Ubuntu 22.04 and 24.04 (and other Debian-based systems with WebKitGTK 4.1). Built on 22.04 in Docker; the same `.deb` was installed on a clean 22.04 and a clean 24.04 and started under a virtual X display (no missing libraries, main window opens). Not used on a real Linux desktop. On Wayland the app runs through XWayland when it is available (Wayland itself does not let an app place a window or keep it on top, so the mascot cannot work there), and it selects WebKitGTK's safe renderer so the window is not blank on some graphics drivers. The mascot is kept on top and on every workspace. Program-time tracking on Wayland is not claimed.
 ```bash
-sudo apt install ./Kairo_4.1.0_amd64.deb     # pulls WebKitGTK and other libraries
+sudo apt install ./Kairo_4.2.0_amd64.deb     # pulls WebKitGTK and other libraries
 kairo                                          # or open Kairo from the applications menu
 sudo apt remove kairo                          # uninstall
 ```
-Or make it executable and run the AppImage: `chmod +x Kairo_4.1.0_amd64.AppImage && ./Kairo_4.1.0_amd64.AppImage`.
+Or make it executable and run the AppImage: `chmod +x Kairo_4.2.0_amd64.AppImage && ./Kairo_4.2.0_amd64.AppImage`.
 
 ### 5. Browser extension (`kairo-extension.zip`)
 A toolbar popup with today's tasks, quick add, focus mode, a reminder badge, nudges on sites you choose, and a right-click **Add to Kairo** for selected text. Works while the browser is running.
@@ -241,7 +241,7 @@ cd mobile && flutter build apk --release           # Android APK
 docker build --secret id=webenv,src=web/.env.production.local \
   -f docker/linux-test.Dockerfile -t kairo-linux-test .   # Linux .deb in Docker, then smoke-tested
 ```
-To publish a release: `git tag v4.1.0 && git push origin v4.1.0`. The *Release* workflow builds everything and publishes the release page. Optional secret `GOOGLE_SERVICES_JSON` adds push to the CI-built APK.
+To publish a release: `git tag v4.2.0 && git push origin v4.2.0`. The *Release* workflow builds everything and publishes the release page. Optional secret `GOOGLE_SERVICES_JSON` adds push to the CI-built APK.
 
 **The logo** is a black disc with an orange ring and a white dot that circles it. It is the app icon on every platform and the favicon, and it animates on the sign-in screen (left panel on web and desktop), the loading screen and Android's opening screen. It stands still if the device asks for reduced motion.
 
@@ -463,7 +463,7 @@ Web, desktop, Android and the extension sign in to the same Firebase account and
 | **Android** (Flutter + Kotlin) | Assistant, import, Vault and Focus verified on an emulator; the release APK signed in to the **live** project and used live Gemini, Firestore and the focus alarm | No physical phone tried. Earlier screen checks used local emulators; the live run covered sign-in, assistant quick add, two confirmed tasks and a focus session. Files over 3 MB cannot be imported on Android yet (web only). Signed with the debug key, so not Play-ready |
 | **Browser extension** (Edge / Chrome, MV3) | Tested in Edge with the real built extension and a real service worker | Popup plus right-click **Add to Kairo** on selected text (kept on this computer as words only, no page address; becomes a task only when you press Add in the popup) plus **background reminders**: toolbar badge (red when overdue), one notification per reminder, snooze and dismiss, focus mode with a minutes-left badge, and focus nudges on sites you choose. Not tried on Chrome, not tried against the live project, not on any store. The right-click entry is registered and the save/confirm path is tested; the browser's native menu itself cannot be clicked by the test tool |
 | **Desktop** (Tauri 2, Windows and Linux) | Windows `app.exe` run, signed in to the live project, mascot, reminders, focus, tray behaviour exercised | The MSI and setup.exe were built locally but never installed. Linux built and started in Docker only (see Desktop). Unsigned, so SmartScreen will warn |
-| **Release `v4.1.0`** | Windows `.exe` and `.msi`, Linux `.deb`, `.AppImage` and `.rpm`, the Android APK and the extension zip, built and published by the Release workflow when the tag is pushed | The 2.0.0 release was published this way and its files listed |
+| **Release `v4.2.0`** | Windows `.exe` and `.msi`, Linux `.deb`, `.AppImage` and `.rpm`, the Android APK and the extension zip, built and published by the Release workflow when the tag is pushed | The 2.0.0 release was published this way and its files listed |
 
 ### Platform
 | Piece | Status |
