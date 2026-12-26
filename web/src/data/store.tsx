@@ -26,7 +26,7 @@ export function useData(): Ctx {
 
 const LIVE = (path: string, uid: string) => query(collection(db, `users/${uid}/${path}`), where('deletedAt', '==', null));
 
-export const APP_VERSION = '4.0.0';
+export const APP_VERSION = '4.1.0';
 
 export function DataProvider({ user, children }: { user: User; children: ReactNode }) {
   const uid = user.uid;
