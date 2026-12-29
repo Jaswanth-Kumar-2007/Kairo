@@ -354,3 +354,7 @@ label.toggle input[type=checkbox]:disabled { opacity: .5; cursor: not-allowed; }
 .home-kai-say { max-width: 260px; font-size: 13px; line-height: 1.35; color: var(--text-2); background: var(--surface); border: 1px solid var(--line); border-radius: 14px 14px 14px 4px; padding: 8px 12px; }
 @media (max-width: 560px) { .home-kai-say { display: none; } }
 .page-head { gap: 12px; }
+
+.task-table { width: 100%; border-collapse: collapse; text-align: left; }
+.task-table th, .task-table td { padding: 8px; border-bottom: 1px solid var(--line); }
+.task-table th { white-space: nowrap; }

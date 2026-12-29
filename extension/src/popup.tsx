@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
-import { isOpen, startOfDay, zonedParts, type Task } from '@kairo/contracts';
+import { classOccursOn, isOpen, startOfDay, zonedParts, type Task } from '@kairo/contracts';
 import { auth } from '@web/lib/firebase';
 import { DataProvider, useData } from '@web/data/store';
 import { fmtWhen, fromInputDateTime, greeting, longDate } from '@web/lib/format';
@@ -12,6 +12,7 @@ import { DateTimeInput } from '@web/ui/DateTime';
 import { HomeKai } from '@web/companion/HomeKai';
 import { FocusPanel, Reminders, useBackgroundSync } from './panels';
 import { Captures } from './captures';
+import { DsaPanel } from '@web/pages/Dsa';
 import { Bookmarks } from './bookmarks';
 import '@web/styles.css';
 import './popup.css';
@@ -68,7 +69,12 @@ function Main() {
       pending: open.filter((t) => t.dueAt == null || t.dueAt >= today1).length,
     };
   }, [state.tasks, today1]);
-  const reminders = state.reminders.filter((r) => (r.state === 'scheduled' || r.state === 'snoozed') && r.fireAtUtc > now)
+  const reminders = state.reminders.filter((r) => {
+    if ((r.state !== 'scheduled' && r.state !== 'snoozed') || r.fireAtUtc <= now) return false;
+    if (r.source.type !== 'class') return true;
+    const entry = state.entries.find((e) => e.id === r.source.id);
+    return entry && classOccursOn(entry, r.fireAtUtc + (r.weekly?.leadMin ?? 0) * 60_000, r.tz, state.courses, state.semesters, state.events);
+  })
     .sort((a, b) => a.fireAtUtc - b.fireAtUtc).slice(0, 3);
 
   function add(e: FormEvent) {
@@ -103,6 +109,7 @@ function Main() {
         <>
           <Captures />
           <Bookmarks />
+          <DsaPanel compact />
           <Reminders />
           <FocusPanel />
           <div className="section">

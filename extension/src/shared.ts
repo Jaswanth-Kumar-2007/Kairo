@@ -1,13 +1,13 @@
 import {
-  activeAlerts, inQuietHours, pruneAlertState, visibleAlerts, advance, stopFocus, startFocus, DEFAULT_FOCUS_PLAN, parseRun,
-  type AcademicEvent, type AlertState, type CompanionAlert, type FinishedFocus, type FocusRun, type Task, type TimetableEntry,
+  activeAlerts, classOccursOn, inQuietHours, pruneAlertState, visibleAlerts, advance, stopFocus, startFocus, DEFAULT_FOCUS_PLAN, parseRun,
+  type AcademicEvent, type AlertState, type CompanionAlert, type Course, type Semester, type FinishedFocus, type FocusRun, type Task, type TimetableEntry,
 } from '@kairo/contracts';
 
 /** Everything the background worker needs, copied here by the popup (when it is open) and refreshed from Firestore every 30 min. */
 export interface Snapshot {
   uid: string; at: number; tz: string; snoozeMin: number;
   quiet: { enabled: boolean; startMin: number; endMin: number };
-  tasks: Task[]; events: AcademicEvent[]; entries: TimetableEntry[]; courses: Array<{ id: string; label: string }>;
+  tasks: Task[]; events: AcademicEvent[]; entries: TimetableEntry[]; courses: Array<Pick<Course, 'id' | 'semesterId' | 'deletedAt'> & { label: string }>; semesters: Semester[];
 }
 export interface StoredAlertState extends AlertState { notified: Record<string, number> }
 export interface NudgeConfig { sites: string[] }
@@ -58,7 +58,7 @@ export interface Evaluation { shown: CompanionAlert[]; badge: string; overdue: b
 export function evaluate(snap: Snapshot | null, st: StoredAlertState, now: number): Evaluation {
   if (!snap) return { shown: [], badge: '', overdue: false, quiet: false };
   const labels = new Map(snap.courses.map((c) => [c.id, c.label]));
-  const all = activeAlerts({ now, tz: snap.tz, tasks: snap.tasks, events: snap.events, entries: snap.entries, courseLabel: (id) => (id ? labels.get(id) ?? '' : '') });
+  const all = activeAlerts({ now, tz: snap.tz, tasks: snap.tasks, events: snap.events, entries: snap.semesters ? snap.entries.filter((entry) => classOccursOn(entry, now, snap.tz, snap.courses, snap.semesters, snap.events)) : [], courseLabel: (id) => (id ? labels.get(id) ?? '' : '') });
   const quiet = inQuietHours(snap.quiet, now, snap.tz);
   // The badge still counts things during quiet hours (it is silent); only pop-ups are held back.
   const { shown } = visibleAlerts(all, st, now, false, 99);

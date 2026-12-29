@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { addDays, calendarItems, dayKey, startOfDay, zonedParts, zonedToEpoch, type CalendarItem, type CalendarKind } from '@kairo/contracts';
+import { addDays, calendarItems, dayKey, startOfDay, zonedParts, zonedToEpoch, type CalendarItem, type CalendarKind, type Task } from '@kairo/contracts';
 import { useData } from '../data/store';
 import { Modal, Skeleton } from '../ui/common';
+import { TaskEditor } from '../ui/TaskParts';
 
 type View = 'month' | 'week' | 'day';
 const VIEW_KEY = 'kairo.calendar.view';
@@ -24,12 +25,15 @@ const fmtLong = (ms: number, tz: string) => new Intl.DateTimeFormat('en-GB', { t
 const weekStart = (ms: number, tz: string) => addDays(startOfDay(ms, tz), 1 - zonedParts(ms, tz).isoWeekday, tz);
 
 export function CalendarPage() {
-  const { state, now } = useData();
+  const { state, actions, now } = useData();
   const tz = state.prefs.timezone;
   const [view, setView] = useState<View>(() => (localStorage.getItem(VIEW_KEY) as View) || 'month');
   const [cursor, setCursor] = useState(() => startOfDay(Date.now(), tz));
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<CalendarItem | null>(null);
+  const [newDate, setNewDate] = useState<number | null>(null);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const openTask = open?.kind === 'task' ? state.tasks.find((t) => t.id === open.refId) : undefined;
   const setV = (v: View) => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* ignore */ } };
 
   const range = useMemo(() => {
@@ -58,7 +62,7 @@ export function CalendarPage() {
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, textarea, select') || open) return;
+      if ((e.target as HTMLElement).closest('input, textarea, select') || open || editingTask || newDate != null) return;
       if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); else if (e.key === 't') setCursor(startOfDay(Date.now(), tz));
       else if (e.key === 'm') setV('month'); else if (e.key === 'w') setV('week'); else if (e.key === 'd') setV('day');
     };
@@ -73,6 +77,7 @@ export function CalendarPage() {
       <div className="cal-bar">
         <h1 className="cal-title" aria-live="polite">{title}</h1>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          {view === 'day' && <button className="btn primary sm" onClick={() => { const date = zonedParts(cursor, tz); setNewDate(zonedToEpoch(date.year, date.month, date.day, 17, 0, tz)); }}>Add task</button>}
           <button className="btn sm" onClick={() => setCursor(startOfDay(Date.now(), tz))}>Today</button>
           <button className="btn sm" aria-label="Previous" onClick={() => step(-1)}>‹</button>
           <button className="btn sm" aria-label="Next" onClick={() => step(1)}>›</button>
@@ -105,7 +110,14 @@ export function CalendarPage() {
       )}
       {view !== 'month' && <TimeGrid days={view === 'week' ? 7 : 1} from={range.from} tz={tz} now={now} items={items} courses={state.courses} todayKey={todayKey} onOpen={setOpen} onDay={goDay} />}
       {view === 'day' && <Agenda items={items} tz={tz} courses={state.courses} onOpen={setOpen} />}
-      {open && <Detail item={open} tz={tz} onClose={() => setOpen(null)} />}
+      {open && <Detail item={open} tz={tz} onClose={() => setOpen(null)}
+        onEdit={openTask ? () => { setEditingTask(openTask); setOpen(null); } : undefined}
+        onUnschedule={openTask && !openTask.recurrence ? () => {
+          actions.updateTask(openTask, { dueAt: null, reminderOffsetsMin: [] });
+          setOpen(null);
+        } : undefined} />}
+      {newDate != null && <TaskEditor task={null} initial={{ dueAt: newDate, reminderOffsetsMin: [] }} onClose={() => setNewDate(null)} />}
+      {editingTask && <TaskEditor task={editingTask} onClose={() => setEditingTask(null)} />}
     </div>
   );
 }
@@ -187,10 +199,10 @@ function Agenda({ items, tz, courses, onOpen }: { items: CalendarItem[]; tz: str
   );
 }
 
-function Detail({ item, tz, onClose }: { item: CalendarItem; tz: string; onClose: () => void }) {
+function Detail({ item, tz, onClose, onEdit, onUnschedule }: { item: CalendarItem; tz: string; onClose: () => void; onEdit?: () => void; onUnschedule?: () => void }) {
   const to = item.kind === 'task' ? '/tasks' : item.kind === 'goal' ? '/goals' : '/planner';
   return (
-    <Modal title={item.title} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Close</button><Link className="btn primary" to={to} onClick={onClose}>Open in {to === '/tasks' ? 'Tasks' : to === '/goals' ? 'Goals' : 'Planner'}</Link></>}>
+    <Modal title={item.title} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Close</button>{onUnschedule && <button className="btn" onClick={onUnschedule}>Remove date</button>}{onEdit ? <button className="btn primary" onClick={onEdit}>Edit task</button> : <Link className="btn primary" to={to} onClick={onClose}>Open in {to === '/tasks' ? 'Tasks' : to === '/goals' ? 'Goals' : 'Planner'}</Link>}</>}>
       <div className="stack" style={{ gap: 6 }}>
         <div><span className={`tag k-${item.kind}`}>{KIND_LABEL[item.kind]}</span> {item.done && <span className="tag">Done</span>}</div>
         <div>{fmtLong(item.startMs, tz)}</div>

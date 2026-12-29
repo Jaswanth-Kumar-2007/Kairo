@@ -33,6 +33,7 @@ export function VaultPage() {
       <div className="page-head">
         <div><h1>Vault</h1><div className="sub">Notes and files you want to keep: syllabi, slides, references.</div></div>
         <div className="row">
+          <button className="btn" onClick={() => nav('/tasks?view=table')}>Task tracker</button>
           <button className="btn" onClick={() => nav('/vault/new')}><Plus /> Note</button>
           <button className="btn" onClick={() => setEditing('link')}><Plus /> Link</button>
           <button className="btn primary" onClick={() => setEditing('file')}><Plus /> Upload file</button>

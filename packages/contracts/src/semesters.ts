@@ -1,5 +1,5 @@
 import { dayKey, zonedToEpoch } from './time';
-import type { Course, Semester, TimetableEntry } from './schemas';
+import type { AcademicEvent, Course, Semester, TimetableEntry } from './schemas';
 
 /** Where a semester is relative to today (dates are calendar days in the user's timezone, both ends included). */
 export type SemesterPhase = 'upcoming' | 'active' | 'ended';
@@ -42,4 +42,28 @@ export function entrySemester(e: Pick<TimetableEntry, 'courseId'>, courses: Pick
 /** Classes that are on the timetable today: those of the running semester, plus classes not tied to any semester. Past and future terms are left out. */
 export function classesInSession<E extends Pick<TimetableEntry, 'courseId'>>(entries: E[], courses: Pick<Course, 'id' | 'semesterId'>[], semesters: Semester[], now: number, tz: string): E[] {
   return entries.filter((e) => { const s = entrySemester(e, courses, semesters); return !s || semesterPhase(s, now, tz) === 'active'; });
+}
+
+/** Checks a single local class date, including holidays and references to removed courses or terms. */
+export function classOccursOn(
+  entry: Pick<TimetableEntry, 'courseId'>,
+  date: number,
+  tz: string,
+  courses: Pick<Course, 'id' | 'semesterId' | 'deletedAt'>[],
+  semesters: Semester[],
+  events: AcademicEvent[],
+): boolean {
+  const course = courses.find((c) => c.id === entry.courseId && !c.deletedAt);
+  if (entry.courseId && !course) return false;
+  if (course?.semesterId) {
+    const semester = entrySemester(entry, courses, semesters);
+    if (!semester || semesterPhase(semester, date, tz) !== 'active') return false;
+  }
+  const day = dayKey(date, tz);
+  return !events.some((event) => {
+    if (event.deletedAt || event.kind !== 'holiday' || (event.courseId && event.courseId !== entry.courseId)) return false;
+    const first = dayKey(event.startAt, tz);
+    const last = event.endAt == null ? first : dayKey(event.endAt, tz);
+    return first <= day && day <= last;
+  });
 }

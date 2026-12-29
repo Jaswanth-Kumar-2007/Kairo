@@ -9,6 +9,7 @@ import { AuthScreen } from './ui/AuthScreen';
 import { Shell } from './ui/Shell';
 import { Dashboard } from './pages/Dashboard';
 import { TasksPage } from './pages/Tasks';
+import { DsaPage } from './pages/Dsa';
 import { PlannerPage } from './pages/Planner';
 import { VaultPage } from './pages/Vault';
 import { CalendarPage } from './pages/Calendar';
@@ -80,6 +81,7 @@ function Main() {
           <Route element={<Shell />}>
             <Route index element={<Dashboard />} />
             <Route path="tasks" element={<TasksPage />} />
+            <Route path="dsa" element={<DsaPage />} />
             <Route path="planner" element={<PlannerPage />} />
             <Route path="info" element={<InfoPage />} />
             {!isDesktop() && <Route path="calendar" element={<CalendarPage />} />}

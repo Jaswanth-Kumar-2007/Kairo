@@ -8,7 +8,8 @@ import 'widgets.dart';
 /// A full-screen note editor with a formatting bar (bold, italic, headings, lists, checklist, quote, code, link) and a preview.
 /// The note is stored as Markdown, so it reads the same in the web app.
 class NoteEditorScreen extends StatefulWidget {
-  const NoteEditorScreen({super.key, this.prev});
+  const NoteEditorScreen({super.key, this.prev, this.newChecklist = false});
+  final bool newChecklist;
   final VaultItem? prev;
   @override
   State<NoteEditorScreen> createState() => _NoteEditorScreenState();
@@ -16,7 +17,7 @@ class NoteEditorScreen extends StatefulWidget {
 
 class _NoteEditorScreenState extends State<NoteEditorScreen> {
   late final _title = TextEditingController(text: widget.prev?.title ?? '');
-  late final _body = TextEditingController(text: widget.prev?.body ?? '');
+  late final _body = TextEditingController(text: widget.prev?.body ?? (widget.newChecklist ? '- [ ] ' : ''));
   late final _tags = TextEditingController(text: widget.prev?.tags.join(', ') ?? '');
   late String? _course = widget.prev?.courseId;
   bool _preview = false, _saving = false;
@@ -49,6 +50,15 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final out = [for (var i = 0; i < block.length; i++) p(i) + block[i].replaceFirst(RegExp(r'^(#{1,3}\s|[-*]\s(\[[ x]\]\s)?|\d+[.)]\s|>\s?)'), '')].join('\n');
     _body.value = TextEditingValue(text: v.text.substring(0, start) + out + v.text.substring(e), selection: TextSelection(baseOffset: start, extentOffset: start + out.length));
     setState(() {});
+  }
+
+  void _toggleChecklist(int index, bool checked) {
+    final lines = _body.text.replaceAll('\r\n', '\n').split('\n');
+    final marker = RegExp(r'^(\s*[-*]\s+\[)[ xX](\])').firstMatch(lines[index]);
+    if (marker == null) return;
+    final replacement = marker[1]! + (checked ? 'x' : ' ') + marker[2]!;
+    lines[index] = lines[index].replaceRange(marker.start, marker.end, replacement);
+    setState(() => _body.text = lines.join('\n'));
   }
 
   Future<void> _link() async {
@@ -124,7 +134,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
               TextField(key: const Key('note-title'), controller: _title, maxLength: 200, style: t.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700), decoration: const InputDecoration(hintText: 'Title', border: InputBorder.none, counterText: ''), onChanged: (_) => setState(() {})),
               if (_preview)
-                (_body.text.trim().isEmpty ? Text('Nothing to preview yet.', style: TextStyle(color: t.colorScheme.onSurface.withValues(alpha: .5))) : MarkdownView(_body.text))
+                (_body.text.trim().isEmpty ? Text('Nothing to preview yet.', style: TextStyle(color: t.colorScheme.onSurface.withValues(alpha: .5))) : MarkdownView(_body.text, onChecklistChanged: _toggleChecklist))
               else
                 TextField(key: const Key('note-body'), controller: _body, minLines: 12, maxLines: null, maxLength: 20000, keyboardType: TextInputType.multiline, style: t.textTheme.bodyLarge?.copyWith(height: 1.55),
                     decoration: const InputDecoration(hintText: 'Start writing. Use the bar below for bold, headings, lists and links.', border: InputBorder.none), onChanged: (_) => setState(() {})),
@@ -142,6 +152,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             Material(
               elevation: 6, color: t.colorScheme.surface,
               child: SafeArea(top: false, child: SingleChildScrollView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), child: Row(children: [
+                tool(Icons.checklist, 'Add checklist item', () => _prefix((_) => '- [ ] ')),
                 tool(Icons.format_bold, 'Bold', () => _wrap('**')),
                 tool(Icons.format_italic, 'Italic', () => _wrap('*')),
                 tool(Icons.code, 'Code', () => _wrap('`', '`', 'code')),
@@ -151,7 +162,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 const SizedBox(height: 28, child: VerticalDivider()),
                 tool(Icons.format_list_bulleted, 'Bulleted list', () => _prefix((_) => '- ')),
                 tool(Icons.format_list_numbered, 'Numbered list', () => _prefix((i) => '${i + 1}. ')),
-                tool(Icons.checklist, 'Checklist', () => _prefix((_) => '- [ ] ')),
                 tool(Icons.format_quote, 'Quote', () => _prefix((_) => '> ')),
                 const SizedBox(height: 28, child: VerticalDivider()),
                 tool(Icons.link, 'Insert link', _link),

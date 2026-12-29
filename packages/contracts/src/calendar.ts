@@ -1,6 +1,6 @@
 import type { AcademicEvent, Course, Goal, Semester, Task, TimetableEntry } from './schemas';
 import { addDays, startOfDay, zonedParts, zonedToEpoch } from './time';
-import { entrySemester, semesterWindow } from './semesters';
+import { classOccursOn, semesterWindow } from './semesters';
 
 export type CalendarKind = 'class' | 'exam' | 'quiz' | 'assignment' | 'event' | 'holiday' | 'task' | 'goal' | 'semester';
 
@@ -51,8 +51,7 @@ export function calendarItems(i: CalendarInput): CalendarItem[] {
     const p = zonedParts(day, i.tz);
     for (const e of entries) {
       if (e.weekday !== p.isoWeekday) continue;
-      const sem = entrySemester(e, i.courses, i.semesters);
-      if (sem) { const w = semesterWindow(sem, i.tz); if (day < w.startMs || day >= w.endMs) continue; }
+      if (!classOccursOn(e, day, i.tz, i.courses, i.semesters, i.events)) continue;
       const startMs = zonedToEpoch(p.year, p.month, p.day, Math.floor(e.startMin / 60), e.startMin % 60, i.tz);
       const endMs = zonedToEpoch(p.year, p.month, p.day, Math.floor(e.endMin / 60) % 24, e.endMin % 60, i.tz) + (e.endMin >= 1440 ? 86_400_000 : 0);
       if (endMs <= i.fromMs || startMs >= i.toMs) continue;

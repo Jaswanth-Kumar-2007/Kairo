@@ -14,20 +14,31 @@ const REFRESH_MS = 30 * 60_000;
 
 async function refreshIfStale(force = false) {
   const snap = await get<Snapshot | null>(K.snapshot, null);
-  if (!force && snap && Date.now() - snap.at < REFRESH_MS) return;
+
   try {
     const uid = await currentUid();
     if (!uid) { await chrome.storage.local.remove(K.snapshot); return; }   // signed out: forget the schedule
+    if (snap && snap.uid !== uid) await chrome.storage.local.remove(K.snapshot);
+    if (!force && snap?.uid === uid && snap.semesters && Date.now() - snap.at < REFRESH_MS) return;
     const fresh = await fetchSnapshot();
-    if (fresh) await set(K.snapshot, fresh);
+    if (fresh?.uid === uid && await currentUid() === uid) {
+      await set(K.snapshot, fresh);
+      return fresh;
+    }
   } catch (e) { console.warn('refresh failed (offline?)', e); }
 }
 
 export async function tick(now = Date.now()) {
   await refreshIfStale();
-  const snap = await get<Snapshot | null>(K.snapshot, null);
+  let snap = await get<Snapshot | null>(K.snapshot, null);
   const st = await loadAlertState();
-  const ev = evaluate(snap, st, now);
+  let ev = evaluate(snap, st, now);
+  const pendingClass = ev.shown.slice(0, 3).some((alert) => alert.kind === 'class' && !st.notified[alert.key]);
+  if (snap && pendingClass && !ev.quiet && !await loadFocus()) {
+    const fresh = await refreshIfStale(true);
+    snap = fresh ?? { ...snap, entries: [] };
+    ev = evaluate(snap, st, now);
+  }
 
   const { run, finished } = await tickExtFocus(now);
   await chrome.action.setBadgeBackgroundColor({ color: ev.overdue ? '#c2372e' : '#e0561b' });

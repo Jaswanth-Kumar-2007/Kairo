@@ -6,8 +6,9 @@ import 'package:url_launcher/url_launcher.dart';
 /// Supports: # ## ### headings, **bold**, *italic*, `code`, [text](https://…), bare https:// links, - bullets, 1. numbers,
 /// - [ ] checklists, > quotes and ``` code blocks. The same text reads the same on the web app.
 class MarkdownView extends StatelessWidget {
-  const MarkdownView(this.source, {super.key});
+  const MarkdownView(this.source, {super.key, this.onChecklistChanged});
   final String source;
+  final void Function(int line, bool checked)? onChecklistChanged;
 
   static final _inline = RegExp(r'(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|\[[^\]]+\]\(https?://[^\s)]+\)|https?://[^\s<>"' "'" r')]+)');
 
@@ -74,6 +75,19 @@ class MarkdownView extends StatelessWidget {
       }
       final task = RegExp(r'^\s*[-*]\s+\[([ xX])\]\s(.*)$').firstMatch(line);
       if (task != null) {
+        final onChange = onChecklistChanged;
+        if (onChange != null) {
+          final index = i;
+          w.add(CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: rich(task[2]!),
+            value: task[1] != ' ',
+            onChanged: (value) => onChange(index, value == true),
+          ));
+          i++;
+          continue;
+        }
         w.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(task[1] == ' ' ? Icons.check_box_outline_blank : Icons.check_box, size: 20, color: t.colorScheme.primary), const SizedBox(width: 8), Expanded(child: rich(task[2]!))]));
         i++;
         continue;

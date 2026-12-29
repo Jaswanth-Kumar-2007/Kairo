@@ -38,8 +38,16 @@ class _VaultScreenState extends State<VaultScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Knowledge Vault')),
       floatingActionButton: PopupMenuButton<String>(
-        tooltip: 'Add to vault', onSelected: (v) => v == 'note' ? _editNote(null) : v == 'link' ? _form(prev: null, file: null, link: true) : _upload(),
-        itemBuilder: (_) => const [PopupMenuItem(value: 'note', child: Text('Note')), PopupMenuItem(value: 'link', child: Text('Link or YouTube video')), PopupMenuItem(value: 'file', child: Text('Upload file'))],
+        tooltip: 'Add to vault', onSelected: (value) {
+          if (value == 'note' || value == 'checklist') {
+            _editNote(null, newChecklist: value == 'checklist');
+          } else if (value == 'link') {
+            _form(prev: null, file: null, link: true);
+          } else {
+            _upload();
+          }
+        },
+        itemBuilder: (_) => const [PopupMenuItem(value: 'note', child: Text('Note')), PopupMenuItem(value: 'checklist', child: Text('Checklist')), PopupMenuItem(value: 'link', child: Text('Link or YouTube video')), PopupMenuItem(value: 'file', child: Text('Upload file'))],
         child: const FloatingActionButton.extended(onPressed: null, icon: Icon(Icons.add), label: Text('Add')),
       ),
       body: !s.ready
@@ -72,7 +80,7 @@ class _VaultScreenState extends State<VaultScreen> {
   static String _size(int b) => b < 1024 ? '$b B' : b < 1048576 ? '${(b / 1024).toStringAsFixed(0)} KB' : '${(b / 1048576).toStringAsFixed(1)} MB';
 
   // ---- notes and file metadata ----
-  Future<void> _editNote(VaultItem? prev) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StoreScope(store: StoreScope.of(context), child: NoteEditorScreen(prev: prev))));
+  Future<void> _editNote(VaultItem? prev, {bool newChecklist = false}) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StoreScope(store: StoreScope.of(context), child: NoteEditorScreen(prev: prev, newChecklist: newChecklist))));
 
   Future<void> _upload() async {
     final pick = widget.pickFile;

@@ -16,11 +16,11 @@ export function useBackgroundSync() {
     if (!state.ready) return;
     const snap: Snapshot = {
       uid, at: Date.now(), tz: state.prefs.timezone, snoozeMin: state.prefs.snoozeMinutes, quiet: state.prefs.quietHours,
-      tasks: state.tasks.filter(isOpen), events: state.events, entries: state.entries,
-      courses: state.courses.map((c) => ({ id: c.id, label: `${c.code ? c.code + ' ' : ''}${c.name}` })),
+      tasks: state.tasks.filter(isOpen), events: state.events, entries: state.entries, semesters: state.semesters,
+      courses: state.courses.map((c) => ({ id: c.id, semesterId: c.semesterId, deletedAt: c.deletedAt, label: `${c.code ? c.code + ' ' : ''}${c.name}` })),
     };
     set(K.snapshot, snap).then(() => send('kairo-tick'));
-  }, [state.ready, state.tasks, state.events, state.entries, state.courses, state.prefs, uid]);
+  }, [state.ready, state.tasks, state.events, state.entries, state.courses, state.semesters, state.prefs, uid]);
   useEffect(() => {
     (async () => {
       const pending = await get<FinishedFocus[]>(K.pending, []);

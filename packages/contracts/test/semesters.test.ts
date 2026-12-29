@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCHEMA_VERSION, activeSemester, classesInSession, entrySemester, planClassReminder, semesterOverlap, semesterPhase, semesterProblem, semesterWindow, zonedToEpoch, type Semester, type TimetableEntry } from '../src';
+import { SCHEMA_VERSION, activeSemester, classOccursOn, classesInSession, entrySemester, planClassReminder, semesterOverlap, semesterPhase, semesterProblem, semesterWindow, zonedToEpoch, type Semester, type TimetableEntry } from '../src';
 
 const TZ = 'Asia/Kolkata';
 const sem = (id: string, name: string, startDate: string, endDate: string, isCurrent = false): Semester => ({ id, name, startDate, endDate, isCurrent, schemaVersion: SCHEMA_VERSION, createdAt: 0, updatedAt: 0, rev: 0, deletedAt: null, lastWriterDeviceId: 'd' });
@@ -42,6 +42,19 @@ describe('semesters', () => {
     expect(ids(at(2027, 2, 1))).toEqual(['e1', 'e2', 'e3']);
     expect(ids(at(2026, 12, 25))).toEqual(['e2', 'e3']);
     expect(entrySemester(es[0]!, courses, [S1, S2])?.id).toBe('s1');
+  });
+  it('suppresses classes on holidays, outside their term and after their course is removed', () => {
+    const e = entry('c1');
+    const courses = [{ id: 'c1', semesterId: 's1', deletedAt: null }];
+    const day = at(2026, 9, 7);
+    const holiday = { id: 'h', schemaVersion: SCHEMA_VERSION, createdAt: 0, updatedAt: 0, rev: 0, lastWriterDeviceId: 'd',
+      deletedAt: null, title: 'Break', kind: 'holiday' as const, courseId: null, startAt: at(2026, 9, 6), endAt: day, location: '', notes: '', reminderOffsetsMin: [] };
+    expect(classOccursOn(e, day, TZ, courses, [S1], [])).toBe(true);
+    expect(classOccursOn(e, day, TZ, courses, [S1], [holiday])).toBe(false);
+    expect(classOccursOn(e, day, TZ, courses, [S1], [{ ...holiday, courseId: 'other' }])).toBe(true);
+    expect(classOccursOn(e, day, TZ, [], [S1], [])).toBe(false);
+    expect(classOccursOn(e, day, TZ, courses, [], [])).toBe(false);
+    expect(classOccursOn(e, at(2026, 12, 7), TZ, courses, [S1], [])).toBe(false);
   });
   it('class reminders start with the term, stop when it ends, and are unchanged with no semester', () => {
     const e = entry('c2', 1); // Mondays 09:00, remind 10 min before

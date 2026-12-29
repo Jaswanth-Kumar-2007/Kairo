@@ -1,15 +1,19 @@
 import { useMemo, useState } from 'react';
-import { TASK_CATEGORIES, PRIORITIES, startOfDay, type Task } from '@kairo/contracts';
+import { Link, useSearchParams } from 'react-router-dom';
+import { TASK_STATUSES, TASK_CATEGORIES, PRIORITIES, startOfDay, type Task } from '@kairo/contracts';
 import { useData } from '../data/store';
-import { CATEGORY_LABEL, PRIORITY_LABEL, TaskEditor, TaskRow } from '../ui/TaskParts';
+import { CATEGORY_LABEL, PRIORITY_LABEL, STATUS_LABEL, TaskEditor, TaskRow } from '../ui/TaskParts';
 import { Empty, Skeleton } from '../ui/common';
+import { fmtWhen } from '../lib/format';
 import { Plus } from '../ui/Icons';
 
 type View = 'open' | 'all' | 'completed';
 const PRIO_ORDER: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
 
 export function TasksPage() {
-  const { state, now } = useData();
+  const { state, actions, now } = useData();
+  const [params, setParams] = useSearchParams();
+  const table = params.get('view') === 'table';
   const tz = state.prefs.timezone;
   const [view, setView] = useState<View>('open');
   const [q, setQ] = useState('');
@@ -57,7 +61,11 @@ export function TasksPage() {
     <>
       <div className="page-head">
         <div><h1>Tasks</h1><div className="sub">{state.tasks.filter((t) => t.status === 'not_started' || t.status === 'in_progress').length} open</div></div>
-        <button className="btn primary" onClick={() => setEditing('new')}><Plus /> New task</button>
+        <div className="row">
+          <Link className="btn" to="/dsa">DSA tracker</Link>
+          <button className="btn" aria-pressed={table} onClick={() => setParams(table ? {} : { view: 'table' })}>{table ? 'List view' : 'Table view'}</button>
+          <button className="btn primary" onClick={() => setEditing('new')}><Plus /> New task</button>
+        </div>
       </div>
       <div className="stack" style={{ marginBottom: 6 }}>
         <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -77,6 +85,20 @@ export function TasksPage() {
         state.tasks.length === 0
           ? <Empty title="No tasks yet" hint="Capture the first thing you need to do." action={<button className="btn primary" onClick={() => setEditing('new')}><Plus /> New task</button>} />
           : <Empty title="Nothing matches" hint="Try a different search or clear the filters." action={<button className="btn" onClick={() => { setQ(''); setCat(''); setPrio(''); setView('all'); }}>Clear filters</button>} />
+      ) : table ? (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="task-table">
+            <thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Deadline</th><th scope="col">Priority</th></tr></thead>
+            <tbody>{filtered.map((task) => <tr key={task.id}>
+              <td><button className="btn ghost" onClick={() => setEditing(task)}>{task.title}</button></td>
+              <td><select className="input" aria-label={`Status for ${task.title}`} value={task.status} onChange={(event) => actions.setStatus(task, event.target.value as Task['status'])}>
+                {TASK_STATUSES.map((status) => <option key={status} value={status}>{STATUS_LABEL[status]}</option>)}
+              </select></td>
+              <td>{task.dueAt == null ? '—' : fmtWhen(task.dueAt, tz, now)}</td>
+              <td>{PRIORITY_LABEL[task.priority]}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
       ) : groups.map((g) => (
         <section key={g.key}>
           {g.title && <div className={`group-title ${g.danger ? 'danger' : ''}`}>{g.title} · {g.tasks.length}</div>}
