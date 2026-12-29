@@ -16,6 +16,7 @@ export function useBackgroundSync() {
     if (!state.ready) return;
     const snap: Snapshot = {
       uid, at: Date.now(), tz: state.prefs.timezone, snoozeMin: state.prefs.snoozeMinutes, quiet: state.prefs.quietHours,
+      notificationsEnabled: state.prefs.notificationsEnabled,
       tasks: state.tasks.filter(isOpen), events: state.events, entries: state.entries, semesters: state.semesters,
       courses: state.courses.map((c) => ({ id: c.id, semesterId: c.semesterId, deletedAt: c.deletedAt, label: `${c.code ? c.code + ' ' : ''}${c.name}` })),
     };

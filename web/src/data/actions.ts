@@ -274,7 +274,10 @@ export class Actions {
       let courseId: string | null = null;
       let label = it.title;
       if (it.kind !== 'break' && (it.courseCode.trim() || it.courseName.trim())) {
-        let c = known.find((x) => (it.courseCode.trim() && norm(x.code) === norm(it.courseCode)) || (!it.courseCode.trim() && norm(x.name) === norm(it.courseName)));
+        const cInTerm = (course: Course) => course.semesterId === semesterId && !course.deletedAt;
+        let c = known.find((course) => cInTerm(course) && (it.courseCode.trim()
+          ? norm(course.code) === norm(it.courseCode)
+          : norm(course.name) === norm(it.courseName)));
         if (!c) {
           c = { id: newId('c'), ...this.stamp(now), semesterId, code: it.courseCode.trim(), name: (it.courseName.trim() || it.title).slice(0, 120), credits: null, faculty: it.faculty.trim(), color: palette[(known.length) % palette.length]! };
           if (!CourseSchema.safeParse(c).success) throw new ValidationError(`“${it.title}” has an invalid course name or code.`);

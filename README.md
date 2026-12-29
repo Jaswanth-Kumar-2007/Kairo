@@ -232,6 +232,10 @@ A toolbar popup with today's tasks, quick add, focus mode, a reminder badge, nud
    Firefox (128 or newer): open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and pick `manifest.json` inside the unzipped folder. A permanent Firefox install needs Mozilla's signature, which this project does not have yet, so Firefox loads it until the browser is closed.
 3. Pin **Kairo** from the puzzle icon and sign in. After an update, press *Reload* on that page.
 
+### Google Play bundle
+
+Use the Firebase configuration for the Android app and the existing Play upload key for this application ID. In `mobile/android/key.properties`, set `storeFile` (absolute or relative to `mobile/android`), `storePassword`, `keyAlias`, and `keyPassword`. Keep the key and properties untracked. Set `KAIRO_PLAY_STORE_BUILD=true` for the build and run `flutter build appbundle --release` from `mobile`. The regular GitHub APK build keeps its current signing configuration.
+
 ### Build the installers yourself
 ```bash
 npm ci

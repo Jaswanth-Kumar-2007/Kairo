@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -29,6 +31,16 @@ val realAppId = gs { ((it["client"] as Map<*, *>)["client_info"] as Map<*, *>)["
 val realApiKey = gs { (((it["client"] as Map<*, *>)["api_key"] as List<*>).first() as Map<*, *>)["current_key"] as String? } ?: env("KAIRO_FIREBASE_API_KEY")
 val haveReal = realProjectId != null && realAppId != null && realApiKey != null
 val debugUsesEmulators = prop("kairo.useEmulators", "true")
+val playStoreBuild = env("KAIRO_PLAY_STORE_BUILD") == "true"
+val uploadKey = Properties().apply {
+    if (playStoreBuild) {
+        val config = rootProject.file("key.properties")
+        if (!config.isFile) throw GradleException("Play Store signing needs mobile/android/key.properties.")
+        config.inputStream().use { load(it) }
+    }
+}
+fun uploadKeyValue(name: String): String = uploadKey.getProperty(name)?.takeIf { it.isNotBlank() }
+    ?: throw GradleException("Play Store signing is missing the $name property in key.properties.")
 
 android {
     namespace = "com.kairo.app"
@@ -55,6 +67,17 @@ android {
         buildConfigField("String", "FIREBASE_API_KEY", "\"" + (if (debugUsesEmulators == "false" && haveReal) realApiKey!! else prop("kairo.firebase.apiKey", "demo-key")) + "\"")
     }
 
+    signingConfigs {
+        if (playStoreBuild) {
+            create("playUpload") {
+                storeFile = rootProject.file(uploadKeyValue("storeFile"))
+                storePassword = uploadKeyValue("storePassword")
+                keyAlias = uploadKeyValue("keyAlias")
+                keyPassword = uploadKeyValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             if (haveReal) {
@@ -63,8 +86,8 @@ android {
                 buildConfigField("String", "FIREBASE_APP_ID", "\"$realAppId\"")
                 buildConfigField("String", "FIREBASE_API_KEY", "\"$realApiKey\"")
             }
-            // Release signing is configured by the developer (key.properties is git-ignored).
-            signingConfig = signingConfigs.getByName("debug")
+            // Keep signing compatible with the existing sideload APKs.
+            signingConfig = signingConfigs.getByName(if (playStoreBuild) "playUpload" else "debug")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -74,7 +97,11 @@ android {
 
 // A release APK built without the real Firebase project would point at the demo emulator and nobody could sign in. Refuse to build it.
 gradle.taskGraph.whenReady {
-    if (!haveReal && allTasks.any { it.name.contains("Release") && it.name.startsWith("assemble") }) {
+    val buildingBundle = allTasks.any { it.name == "bundleRelease" }
+    if (buildingBundle && !playStoreBuild) {
+        throw GradleException("A release bundle needs KAIRO_PLAY_STORE_BUILD=true and the Play upload key.")
+    }
+    if (!haveReal && (buildingBundle || allTasks.any { it.name.contains("Release") && it.name.startsWith("assemble") })) {
         throw GradleException("Release build needs the Firebase project: add mobile/android/app/google-services.json or set KAIRO_FIREBASE_PROJECT_ID, KAIRO_FIREBASE_APP_ID and KAIRO_FIREBASE_API_KEY.")
     }
 }

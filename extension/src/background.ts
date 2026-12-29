@@ -33,11 +33,16 @@ export async function tick(now = Date.now()) {
   let snap = await get<Snapshot | null>(K.snapshot, null);
   const st = await loadAlertState();
   let ev = evaluate(snap, st, now);
-  const pendingClass = ev.shown.slice(0, 3).some((alert) => alert.kind === 'class' && !st.notified[alert.key]);
-  if (snap && pendingClass && !ev.quiet && !await loadFocus()) {
-    const fresh = await refreshIfStale(true);
-    snap = fresh ?? { ...snap, entries: [] };
-    ev = evaluate(snap, st, now);
+  if (snap && !ev.quiet && !await loadFocus()) {
+    const practice = new Set(snap.tasks.filter((task) => task.tags.includes('dsa')).map((task) => task.id));
+    const needsConfirmation = ev.shown.slice(0, 3).some((alert) =>
+      !st.notified[alert.key] && (alert.kind === 'class' || (alert.kind === 'task' && practice.has(alert.refId))),
+    );
+    if (needsConfirmation) {
+      const fresh = await refreshIfStale(true);
+      snap = fresh ?? { ...snap, entries: [], tasks: snap.tasks.filter((task) => !practice.has(task.id)) };
+      ev = evaluate(snap, st, now);
+    }
   }
 
   const { run, finished } = await tickExtFocus(now);

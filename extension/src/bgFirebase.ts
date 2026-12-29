@@ -27,6 +27,7 @@ export async function fetchSnapshot(): Promise<Snapshot | null> {
   const pr = p?.success ? p.data : null;
   return {
     uid: u.uid, at: Date.now(), tz: pr?.timezone ?? 'UTC', snoozeMin: pr?.snoozeMinutes ?? 10,
+    notificationsEnabled: pr?.notificationsEnabled,
     quiet: pr?.quietHours ?? { enabled: false, startMin: 1320, endMin: 420 },
     tasks: tasks.docs.map((d) => d.data() as Task).filter((t) => t.status !== 'completed' && t.status !== 'cancelled'),
     events: events.docs.map((d) => d.data() as AcademicEvent), entries: entries.docs.map((d) => d.data() as TimetableEntry),

@@ -571,6 +571,7 @@ class AppStore extends ChangeNotifier {
       if (it.kind != 'break' && (it.courseCode.trim().isNotEmpty || it.courseName.trim().isNotEmpty)) {
         Course? c;
         for (final x in known) {
+          if (x.semesterId != semesterId) continue;
           if ((it.courseCode.trim().isNotEmpty && norm(x.code) == norm(it.courseCode)) || (it.courseCode.trim().isEmpty && norm(x.name) == norm(it.courseName))) {
             c = x;
             break;

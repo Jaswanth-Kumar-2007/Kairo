@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { dayKey, zonedParts, zonedToEpoch, type Task } from '@kairo/contracts';
+import { Link } from 'react-router-dom';
+import { activeAlerts, dayKey, inQuietHours, zonedParts, zonedToEpoch, type Task } from '@kairo/contracts';
 import { useData } from '../data/store';
 import { TaskEditor, TaskRow } from '../ui/TaskParts';
 
@@ -7,6 +8,20 @@ const DSA_TAG = 'dsa';
 
 export function DsaPage() {
   return <DsaPanel />;
+}
+
+export function DsaReminder() {
+  const { state, now } = useData();
+  const { timezone: tz, quietHours, notificationsEnabled } = state.prefs;
+  if (!state.ready || !notificationsEnabled || inQuietHours(quietHours, now, tz)) return null;
+  const alerts = activeAlerts({
+    now, tz, tasks: state.tasks.filter((task) => task.tags.includes(DSA_TAG)), events: [], entries: [],
+  });
+  if (alerts.length === 0) return null;
+  return <div className="banner" role="status">
+    {alerts.length === 1 ? alerts[0]!.title + ' · ' + alerts[0]!.body : alerts.length + ' DSA practice tasks need attention.'}
+    {' '}<Link to="/dsa">Open DSA tracker</Link>
+  </div>;
 }
 
 export function DsaPanel({ compact = false }: { compact?: boolean }) {

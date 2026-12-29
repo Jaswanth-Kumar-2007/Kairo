@@ -5,7 +5,7 @@ import {
 
 /** Everything the background worker needs, copied here by the popup (when it is open) and refreshed from Firestore every 30 min. */
 export interface Snapshot {
-  uid: string; at: number; tz: string; snoozeMin: number;
+  uid: string; at: number; tz: string; snoozeMin: number; notificationsEnabled?: boolean;
   quiet: { enabled: boolean; startMin: number; endMin: number };
   tasks: Task[]; events: AcademicEvent[]; entries: TimetableEntry[]; courses: Array<Pick<Course, 'id' | 'semesterId' | 'deletedAt'> & { label: string }>; semesters: Semester[];
 }
@@ -58,7 +58,7 @@ export interface Evaluation { shown: CompanionAlert[]; badge: string; overdue: b
 export function evaluate(snap: Snapshot | null, st: StoredAlertState, now: number): Evaluation {
   if (!snap) return { shown: [], badge: '', overdue: false, quiet: false };
   const labels = new Map(snap.courses.map((c) => [c.id, c.label]));
-  const all = activeAlerts({ now, tz: snap.tz, tasks: snap.tasks, events: snap.events, entries: snap.semesters ? snap.entries.filter((entry) => classOccursOn(entry, now, snap.tz, snap.courses, snap.semesters, snap.events)) : [], courseLabel: (id) => (id ? labels.get(id) ?? '' : '') });
+  const all = activeAlerts({ now, tz: snap.tz, tasks: snap.notificationsEnabled === false ? snap.tasks.filter((task) => !task.tags.includes('dsa')) : snap.tasks, events: snap.events, entries: snap.semesters ? snap.entries.filter((entry) => classOccursOn(entry, now, snap.tz, snap.courses, snap.semesters, snap.events)) : [], courseLabel: (id) => (id ? labels.get(id) ?? '' : '') });
   const quiet = inQuietHours(snap.quiet, now, snap.tz);
   // The badge still counts things during quiet hours (it is silent); only pop-ups are held back.
   const { shown } = visibleAlerts(all, st, now, false, 99);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
+import { DsaReminder } from '../pages/Dsa';
 import { Calendar, GradeCap, Info, Month, Home, Logo, Settings, Target, Sparkle, Tasks, Timer, Vault } from './Icons';
 import { useFocusTicker } from '../data/useFocusTicker';
 import { useData } from '../data/store';
@@ -62,6 +63,7 @@ export function Shell() {
       </aside>
       <main className="main">
         {offline && <div className="banner" role="status">You’re offline. Everything keeps working and will sync when you reconnect.</div>}
+        {!isDesktop() && <DsaReminder />}
         <Outlet />
       </main>
       <nav className="tabbar" aria-label="Primary">
