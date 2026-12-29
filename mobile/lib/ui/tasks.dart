@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/models.dart';
 import '../core/recurrence.dart';
@@ -17,6 +18,7 @@ class TasksScreen extends StatefulWidget {
 
 class _TasksScreenState extends State<TasksScreen> {
   String _view = 'open', _q = '', _cat = '', _prio = '', _sort = 'due';
+  bool _dsaOnly = false;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +27,7 @@ class _TasksScreenState extends State<TasksScreen> {
     var list = s.tasks.where((t) => t.status != 'cancelled' || _view == 'all').toList();
     if (_view == 'open') list = list.where((t) => t.isOpen || t.status == 'deferred').toList();
     if (_view == 'completed') list = list.where((t) => t.status == 'completed').toList();
+    if (_dsaOnly) list = list.where((t) => t.tags.contains('dsa')).toList();
     if (_cat.isNotEmpty) list = list.where((t) => t.categoryId == _cat).toList();
     if (_prio.isNotEmpty) list = list.where((t) => t.priority == _prio).toList();
     if (needle.isNotEmpty) list = list.where((t) => '${t.title} ${t.description} ${t.tags.join(' ')}'.toLowerCase().contains(needle)).toList();
@@ -56,6 +59,8 @@ class _TasksScreenState extends State<TasksScreen> {
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
           for (final v in ['open', 'all', 'completed']) Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(v[0].toUpperCase() + v.substring(1)), selected: _view == v, onSelected: (_) => setState(() => _view = v))),
           const SizedBox(width: 6),
+          FilterChip(label: const Text('DSA'), selected: _dsaOnly, onSelected: (value) => setState(() => _dsaOnly = value)),
+          const SizedBox(width: 6),
           _menu('Category', _cat, {'': 'All categories', ...categoryLabel}, (v) => setState(() => _cat = v)),
           _menu('Priority', _prio, {'': 'Any priority', for (final p in priorities) p: p[0].toUpperCase() + p.substring(1)}, (v) => setState(() => _prio = v)),
           _menu('Sort', _sort, {'due': 'Sort: deadline', 'priority': 'Sort: priority', 'created': 'Sort: newest'}, (v) => setState(() => _sort = v)),
@@ -64,7 +69,7 @@ class _TasksScreenState extends State<TasksScreen> {
         else if (list.isEmpty)
           s.tasks.isEmpty
               ? Empty('No tasks yet', hint: 'Capture the first thing you need to do.', action: FilledButton.icon(onPressed: () => showTaskEditor(context, null), icon: const Icon(Icons.add), label: const Text('New task')))
-              : Empty('Nothing matches', hint: 'Try a different search or clear the filters.', action: OutlinedButton(onPressed: () => setState(() { _q = ''; _cat = ''; _prio = ''; _view = 'all'; }), child: const Text('Clear filters')))
+              : Empty('Nothing matches', hint: 'Try a different search or clear the filters.', action: OutlinedButton(onPressed: () => setState(() { _q = ''; _cat = ''; _prio = ''; _view = 'all'; _dsaOnly = false; }), child: const Text('Clear filters')))
         else
           for (final g in groups) ...[
             if (g.$1.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(2, 18, 0, 4), child: Text('${g.$1.toUpperCase()} · ${g.$2.length}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .6, color: g.$3 ? K.danger : Theme.of(context).colorScheme.onSurface.withValues(alpha: .5)))),
@@ -127,6 +132,32 @@ class _TaskFormState extends State<TaskForm> {
         Text(widget.task == null ? 'New task' : 'Edit task', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 14),
         TextField(controller: _title, decoration: const InputDecoration(labelText: 'Title'), maxLength: 200, textCapitalization: TextCapitalization.sentences, autofocus: widget.task == null),
+        if (t.tags.contains('dsa'))
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _desc,
+            builder: (context, value, _) {
+              final uri = Uri.tryParse(value.text.split('\n').first.trim());
+              if (uri == null || !(uri.isScheme('https') || uri.isScheme('http')) ||
+                  uri.host.isEmpty || uri.userInfo.isNotEmpty) return const SizedBox.shrink();
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text('Open question'),
+                  onPressed: () async {
+                    try {
+                      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+                        return;
+                      }
+                    } catch (_) {
+                      // The browser may be unavailable or reject the address.
+                    }
+                    if (context.mounted) toast(context, 'Could not open the question link.');
+                  },
+                ),
+              );
+            },
+          ),
         TextField(controller: _desc, decoration: const InputDecoration(labelText: 'Description'), minLines: 2, maxLines: 5, maxLength: 5000),
         const SizedBox(height: 10),
         Row(children: [

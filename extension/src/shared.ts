@@ -1,5 +1,5 @@
 import {
-  activeAlerts, classOccursOn, inQuietHours, pruneAlertState, visibleAlerts, advance, stopFocus, startFocus, DEFAULT_FOCUS_PLAN, parseRun,
+  activeAlerts, classOccursOn, inQuietHours, isDsaTask, pruneAlertState, visibleAlerts, advance, stopFocus, startFocus, DEFAULT_FOCUS_PLAN, parseRun,
   type AcademicEvent, type AlertState, type CompanionAlert, type Course, type Semester, type FinishedFocus, type FocusRun, type Task, type TimetableEntry,
 } from '@kairo/contracts';
 
@@ -58,7 +58,7 @@ export interface Evaluation { shown: CompanionAlert[]; badge: string; overdue: b
 export function evaluate(snap: Snapshot | null, st: StoredAlertState, now: number): Evaluation {
   if (!snap) return { shown: [], badge: '', overdue: false, quiet: false };
   const labels = new Map(snap.courses.map((c) => [c.id, c.label]));
-  const all = activeAlerts({ now, tz: snap.tz, tasks: snap.notificationsEnabled === false ? snap.tasks.filter((task) => !task.tags.includes('dsa')) : snap.tasks, events: snap.events, entries: snap.semesters ? snap.entries.filter((entry) => classOccursOn(entry, now, snap.tz, snap.courses, snap.semesters, snap.events)) : [], courseLabel: (id) => (id ? labels.get(id) ?? '' : '') });
+  const all = activeAlerts({ now, tz: snap.tz, tasks: snap.notificationsEnabled === false ? snap.tasks.filter((task) => !isDsaTask(task)) : snap.tasks, events: snap.events, entries: snap.semesters ? snap.entries.filter((entry) => classOccursOn(entry, now, snap.tz, snap.courses, snap.semesters, snap.events)) : [], courseLabel: (id) => (id ? labels.get(id) ?? '' : '') });
   const quiet = inQuietHours(snap.quiet, now, snap.tz);
   // The badge still counts things during quiet hours (it is silent); only pop-ups are held back.
   const { shown } = visibleAlerts(all, st, now, false, 99);

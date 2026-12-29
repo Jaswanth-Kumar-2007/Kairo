@@ -1,4 +1,4 @@
-import { classifySite, encodeSiteMessage, remainingMs, cleanUsageItems, usageDocId } from '@kairo/contracts';
+import { classifySite, isDsaTask, encodeSiteMessage, remainingMs, cleanUsageItems, usageDocId } from '@kairo/contracts';
 import { fetchSnapshot, currentUid, uploadUsage } from './bgFirebase';
 import { MAX_CAPTURES, cleanCapture, evaluate, get, K, loadAlertState, hostMatches, loadFocus, noteOptions, saveAlertState, set, tickExtFocus, type Snapshot } from './shared';
 
@@ -34,7 +34,7 @@ export async function tick(now = Date.now()) {
   const st = await loadAlertState();
   let ev = evaluate(snap, st, now);
   if (snap && !ev.quiet && !await loadFocus()) {
-    const practice = new Set(snap.tasks.filter((task) => task.tags.includes('dsa')).map((task) => task.id));
+    const practice = new Set(snap.tasks.filter(isDsaTask).map((task) => task.id));
     const needsConfirmation = ev.shown.slice(0, 3).some((alert) =>
       !st.notified[alert.key] && (alert.kind === 'class' || (alert.kind === 'task' && practice.has(alert.refId))),
     );

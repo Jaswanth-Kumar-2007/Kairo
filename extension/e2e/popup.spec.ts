@@ -79,3 +79,37 @@ test('right-click "Add to Kairo": text is kept (words only), shows in the popup,
   const menus = await ctx.serviceWorkers()[0]!.evaluate(() => new Promise<boolean>((res) => chrome.contextMenus.create({ id: 'kairo-add', title: 'x', contexts: ['selection'] }, () => res(!!chrome.runtime.lastError))));
   expect(menus).toBe(true); // creating it again fails because the extension already registered "kairo-add"
 });
+
+test('current browser question is previewed, saved and manually solved', async () => {
+  const page = await ctx.newPage();
+  try {
+    await page.goto('chrome-extension://' + key.id + '/popup.html');
+    const signIn = page.getByRole('form', { name: 'Sign in' });
+    const tracker = page.getByRole('region', { name: 'DSA tracker' });
+    await expect(signIn.or(tracker)).toBeVisible({ timeout: 20_000 });
+    if (await signIn.isVisible()) {
+      await page.getByLabel('Email').fill(email);
+      await page.getByLabel('Password').fill(password);
+      await signIn.getByRole('button', { name: 'Sign in' }).click();
+    }
+    await page.evaluate(() => {
+      // Playwright opens the popup as a normal tab. Provide the active-tab result
+      // the browser supplies when the user opens it from the toolbar.
+      Object.defineProperty(chrome.tabs, 'query', {
+        configurable: true,
+        value: async () => [{ url: 'https://leetcode.com/problems/valid-parentheses/', title: 'Valid Parentheses' }],
+      });
+    });
+    await tracker.getByRole('button', { name: 'Add current page' }).click();
+    const editor = page.getByRole('dialog', { name: 'Add question' });
+    await expect(editor.getByLabel('Question title')).toHaveValue('Valid Parentheses');
+    await expect(editor.getByLabel('Question link')).toHaveValue('https://leetcode.com/problems/valid-parentheses/');
+    await editor.getByRole('button', { name: 'Add question', exact: true }).click();
+    await tracker.getByRole('button', { name: 'Mark solved: Valid Parentheses' }).click();
+    await expect(tracker.getByText(/1 solved today/)).toBeVisible();
+    await page.reload();
+    await expect(tracker.getByRole('button', { name: 'Reopen Valid Parentheses' })).toBeVisible();
+  } finally {
+    await page.close();
+  }
+});

@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
-import { classOccursOn, isOpen, startOfDay, zonedParts, type Task } from '@kairo/contracts';
+import { classOccursOn, isOpen, questionLink, startOfDay, zonedParts, type Task } from '@kairo/contracts';
 import { auth } from '@web/lib/firebase';
 import { DataProvider, useData } from '@web/data/store';
 import { fmtWhen, fromInputDateTime, greeting, longDate } from '@web/lib/format';
@@ -109,7 +109,11 @@ function Main() {
         <>
           <Captures />
           <Bookmarks />
-          <DsaPanel compact />
+          <DsaPanel compact trackerUrl={new URL('/dsa', WEB_URL).href} getCurrentPage={async () => {
+            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+            const link = tab?.url ? questionLink(tab.url) : null;
+            return link ? { url: link.href, title: tab?.title ?? '' } : null;
+          }} />
           <Reminders />
           <FocusPanel />
           <div className="section">
